@@ -40,7 +40,7 @@
     {#if variant}
       <button
         type="button"
-        class="self-start bg-[#F3F5F1] px-2.5 py-1.25 text-[11px] leading-[1.5] font-light text-[#545454] transition-opacity hover:opacity-70 aria-disabled:opacity-40"
+        class="self-start bg-[#F3F5F1] px-2.5 py-1.25 text-[11px] leading-[1.5] font-light text-[#545454] transition-opacity hover:opacity-70"
         onclick={() => cartActions.add(variant.id, 1, product.title)}
         aria-label={`Add to Cart: ${product.title}`}
       >

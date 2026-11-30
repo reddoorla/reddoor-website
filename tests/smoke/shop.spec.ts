@@ -154,6 +154,59 @@ test.describe("shop", { tag: "@smoke" }, () => {
     await expect(heading).toBeFocused();
   });
 
+  test("a double click adds once", async ({ page }) => {
+    await page.goto(CARDS);
+    await hydrated(page);
+    await page.locator("[data-add-to-cart]").dblclick();
+    await expect(page.getByRole("dialog", { name: /your cart/i })).toBeVisible();
+    await expect(indicator(page)).toHaveAttribute("aria-label", "Cart, 1 item");
+  });
+
+  test("the button says Adding… only for its own add, not while the cart loads", async ({
+    page,
+  }) => {
+    await page.goto(CARDS);
+    await hydrated(page);
+    await page.locator("[data-add-to-cart]").click();
+    await expect(indicator(page)).toHaveAttribute("aria-label", "Cart, 1 item");
+
+    // Hold the saved cart's read on the next visit.
+    let release!: () => void;
+    const held = new Promise<void>((r) => (release = r));
+    await page.route("**/api/shop/cart", async (route) => {
+      if (route.request().postDataJSON()?.action === "get") await held;
+      await route.continue();
+    });
+    await page.reload();
+    await hydrated(page);
+    await expect(page.locator("[data-add-to-cart]")).toHaveText("Add to Cart");
+    release();
+    await expect(indicator(page)).toHaveAttribute("aria-label", "Cart, 1 item");
+  });
+
+  test("a note the shop fails to save stays in the field, with a message", async ({ page }) => {
+    await page.goto(CARDS);
+    await hydrated(page);
+    await page.locator("[data-add-to-cart]").click();
+    const drawer = page.getByRole("dialog", { name: /your cart/i });
+    await page.route("**/api/shop/cart", async (route) => {
+      if (route.request().postDataJSON()?.action === "note") {
+        await route.fulfill({
+          status: 502,
+          contentType: "application/json",
+          body: JSON.stringify({
+            error: { code: "UNAVAILABLE", message: "The shop couldn't be reached." },
+          }),
+        });
+      } else await route.continue();
+    });
+    const note = drawer.getByLabel("Add note to your order:");
+    await note.fill("Gift wrap, please");
+    await drawer.getByRole("button", { name: "Close cart" }).focus();
+    await expect(drawer.getByRole("alert")).toContainText("couldn't be reached");
+    await expect(note).toHaveValue("Gift wrap, please");
+  });
+
   test("a link in the drawer leaves the drawer behind", async ({ page }) => {
     await page.goto(CARDS);
     await hydrated(page);

@@ -129,9 +129,10 @@
           maxlength="1000"
           bind:value={note}
           onfocus={() => (editingNote = true)}
-          onblur={() => {
-            editingNote = false;
-            cartActions.setNote(note);
+          onblur={async () => {
+            // Stay in editing until the save lands, so the saved note never
+            // replaces the draft mid-save, and a refused save keeps the text.
+            if (await cartActions.setNote(note)) editingNote = false;
           }}></textarea>
       {/if}
       <CheckoutButton />

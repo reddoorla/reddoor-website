@@ -50,19 +50,25 @@
           label={`Quantity of ${line.productTitle}`}
           disabled={!line.availableForSale}
           live={false}
-          onchange={(q) => cartActions.step(line.id, q > line.quantity ? 1 : -1)}
+          onchange={(q) => cartActions.step(line.id, q > line.quantity ? 1 : -1, line.productTitle)}
         />
         <!-- Nicole's #BBBDBF is 1.9:1 on white, under WCAG AA; muted is the
              site's nearest grey that passes (5.0:1). -->
         <button
           type="button"
-          class="text-[11px] leading-[1.5] font-light text-muted hover:text-primary aria-disabled:opacity-40"
+          class="text-[11px] leading-[1.5] font-light text-muted hover:text-primary"
           onclick={async (e) => {
             // The line is about to unmount; focus goes to its list's heading.
-            const heading = e.currentTarget
+            const button = e.currentTarget;
+            const heading = button
               .closest("[data-cart-scope]")
               ?.querySelector<HTMLElement>("[data-cart-heading]");
-            if (await cartActions.remove(line.id, line.productTitle)) heading?.focus();
+            const removed = await cartActions.remove(line.id, line.productTitle);
+            // Only if focus is still where it was: a Remove that waited behind
+            // other saves must not pull focus from wherever the visitor went.
+            const stayed =
+              document.activeElement === button || document.activeElement === document.body;
+            if (removed && stayed) heading?.focus();
           }}
           aria-label={`Remove ${line.productTitle}`}
         >

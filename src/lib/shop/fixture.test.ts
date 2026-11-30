@@ -115,6 +115,19 @@ describe("the fixture shop", () => {
     expect(cart?.lines[0].quantity).toBe(99);
   });
 
+  it("calls a hand-made id that would come back too long unknown", async () => {
+    const raw = Buffer.concat([
+      Buffer.from(
+        JSON.stringify({
+          lines: FIXTURE_PRODUCTS.slice(0, 3).map((p) => [p.variants[0].id, 1]),
+        }).slice(0, -1) + ',"note":"',
+      ),
+      Buffer.alloc(1000, 0xff),
+      Buffer.from('"}'),
+    ]);
+    expect(await shop.getCart(`fixture:${raw.toString("base64url")}`)).toBeNull();
+  });
+
   it("keeps the order note", async () => {
     let cart = await shop.createCart([{ variantId: cards.variants[0].id, quantity: 1 }]);
     cart = await shop.updateNote(cart.id, "Gift wrap, please");

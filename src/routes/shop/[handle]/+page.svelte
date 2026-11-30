@@ -60,7 +60,7 @@
         onclick={() => cartActions.add(variant.id, quantity, product.title)}
         data-add-to-cart
       >
-        {soldOut ? "Sold Out" : shopCart.busy ? "Adding…" : "Add to Cart"}
+        {soldOut ? "Sold Out" : shopCart.adding === variant.id ? "Adding…" : "Add to Cart"}
       </button>
       {#if shopCart.error && !shopCart.drawerOpen}
         <p role="alert" class="text-[11px] leading-[1.5] font-light text-primary">

@@ -8,6 +8,8 @@ export const shopCart: CartState & {
   loaded: boolean;
   /** Read by the shop layout's live region after each change. */
   announcement: string;
+  /** The variant an add is under way for, so only its button says "Adding…". */
+  adding: string | null;
 } = $state({
   cart: null,
   checkoutOpen: false,
@@ -17,6 +19,7 @@ export const shopCart: CartState & {
   drawerOpen: false,
   loaded: false,
   announcement: "",
+  adding: null,
 });
 
 // The control that opened the drawer, for focus to return to on close, and
@@ -64,15 +67,18 @@ export const cartActions = {
       opener = document.activeElement;
       openerScope = opener.closest<HTMLElement>("[data-cart-scope]");
     }
+    shopCart.adding = variantId;
     const ok = await get().add(variantId, quantity);
+    if (shopCart.adding === variantId) shopCart.adding = null;
     if (ok) shopCart.drawerOpen = true;
     announce(ok, title ? `Added ${title}. ` : "");
     return ok;
   },
-  /** One press of + (1) or - (-1) on a cart line. */
-  async step(lineId: string, by: number) {
+  /** One press of + (1) or - (-1) on a cart line; says the line's new quantity. */
+  async step(lineId: string, by: number, title = "") {
     const ok = await get().adjustQuantity(lineId, by);
-    announce(ok);
+    const line = shopCart.cart?.lines.find((l) => l.id === lineId);
+    announce(ok, line && title ? `${title}, ${line.quantity}. ` : "");
     return ok;
   },
   async remove(lineId: string, title = "") {
@@ -81,6 +87,8 @@ export const cartActions = {
     return ok;
   },
   setNote: (note: string) => get().setNote(note),
+  /** True while this variant's add is waiting or saving. */
+  isAdding: (variantId: string) => shopCart.adding === variantId,
   checkout: () => get().checkout((url) => window.location.assign(url)),
   openDrawer() {
     shopCart.drawerOpen = true;

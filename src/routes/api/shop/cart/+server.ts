@@ -148,7 +148,9 @@ export const POST: RequestHandler = async ({ request, fetch, getClientAddress })
         { status: 409, headers: { "cache-control": "no-store" } },
       );
     }
-    console.error("[shop] cart request failed:", err);
+    // A Shopify cart id carries its secret key; never let one reach the logs.
+    const detail = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
+    console.error("[shop] cart request failed:", detail.replace(/gid:\/\/\S+/g, "gid://…"));
     return json(
       {
         error: { code: "UNAVAILABLE", message: "The shop couldn't be reached. Please try again." },

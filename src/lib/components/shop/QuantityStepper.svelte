@@ -5,9 +5,9 @@
    * Pragmatica. `label` names what is being counted, for screen readers.
    *
    * The buttons are never `disabled`: a browser drops focus from a button that
-   * becomes disabled, so a keyboard user pressing + while the cart saves (or
-   * reaching the minimum) would land on <body>. They are `aria-disabled`, and
-   * the click is ignored instead.
+   * becomes disabled, so a keyboard user reaching the minimum or the maximum
+   * would land on <body>. At a limit they are `aria-disabled`, and the click is
+   * ignored instead. Presses while the cart saves are queued by the cart.
    */
   interface Props {
     value: number;

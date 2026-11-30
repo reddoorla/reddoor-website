@@ -203,6 +203,113 @@ describe("CartClient", () => {
     expect(visited).toEqual(["https://reddoor.myshopify.com/cart/c/abc"]);
   });
 
+  it("keeps checkout's open state through a failed request", async () => {
+    const start = cartOf([["a", 1]], "https://reddoor.myshopify.com/cart/c/abc");
+    const storage = memoryStorage({ [CART_STORAGE_KEY]: start.id });
+    const { fetch } = api(
+      { body: { cart: start, checkoutOpen: true } },
+      {
+        status: 502,
+        body: { error: { code: "UNAVAILABLE", message: "The shop couldn't be reached." } },
+      },
+    );
+    const client = new CartClient({ fetch, storage });
+    await client.load();
+    await client.setNote("gift");
+    expect(client.state.checkoutOpen).toBe(true);
+  });
+
+  it("does not check out when the change it waited for failed", async () => {
+    const start = cartOf([["a", 1]], "https://reddoor.myshopify.com/cart/c/abc");
+    const storage = memoryStorage({ [CART_STORAGE_KEY]: start.id });
+    const { fetch } = api(
+      { body: { cart: start, checkoutOpen: true } },
+      {
+        status: 409,
+        body: {
+          error: { code: "INVALID", message: "Note refused." },
+          cart: start,
+          checkoutOpen: true,
+        },
+      },
+      { body: { cart: start, checkoutOpen: true } },
+    );
+    const client = new CartClient({ fetch, storage });
+    await client.load();
+    void client.setNote("gift");
+    const visited: string[] = [];
+    expect(await client.checkout((url) => visited.push(url))).toBe(false);
+    expect(visited).toEqual([]);
+    expect(client.state.error).toBe("Note refused.");
+    // Once a later change succeeds, checkout goes ahead.
+    await client.setNote("gift wrap");
+    expect(await client.checkout((url) => visited.push(url))).toBe(true);
+  });
+
+  it("keeps an earlier change's error when a later queued change starts", async () => {
+    const start = cartOf([
+      ["a", 1],
+      ["b", 1],
+    ]);
+    const storage = memoryStorage({ [CART_STORAGE_KEY]: start.id });
+    const { fetch } = api(
+      { body: { cart: start, checkoutOpen: false } },
+      {
+        status: 409,
+        body: {
+          error: { code: "SOLD_OUT", message: "Sold out." },
+          cart: start,
+          checkoutOpen: false,
+        },
+      },
+      {
+        body: {
+          cart: cartOf([
+            ["a", 2],
+            ["b", 1],
+          ]),
+          checkoutOpen: false,
+        },
+      },
+    );
+    const client = new CartClient({ fetch, storage });
+    await client.load();
+    const add = client.add("v-c", 1);
+    const step = client.adjustQuantity("a", 1);
+    await Promise.all([add, step]);
+    expect(client.state.error).toBe("Sold out.");
+  });
+
+  it("reads the cart back after a change fails upstream, keeping the message", async () => {
+    const start = cartOf([["a", 1]]);
+    const storage = memoryStorage({ [CART_STORAGE_KEY]: start.id });
+    const applied = cartOf([["a", 2]]);
+    const { fetch, sent } = api(
+      { body: { cart: start, checkoutOpen: false } },
+      {
+        status: 502,
+        body: { error: { code: "UNAVAILABLE", message: "The shop couldn't be reached." } },
+      },
+      { body: { cart: applied, checkoutOpen: false } },
+    );
+    const client = new CartClient({ fetch, storage });
+    await client.load();
+    expect(await client.adjustQuantity("a", 1)).toBe(false);
+    expect(sent[2]).toEqual({ action: "get", cartId: start.id });
+    expect(client.state.cart?.lines[0].quantity).toBe(2);
+    expect(client.state.error).toMatch(/couldn't be reached/);
+  });
+
+  it("sends one add for a double click, not two", async () => {
+    const storage = memoryStorage();
+    const { fetch, sent } = api({ body: { cart: cartOf([["a", 1]]), checkoutOpen: false } });
+    const client = new CartClient({ fetch, storage });
+    const [first, second] = await Promise.all([client.add("v-a", 1), client.add("v-a", 1)]);
+    expect(first).toBe(true);
+    expect(second).toBe(true);
+    expect(sent).toHaveLength(1);
+  });
+
   it("adds to the saved cart and keeps the new id", async () => {
     const storage = memoryStorage();
     const after = cartOf([["a", 1]]);

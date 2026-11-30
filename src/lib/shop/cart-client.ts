@@ -72,12 +72,27 @@ export class CartClient {
   // A click while another change is saving is queued, never dropped.
   private queue: Promise<unknown> = Promise.resolve();
   private pending = 0;
+  /** Whether the latest change to finish failed; checkout will not go ahead on one. */
+  private lastFailed = false;
+  /** An add still waiting or saving, by variant: a double click joins it. */
+  private adding = new Map<string, Promise<boolean>>();
 
   private enqueue(job: () => Promise<boolean>): Promise<boolean> {
     this.pending += 1;
-    this.set({ busy: true });
-    const run = this.queue.then(job, job);
-    this.queue = run.catch(() => undefined);
+    // A new action clears the last message; a change that fails while others
+    // are queued keeps its own until the visitor acts again.
+    this.set({ busy: true, error: "" });
+    const run = this.queue.then(job, job).then(
+      (ok) => {
+        this.lastFailed = !ok;
+        return ok;
+      },
+      () => {
+        this.lastFailed = true;
+        return false;
+      },
+    );
+    this.queue = run;
     return run.finally(() => {
       this.pending -= 1;
       if (this.pending === 0) this.set({ busy: false });
@@ -85,7 +100,6 @@ export class CartClient {
   }
 
   private async send(body: Record<string, unknown>): Promise<boolean> {
-    this.set({ error: "" });
     try {
       const res = await this.deps.fetch("/api/shop/cart", {
         method: "POST",
@@ -109,13 +123,41 @@ export class CartClient {
       if (res.ok || data.cart) this.save(cart);
       this.set({
         cart,
-        checkoutOpen: !!data.checkoutOpen,
-        error: res.ok ? "" : (data.error?.message ?? UNREACHABLE),
+        // A failed reply may not say; checkout keeps what it last knew.
+        checkoutOpen:
+          typeof data.checkoutOpen === "boolean" ? data.checkoutOpen : this.state.checkoutOpen,
+        error: res.ok ? this.state.error : (data.error?.message ?? UNREACHABLE),
       });
+      if (!res.ok && code === "UNAVAILABLE") await this.refresh(body);
       return res.ok;
     } catch {
       this.set({ error: UNREACHABLE });
+      await this.refresh(body);
       return false;
+    }
+  }
+
+  /**
+   * After a change that failed upstream, read the cart back: Shopify may have
+   * applied it before the request timed out, and a second click would then
+   * apply it twice. The failure's message stays on screen.
+   */
+  private async refresh(failed: Record<string, unknown>) {
+    const cartId = this.state.cart?.id;
+    if (failed.action === "get" || !cartId) return;
+    try {
+      const res = await this.deps.fetch("/api/shop/cart", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ action: "get", cartId }),
+      });
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.cart) {
+        this.save(data.cart);
+        this.set({ cart: data.cart });
+      }
+    } catch {
+      // Still unreachable: the cart on screen stays as it was.
     }
   }
 
@@ -127,14 +169,18 @@ export class CartClient {
   }
 
   add(variantId: string, quantity: number): Promise<boolean> {
-    return this.enqueue(() => {
+    const already = this.adding.get(variantId);
+    if (already) return already;
+    const run = this.enqueue(() => {
       const cartId = this.state.cart?.id ?? this.savedId();
       return this.send(
         cartId
           ? { action: "add", cartId, variantId, quantity }
           : { action: "add", variantId, quantity },
       );
-    });
+    }).finally(() => this.adding.delete(variantId));
+    this.adding.set(variantId, run);
+    return run;
   }
 
   setQuantity(lineId: string, quantity: number): Promise<boolean> {
@@ -150,7 +196,8 @@ export class CartClient {
     return this.enqueue(async () => {
       const cart = this.state.cart;
       const line = cart?.lines.find((l) => l.id === lineId);
-      if (!cart || !line) return false;
+      // The line was removed while this press waited: nothing to change.
+      if (!cart || !line) return true;
       const quantity = Math.min(99, Math.max(1, line.quantity + by));
       if (quantity === line.quantity) return true;
       return this.send({ action: "update", cartId: cart.id, lineId, quantity });
@@ -180,6 +227,9 @@ export class CartClient {
    */
   async checkout(navigate: (url: string) => void): Promise<boolean> {
     await this.queue;
+    // A change that failed is on screen with its message; the visitor sees it
+    // before leaving for a checkout that would not include it.
+    if (this.lastFailed) return false;
     const url = checkoutTarget(this.state.cart, this.state.checkoutOpen);
     if (!url) {
       this.set({ notOpen: !this.state.checkoutOpen });

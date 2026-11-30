@@ -45,7 +45,12 @@ function decode(cartId: string): State | null {
       if (l[1] <= 0 || l[1] > MAX_QUANTITY) continue;
       merged.set(l[0], Math.min((merged.get(l[0]) ?? 0) + l[1], MAX_QUANTITY));
     }
-    return { lines: [...merged], note: raw.note.slice(0, 1000) };
+    const state = { lines: [...merged], note: raw.note.slice(0, 1000) };
+    // A hand-made id whose bytes were not UTF-8 grows when re-encoded (each bad
+    // byte becomes a three-byte U+FFFD); one that would come back too long is
+    // not a cart this shop made.
+    if (encode(state).length > MAX_CART_ID) return null;
+    return state;
   } catch {
     return null;
   }
@@ -102,7 +107,7 @@ export function createFixtureAdapter(products: Product[] = FIXTURE_PRODUCTS): Co
   function commit(before: State, after: State): Cart {
     if (encode(after).length > MAX_CART_ID) {
       throw new CartError(
-        "That note is too long to save. Please shorten it.",
+        "Your cart is too large to save. Please shorten the order note.",
         "CART_TOO_LARGE",
         build(before),
       );
