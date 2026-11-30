@@ -28,10 +28,12 @@
 <section
   class="mx-auto flex max-w-[1440px] flex-col gap-10 px-6 pt-6 pb-24 md:px-20 md:pt-8.5 lg:flex-row lg:justify-center lg:gap-5"
 >
-  <div class="flex w-full flex-col gap-5 lg:w-124.75">
+  <div class="flex w-full flex-col gap-5 lg:w-124.75" data-cart-scope>
     <h1 class="font-serif text-[30px] leading-[1.25] font-normal text-primary">Order Summary</h1>
     <h2
       class="font-sans text-[16px] leading-[1.5] font-light tracking-[0.48px] text-[#545454] uppercase"
+      tabindex="-1"
+      data-cart-heading
     >
       Your cart {countLabel}
     </h2>

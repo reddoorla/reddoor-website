@@ -48,16 +48,22 @@
         <QuantityStepper
           value={line.quantity}
           label={`Quantity of ${line.productTitle}`}
-          disabled={shopCart.busy || !line.availableForSale}
+          disabled={!line.availableForSale}
           onchange={(q) => cartActions.setQuantity(line.id, q)}
         />
         <!-- Nicole's #BBBDBF is 1.9:1 on white, under WCAG AA; muted is the
              site's nearest grey that passes (5.0:1). -->
         <button
           type="button"
-          class="text-[11px] leading-[1.5] font-light text-muted hover:text-primary disabled:opacity-40"
-          disabled={shopCart.busy}
-          onclick={() => cartActions.remove(line.id)}
+          class="text-[11px] leading-[1.5] font-light text-muted hover:text-primary aria-disabled:opacity-40"
+          aria-disabled={shopCart.busy}
+          onclick={async (e) => {
+            // The line is about to unmount; focus goes to its list's heading.
+            const heading = e.currentTarget
+              .closest("[data-cart-scope]")
+              ?.querySelector<HTMLElement>("[data-cart-heading]");
+            if (await cartActions.remove(line.id, line.productTitle)) heading?.focus();
+          }}
           aria-label={`Remove ${line.productTitle}`}
         >
           Remove

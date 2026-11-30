@@ -24,8 +24,32 @@
   const upsell = $derived(
     products.find((p) => p.availableForSale && !lines.some((l) => l.productHandle === p.handle)),
   );
-  // Follows the cart's saved note, and is edited locally until blur saves it.
-  let note = $derived(shopCart.cart?.note ?? "");
+  // A local draft of the order note. It follows the saved note only while the
+  // field is not being typed in: every cart response replaces the cart, and a
+  // derived value bound to the field would overwrite what is being typed.
+  let note = $state("");
+  let editingNote = $state(false);
+  $effect(() => {
+    const saved = shopCart.cart?.note ?? "";
+    if (!editingNote) note = saved;
+  });
+
+  // Lock the page behind the drawer, the way InquiryModal does: hide the
+  // scrollbar with its gutter kept, so nothing jolts sideways.
+  $effect(() => {
+    if (!shopCart.drawerOpen) return;
+    const root = document.documentElement;
+    const body = document.body;
+    const prev = { overflow: body.style.overflow, gutter: root.style.scrollbarGutter };
+    if (typeof CSS !== "undefined" && CSS.supports?.("scrollbar-gutter", "stable")) {
+      root.style.scrollbarGutter = "stable";
+    }
+    body.style.overflow = "hidden";
+    return () => {
+      body.style.overflow = prev.overflow;
+      root.style.scrollbarGutter = prev.gutter;
+    };
+  });
 </script>
 
 {#if shopCart.drawerOpen}
@@ -41,13 +65,15 @@
     aria-modal="true"
     aria-labelledby="cart-drawer-title"
     transition:fly={{ x: 340, duration: 300 }}
-    use:trapFocus={{ onEscape: cartActions.closeDrawer }}
+    use:trapFocus={{ onEscape: cartActions.closeDrawer, restoreFocus: cartActions.returnFocus }}
     data-cart-drawer
   >
-    <div class="flex flex-col gap-5">
+    <div class="flex flex-col gap-5" data-cart-scope>
       <div class="flex items-center justify-between">
         <h2
           id="cart-drawer-title"
+          tabindex="-1"
+          data-cart-heading
           class="font-sans text-[16px] leading-[1.5] font-light tracking-[0.48px] text-[#545454] uppercase"
         >
           Your cart ({count}
@@ -55,7 +81,7 @@
         </h2>
         <button
           type="button"
-          class="text-[#545454] hover:text-black"
+          class="-m-1 p-1 text-[#545454] hover:text-black"
           onclick={cartActions.closeDrawer}
           aria-label="Close cart"
           data-autofocus
@@ -102,7 +128,11 @@
           class="h-15 w-full resize-none border-[0.5px] border-[#545454] p-2 text-[11px] font-light"
           maxlength="1000"
           bind:value={note}
-          onblur={() => cartActions.setNote(note)}></textarea>
+          onfocus={() => (editingNote = true)}
+          onblur={() => {
+            editingNote = false;
+            cartActions.setNote(note);
+          }}></textarea>
       {/if}
       <CheckoutButton />
       <a href="/shop/cart" class="text-[11px] leading-[1.5] font-light text-[#545454] underline">

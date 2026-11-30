@@ -15,6 +15,14 @@
 
 <section class="relative h-[480px] w-full overflow-hidden bg-[#d9d9d9] md:h-150" data-shop-masthead>
   <Img src={masthead} alt="" class="absolute inset-0 size-full object-cover object-top" />
+  <!-- A dark scrim under Nicole's wash, strongest behind the header and the
+       tagline. Her frame sets white 17px type over the white playing cards,
+       which measured 1.3:1 at its worst pixel; WCAG AA needs 4.5:1 there and
+       3:1 for the large tagline. With this scrim the header's worst pixel is
+       5.0:1 and the tagline's 3.9:1, at 390, 1280 and 1440px (11-30). -->
+  <div
+    class="absolute inset-0 bg-[linear-gradient(to_bottom,rgba(20,0,0,0.8)_0%,rgba(20,0,0,0.66)_12%,rgba(20,0,0,0.5)_22%,rgba(20,0,0,0.42)_62%,rgba(20,0,0,0.15)_100%)]"
+  ></div>
   <!-- The frame's red wash: rgba(215,0,0,.6) at 24% to clear at the top. -->
   <div
     class="absolute inset-0 bg-[linear-gradient(to_top,rgba(215,0,0,0.6)_24.07%,rgba(230,97,97,0.4)_72.99%,rgba(255,255,255,0)_100%)]"

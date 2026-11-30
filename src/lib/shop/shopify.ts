@@ -162,6 +162,8 @@ export function createShopifyAdapter(config: ShopifyConfig): CommerceAdapter {
       method: "POST",
       headers,
       body: JSON.stringify({ query, variables }),
+      // A slow Storefront API must not hold the function to Netlify's limit.
+      signal: AbortSignal.timeout(8000),
     });
     if (!res.ok) throw new Error(`Shopify Storefront API answered ${res.status}`);
     const body = await res.json();

@@ -10,6 +10,10 @@ import type { RequestHandler } from "./$types";
 // here and redirected would trip `form-action 'self'`).
 export const prerender = false;
 
+// A Shopify id is about 100 characters. A fixture cart carries its lines and
+// note inside its id, which reaches about 1,600 for every product and a full
+// note; 4096 leaves room. Line and variant ids stay short.
+const MAX_CART_ID = 4096;
 const MAX_ID = 300;
 const MAX_NOTE = 1000;
 
@@ -22,6 +26,8 @@ type Action =
 
 const isId = (v: unknown): v is string =>
   typeof v === "string" && v.length > 0 && v.length <= MAX_ID;
+const isCartId = (v: unknown): v is string =>
+  typeof v === "string" && v.length > 0 && v.length <= MAX_CART_ID;
 const isQty = (v: unknown, min: number): v is number =>
   typeof v === "number" && Number.isInteger(v) && v >= min && v <= 99;
 
@@ -30,21 +36,21 @@ function parse(raw: unknown): Action | null {
   const b = raw as Record<string, unknown>;
   switch (b.action) {
     case "get":
-      return isId(b.cartId) ? { action: "get", cartId: b.cartId } : null;
+      return isCartId(b.cartId) ? { action: "get", cartId: b.cartId } : null;
     case "add":
       if (!isId(b.variantId) || !isQty(b.quantity, 1)) return null;
-      if (b.cartId !== undefined && !isId(b.cartId)) return null;
+      if (b.cartId !== undefined && !isCartId(b.cartId)) return null;
       return { action: "add", cartId: b.cartId, variantId: b.variantId, quantity: b.quantity };
     case "update":
-      return isId(b.cartId) && isId(b.lineId) && isQty(b.quantity, 0)
+      return isCartId(b.cartId) && isId(b.lineId) && isQty(b.quantity, 0)
         ? { action: "update", cartId: b.cartId, lineId: b.lineId, quantity: b.quantity }
         : null;
     case "remove":
-      return isId(b.cartId) && isId(b.lineId)
+      return isCartId(b.cartId) && isId(b.lineId)
         ? { action: "remove", cartId: b.cartId, lineId: b.lineId }
         : null;
     case "note":
-      return isId(b.cartId) && typeof b.note === "string" && b.note.length <= MAX_NOTE
+      return isCartId(b.cartId) && typeof b.note === "string" && b.note.length <= MAX_NOTE
         ? { action: "note", cartId: b.cartId, note: b.note }
         : null;
     default:
@@ -85,15 +91,24 @@ export const POST: RequestHandler = async ({ request, fetch, getClientAddress })
         );
       }
       case "update":
-        return reply(
-          await shop.updateLines(action.cartId, [
-            { lineId: action.lineId, quantity: action.quantity },
-          ]),
-        );
       case "remove":
-        return reply(await shop.removeLines(action.cartId, [action.lineId]));
-      case "note":
-        return reply(await shop.updateNote(action.cartId, action.note));
+      case "note": {
+        // A cart that has expired (Shopify drops idle carts) answers with no
+        // cart, so the browser forgets it instead of showing a dead one.
+        const existing = await shop.getCart(action.cartId);
+        if (!existing) return reply(null);
+        if (action.action === "update") {
+          return reply(
+            await shop.updateLines(existing.id, [
+              { lineId: action.lineId, quantity: action.quantity },
+            ]),
+          );
+        }
+        if (action.action === "remove") {
+          return reply(await shop.removeLines(existing.id, [action.lineId]));
+        }
+        return reply(await shop.updateNote(existing.id, action.note));
+      }
     }
   } catch (err) {
     if (err instanceof CartError) {

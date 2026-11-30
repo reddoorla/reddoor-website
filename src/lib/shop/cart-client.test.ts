@@ -96,6 +96,20 @@ describe("CartClient", () => {
     expect(storage.data[CART_STORAGE_KEY]).toBeUndefined();
   });
 
+  it("drops a saved cart id the shop refuses, so the next add starts a new cart", async () => {
+    const storage = memoryStorage({ [CART_STORAGE_KEY]: "too-long" });
+    const { fetch, sent } = api(
+      { status: 400, body: { error: { code: "BAD_REQUEST", message: "Bad request." } } },
+      { body: { cart: cartOf([["a", 1]]), checkoutOpen: false } },
+    );
+    const client = new CartClient({ fetch, storage });
+    await client.load();
+    expect(storage.data[CART_STORAGE_KEY]).toBeUndefined();
+    expect(client.state.error).toBe("");
+    await client.add("v-a", 1);
+    expect(sent[1]).toEqual({ action: "add", variantId: "v-a", quantity: 1 });
+  });
+
   it("adds to the saved cart and keeps the new id", async () => {
     const storage = memoryStorage();
     const after = cartOf([["a", 1]]);

@@ -7,6 +7,11 @@ describe("money", () => {
     expect(toCents({ amount: "4.5", currencyCode: "USD" })).toBe(450);
     expect(toCents({ amount: "0.07", currencyCode: "USD" })).toBe(7);
     expect(toCents({ amount: "1250", currencyCode: "USD" })).toBe(125000);
+    // Past two places, half rounds up, without float error ("0.145" * 100 is 14.499…).
+    expect(toCents({ amount: "0.145", currencyCode: "USD" })).toBe(15);
+    expect(toCents({ amount: "0.285", currencyCode: "USD" })).toBe(29);
+    expect(toCents({ amount: "19.999", currencyCode: "USD" })).toBe(2000);
+    expect(toCents({ amount: "-0.145", currencyCode: "USD" })).toBe(-15);
   });
 
   it("prints a price the way the frames do", () => {

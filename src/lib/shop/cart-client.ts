@@ -76,6 +76,18 @@ export class CartClient {
       });
       const data = await res.json().catch(() => null);
       if (!data) throw new Error(`cart answered ${res.status}`);
+      // A saved id the shop refuses or no longer knows is dropped, so one bad
+      // id can never pin the cart: the next add starts a new one.
+      const code = data.error?.code;
+      if (!res.ok && (code === "BAD_REQUEST" || code === "CART_NOT_FOUND") && !data.cart) {
+        this.save(null);
+        this.set({
+          cart: null,
+          busy: false,
+          error: body.action === "get" ? "" : "Your cart had expired. Please try again.",
+        });
+        return false;
+      }
       const cart: Cart | null = data.cart ?? (res.ok ? null : this.state.cart);
       if (res.ok || data.cart) this.save(cart);
       this.set({

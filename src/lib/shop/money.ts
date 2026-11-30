@@ -9,7 +9,9 @@ export function toCents(money: Money): number {
   const { amount } = money;
   if (!DECIMAL.test(amount)) throw new Error(`Not a decimal amount: ${JSON.stringify(amount)}`);
   const [whole, frac = ""] = amount.replace("-", "").split(".");
-  const cents = Number(whole) * 100 + Math.round(Number(`0.${frac || "0"}`) * 100);
+  // Integers only: the first two decimals are cents, the third rounds half up.
+  const digits = (frac + "000").slice(0, 3);
+  const cents = Number(whole) * 100 + Number(digits.slice(0, 2)) + (Number(digits[2]) >= 5 ? 1 : 0);
   return amount.startsWith("-") ? -cents : cents;
 }
 

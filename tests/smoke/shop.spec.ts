@@ -29,6 +29,8 @@ test.describe("shop", { tag: "@smoke" }, () => {
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
   });
 
+  // Holds only until the operator opens the shop: adding the nav link is his
+  // call, and this test is meant to be updated in that PR.
   test("the live site's pages carry no link to the shop", async ({ page }) => {
     await page.goto("/");
     await hydrated(page);
@@ -78,6 +80,50 @@ test.describe("shop", { tag: "@smoke" }, () => {
     await page.getByRole("button", { name: "Remove Reddoor Playing Cards" }).click();
     await expect(page.locator("[data-cart-empty]")).toBeVisible();
     await expect(indicator(page)).toHaveAttribute("aria-label", "Cart, 0 items");
+  });
+
+  test("the keyboard keeps its place through cart changes, and the drawer hands focus back", async ({
+    page,
+  }) => {
+    await page.goto(CARDS);
+    await hydrated(page);
+    const add = page.locator("[data-add-to-cart]");
+    await add.focus();
+    await page.keyboard.press("Enter");
+    const drawer = page.getByRole("dialog", { name: /your cart/i });
+    await expect(drawer).toBeVisible();
+
+    const plus = drawer.getByRole("button", { name: "Increase quantity" });
+    await plus.focus();
+    await page.keyboard.press("Enter");
+    await expect(drawer.locator("[data-quantity]")).toHaveText("2");
+    await expect(plus).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(drawer.locator("[data-quantity]")).toHaveText("3");
+    await expect(plus).toBeFocused();
+
+    await page.keyboard.press("Escape");
+    await expect(drawer).toBeHidden();
+    await expect(add).toBeFocused();
+  });
+
+  test("a link in the drawer leaves the drawer behind", async ({ page }) => {
+    await page.goto(CARDS);
+    await hydrated(page);
+    await page.locator("[data-add-to-cart]").click();
+    const drawer = page.getByRole("dialog", { name: /your cart/i });
+    await drawer.getByRole("link", { name: "View cart" }).click();
+    await expect(page).toHaveURL(/\/shop\/cart$/);
+    await expect(page.locator("[data-cart-drawer]")).toHaveCount(0);
+  });
+
+  test("a saved cart the shop refuses does not pin the cart", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("reddoor-shop-cart", "x".repeat(5000)));
+    await page.goto(CARDS);
+    await hydrated(page);
+    await expect(indicator(page)).toHaveAttribute("aria-label", "Cart, 0 items");
+    await page.locator("[data-add-to-cart]").click();
+    await expect(indicator(page)).toHaveAttribute("aria-label", "Cart, 1 item");
   });
 
   test("with no store connected, checkout stays put and says the shop is not open", async ({
