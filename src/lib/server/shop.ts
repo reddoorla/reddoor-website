@@ -13,12 +13,12 @@ interface ShopEnv {
  */
 export function pickCommerce(
   env: ShopEnv,
-  opts: { fetch?: typeof globalThis.fetch; buyerIp?: string } = {},
+  opts: { fetch?: typeof globalThis.fetch; buyerIp?: string; signal?: AbortSignal } = {},
 ): CommerceAdapter {
   const storeDomain = env.SHOPIFY_STORE_DOMAIN?.trim();
   const token = env.SHOPIFY_STOREFRONT_TOKEN?.trim();
   if (storeDomain && token) {
-    return createShopifyAdapter({ storeDomain, token, fetch: opts.fetch, buyerIp: opts.buyerIp });
+    return createShopifyAdapter({ storeDomain, token, ...opts });
   }
   return createFixtureAdapter();
 }

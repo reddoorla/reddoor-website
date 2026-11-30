@@ -1,6 +1,7 @@
 import { json } from "@sveltejs/kit";
 import * as env from "$app/env/private";
 import { pickCommerce } from "$lib/server/shop";
+import { MAX_CART_ID } from "$lib/shop/fixture";
 import { CartError, type Cart } from "$lib/shop/types";
 import type { RequestHandler } from "./$types";
 
@@ -10,11 +11,12 @@ import type { RequestHandler } from "./$types";
 // here and redirected would trip `form-action 'self'`).
 export const prerender = false;
 
-// A Shopify id is about 100 characters. A fixture cart carries its lines and
-// note inside its id, which reaches about 1,600 for every product and a full
-// note; 4096 leaves room. Line and variant ids stay short.
-const MAX_CART_ID = 4096;
+// A Shopify cart id is about 100 characters; a fixture cart carries its lines
+// and note inside its id, up to MAX_CART_ID (fixture.ts refuses a change that
+// would pass it). Line and variant ids stay short.
 const MAX_ID = 300;
+// The whole request, every Storefront call in it, inside Netlify's 10s limit.
+const REQUEST_BUDGET_MS = 8000;
 const MAX_NOTE = 1000;
 
 type Action =
@@ -27,7 +29,9 @@ type Action =
 const isId = (v: unknown): v is string =>
   typeof v === "string" && v.length > 0 && v.length <= MAX_ID;
 const isCartId = (v: unknown): v is string =>
-  typeof v === "string" && v.length > 0 && v.length <= MAX_CART_ID;
+  typeof v === "string" &&
+  v.length > 0 &&
+  v.length <= (v.startsWith("gid://") ? MAX_ID : MAX_CART_ID);
 const isQty = (v: unknown, min: number): v is number =>
   typeof v === "number" && Number.isInteger(v) && v >= min && v <= 99;
 
@@ -59,12 +63,19 @@ function parse(raw: unknown): Action | null {
 }
 
 export const POST: RequestHandler = async ({ request, fetch, getClientAddress }) => {
-  let action: Action | null;
+  let raw: unknown;
   try {
-    action = parse(await request.json());
+    raw = await request.json();
   } catch {
-    action = null;
+    raw = null;
   }
+  // A cart id the route will not take is named apart from other bad requests:
+  // it is the one refusal after which the browser should forget its saved cart.
+  const cartId = (raw as { cartId?: unknown } | null)?.cartId;
+  if (cartId !== undefined && !isCartId(cartId)) {
+    return json({ error: { code: "BAD_CART_ID", message: "Bad request." } }, { status: 400 });
+  }
+  const action = parse(raw);
   if (!action)
     return json({ error: { code: "BAD_REQUEST", message: "Bad request." } }, { status: 400 });
 
@@ -74,7 +85,11 @@ export const POST: RequestHandler = async ({ request, fetch, getClientAddress })
   } catch {
     buyerIp = undefined;
   }
-  const shop = pickCommerce(env, { fetch, buyerIp });
+  const shop = pickCommerce(env, {
+    fetch,
+    buyerIp,
+    signal: AbortSignal.timeout(REQUEST_BUDGET_MS),
+  });
   const reply = (cart: Cart | null) =>
     json({ cart, checkoutOpen: shop.checkoutOpen }, { headers: { "cache-control": "no-store" } });
 
@@ -96,7 +111,19 @@ export const POST: RequestHandler = async ({ request, fetch, getClientAddress })
         // A cart that has expired (Shopify drops idle carts) answers with no
         // cart, so the browser forgets it instead of showing a dead one.
         const existing = await shop.getCart(action.cartId);
-        if (!existing) return reply(null);
+        if (!existing) {
+          return json(
+            {
+              error: {
+                code: "CART_NOT_FOUND",
+                message: "Your cart had expired. Please try again.",
+              },
+              cart: null,
+              checkoutOpen: shop.checkoutOpen,
+            },
+            { status: 409, headers: { "cache-control": "no-store" } },
+          );
+        }
         if (action.action === "update") {
           return reply(
             await shop.updateLines(existing.id, [

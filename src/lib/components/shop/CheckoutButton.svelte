@@ -14,10 +14,9 @@
 <div class="flex flex-col items-start gap-2.5">
   <button
     type="button"
-    class="rounded-[4px] border border-primary px-3.75 py-2.5 text-[14px] leading-[1.63] font-light tracking-wide text-primary transition-all duration-300 hover:bg-primary hover:text-white active:bg-black disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-primary aria-disabled:opacity-60"
+    class="rounded-[4px] border border-primary px-3.75 py-2.5 text-[14px] leading-[1.63] font-light tracking-wide text-primary transition-all duration-300 hover:bg-primary hover:text-white active:bg-black disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-primary"
     disabled={empty || soldOutLine}
-    aria-disabled={shopCart.busy}
-    onclick={() => !shopCart.busy && cartActions.checkout()}
+    onclick={() => cartActions.checkout()}
     data-checkout
   >
     Checkout{#if shopCart.cart && !empty}&nbsp;|&nbsp;{formatAmount(shopCart.cart.subtotal)}{/if}

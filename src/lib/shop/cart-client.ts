@@ -66,8 +66,26 @@ export class CartClient {
     }
   }
 
+  // Changes run one at a time. A fixture cart gets a new id with every change,
+  // and a Shopify cart's last response must be its latest state, so each
+  // request is built when its turn comes, from the cart the previous one left.
+  // A click while another change is saving is queued, never dropped.
+  private queue: Promise<unknown> = Promise.resolve();
+  private pending = 0;
+
+  private enqueue(job: () => Promise<boolean>): Promise<boolean> {
+    this.pending += 1;
+    this.set({ busy: true });
+    const run = this.queue.then(job, job);
+    this.queue = run.catch(() => undefined);
+    return run.finally(() => {
+      this.pending -= 1;
+      if (this.pending === 0) this.set({ busy: false });
+    });
+  }
+
   private async send(body: Record<string, unknown>): Promise<boolean> {
-    this.set({ busy: true, error: "" });
+    this.set({ error: "" });
     try {
       const res = await this.deps.fetch("/api/shop/cart", {
         method: "POST",
@@ -76,14 +94,13 @@ export class CartClient {
       });
       const data = await res.json().catch(() => null);
       if (!data) throw new Error(`cart answered ${res.status}`);
-      // A saved id the shop refuses or no longer knows is dropped, so one bad
-      // id can never pin the cart: the next add starts a new one.
+      // Only a cart id the shop refuses or no longer knows drops the saved
+      // cart, so one bad id can never pin it and no other refusal empties it.
       const code = data.error?.code;
-      if (!res.ok && (code === "BAD_REQUEST" || code === "CART_NOT_FOUND") && !data.cart) {
+      if (!res.ok && (code === "BAD_CART_ID" || code === "CART_NOT_FOUND") && !data.cart) {
         this.save(null);
         this.set({
           cart: null,
-          busy: false,
           error: body.action === "get" ? "" : "Your cart had expired. Please try again.",
         });
         return false;
@@ -93,50 +110,76 @@ export class CartClient {
       this.set({
         cart,
         checkoutOpen: !!data.checkoutOpen,
-        busy: false,
         error: res.ok ? "" : (data.error?.message ?? UNREACHABLE),
       });
       return res.ok;
     } catch {
-      this.set({ busy: false, error: UNREACHABLE });
+      this.set({ error: UNREACHABLE });
       return false;
     }
   }
 
-  async load(): Promise<void> {
-    const cartId = this.savedId();
-    if (cartId) await this.send({ action: "get", cartId });
+  load(): Promise<boolean> {
+    return this.enqueue(async () => {
+      const cartId = this.savedId();
+      return cartId ? this.send({ action: "get", cartId }) : true;
+    });
   }
 
   add(variantId: string, quantity: number): Promise<boolean> {
-    const cartId = this.state.cart?.id ?? this.savedId();
-    return this.send(
-      cartId
-        ? { action: "add", cartId, variantId, quantity }
-        : { action: "add", variantId, quantity },
-    );
+    return this.enqueue(() => {
+      const cartId = this.state.cart?.id ?? this.savedId();
+      return this.send(
+        cartId
+          ? { action: "add", cartId, variantId, quantity }
+          : { action: "add", variantId, quantity },
+      );
+    });
   }
 
   setQuantity(lineId: string, quantity: number): Promise<boolean> {
-    const cartId = this.state.cart?.id;
-    if (!cartId) return Promise.resolve(false);
-    return this.send({ action: "update", cartId, lineId, quantity });
+    return this.enqueue(async () => {
+      const cartId = this.state.cart?.id;
+      if (!cartId) return false;
+      return this.send({ action: "update", cartId, lineId, quantity });
+    });
+  }
+
+  /** One press of + or -, applied to the line as it stands when its turn comes. */
+  adjustQuantity(lineId: string, by: number): Promise<boolean> {
+    return this.enqueue(async () => {
+      const cart = this.state.cart;
+      const line = cart?.lines.find((l) => l.id === lineId);
+      if (!cart || !line) return false;
+      const quantity = Math.min(99, Math.max(1, line.quantity + by));
+      if (quantity === line.quantity) return true;
+      return this.send({ action: "update", cartId: cart.id, lineId, quantity });
+    });
   }
 
   remove(lineId: string): Promise<boolean> {
-    const cartId = this.state.cart?.id;
-    if (!cartId) return Promise.resolve(false);
-    return this.send({ action: "remove", cartId, lineId });
+    return this.enqueue(async () => {
+      const cartId = this.state.cart?.id;
+      if (!cartId) return false;
+      return this.send({ action: "remove", cartId, lineId });
+    });
   }
 
   setNote(note: string): Promise<boolean> {
-    const cartId = this.state.cart?.id;
-    if (!cartId || note === this.state.cart?.note) return Promise.resolve(true);
-    return this.send({ action: "note", cartId, note });
+    return this.enqueue(async () => {
+      const cartId = this.state.cart?.id;
+      if (!cartId || note === this.state.cart?.note) return true;
+      return this.send({ action: "note", cartId, note });
+    });
   }
 
-  /** Hands off to Shopify, or, with no store connected, says the shop is not open yet. */
-  checkout(navigate: (url: string) => void): boolean {
+  /**
+   * Hands off to Shopify once every pending change has saved (a note typed a
+   * moment ago goes with the order), or, with no store connected, says the
+   * shop is not open yet.
+   */
+  async checkout(navigate: (url: string) => void): Promise<boolean> {
+    await this.queue;
     const url = checkoutTarget(this.state.cart, this.state.checkoutOpen);
     if (!url) {
       this.set({ notOpen: !this.state.checkoutOpen });

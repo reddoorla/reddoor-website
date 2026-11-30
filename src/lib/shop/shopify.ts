@@ -23,6 +23,8 @@ export interface ShopifyConfig {
   fetch?: typeof globalThis.fetch;
   /** The visitor's IP, which Shopify asks for on server-side buyer requests. */
   buyerIp?: string;
+  /** One deadline for every call this adapter makes; else 8s per call. */
+  signal?: AbortSignal;
 }
 
 const MONEY = "amount currencyCode";
@@ -163,7 +165,7 @@ export function createShopifyAdapter(config: ShopifyConfig): CommerceAdapter {
       headers,
       body: JSON.stringify({ query, variables }),
       // A slow Storefront API must not hold the function to Netlify's limit.
-      signal: AbortSignal.timeout(8000),
+      signal: config.signal ?? AbortSignal.timeout(8000),
     });
     if (!res.ok) throw new Error(`Shopify Storefront API answered ${res.status}`);
     const body = await res.json();

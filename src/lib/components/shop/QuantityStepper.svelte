@@ -15,10 +15,20 @@
     min?: number;
     max?: number;
     disabled?: boolean;
+    /** Speak the number when it changes. Off in the cart, which announces itself. */
+    live?: boolean;
     onchange: (value: number) => void;
   }
 
-  let { value, label, min = 1, max = 99, disabled = false, onchange }: Props = $props();
+  let {
+    value,
+    label,
+    min = 1,
+    max = 99,
+    disabled = false,
+    live = true,
+    onchange,
+  }: Props = $props();
 
   const canDown = $derived(!disabled && value > min);
   const canUp = $derived(!disabled && value < max);
@@ -36,7 +46,7 @@
   </button>
   <span
     class="w-12.5 text-center text-[11px] leading-[1.5] font-light text-[#545454]"
-    aria-live="polite"
+    aria-live={live ? "polite" : undefined}
     data-quantity
   >
     {value}

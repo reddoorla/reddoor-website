@@ -103,6 +103,18 @@ describe("the fixture shop", () => {
     expect(cart?.lines[0].availableForSale).toBe(false);
   });
 
+  it("merges a hand-made id's repeated lines into one", async () => {
+    const id = `fixture:${Buffer.from(
+      JSON.stringify({
+        lines: Array.from({ length: 100 }, () => [cards.variants[0].id, 2]),
+        note: "",
+      }),
+    ).toString("base64url")}`;
+    const cart = await shop.getCart(id);
+    expect(cart?.lines).toHaveLength(1);
+    expect(cart?.lines[0].quantity).toBe(99);
+  });
+
   it("keeps the order note", async () => {
     let cart = await shop.createCart([{ variantId: cards.variants[0].id, quantity: 1 }]);
     cart = await shop.updateNote(cart.id, "Gift wrap, please");

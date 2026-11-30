@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { cartActions, shopCart } from "$lib/shop/cart.svelte";
+  import { cartActions } from "$lib/shop/cart.svelte";
   import { formatMoney } from "$lib/shop/money";
   import type { Product } from "$lib/shop/types";
 
@@ -41,7 +41,6 @@
       <button
         type="button"
         class="self-start bg-[#F3F5F1] px-2.5 py-1.25 text-[11px] leading-[1.5] font-light text-[#545454] transition-opacity hover:opacity-70 aria-disabled:opacity-40"
-        aria-disabled={shopCart.busy}
         onclick={() => cartActions.add(variant.id, 1, product.title)}
         aria-label={`Add to Cart: ${product.title}`}
       >

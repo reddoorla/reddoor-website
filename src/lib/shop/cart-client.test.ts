@@ -99,7 +99,7 @@ describe("CartClient", () => {
   it("drops a saved cart id the shop refuses, so the next add starts a new cart", async () => {
     const storage = memoryStorage({ [CART_STORAGE_KEY]: "too-long" });
     const { fetch, sent } = api(
-      { status: 400, body: { error: { code: "BAD_REQUEST", message: "Bad request." } } },
+      { status: 400, body: { error: { code: "BAD_CART_ID", message: "Bad request." } } },
       { body: { cart: cartOf([["a", 1]]), checkoutOpen: false } },
     );
     const client = new CartClient({ fetch, storage });
@@ -108,6 +108,99 @@ describe("CartClient", () => {
     expect(client.state.error).toBe("");
     await client.add("v-a", 1);
     expect(sent[1]).toEqual({ action: "add", variantId: "v-a", quantity: 1 });
+  });
+
+  it("keeps a cart that another kind of bad request leaves untouched", async () => {
+    const start = cartOf([["a", 1]]);
+    const storage = memoryStorage({ [CART_STORAGE_KEY]: start.id });
+    const { fetch } = api(
+      { body: { cart: start, checkoutOpen: false } },
+      { status: 400, body: { error: { code: "BAD_REQUEST", message: "Bad request." } } },
+    );
+    const client = new CartClient({ fetch, storage });
+    await client.load();
+    await client.setNote("x");
+    expect(storage.data[CART_STORAGE_KEY]).toBe(start.id);
+    expect(itemCount(client.state.cart)).toBe(1);
+  });
+
+  it("runs changes one at a time, each with the id the previous change returned", async () => {
+    // The fixture's id changes with every change, so a request built from an
+    // old id would undo the one before it.
+    const start = cartOf([["a", 1]]);
+    const storage = memoryStorage({ [CART_STORAGE_KEY]: start.id });
+    const sent: Record<string, unknown>[] = [];
+    const gates: (() => void)[] = [];
+    let n = 0;
+    const fetch = (async (_u: RequestInfo | URL, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body));
+      sent.push(body);
+      const reply =
+        body.action === "get"
+          ? start
+          : { ...cartOf([["a", body.action === "update" ? body.quantity : 1]]), id: `id-${++n}` };
+      if (body.action !== "get") await new Promise<void>((r) => gates.push(r));
+      if (body.action === "note") reply.note = body.note;
+      return new Response(JSON.stringify({ cart: reply, checkoutOpen: false }));
+    }) as typeof globalThis.fetch;
+    const client = new CartClient({ fetch, storage });
+    await client.load();
+
+    const first = client.adjustQuantity("a", +1);
+    const second = client.setNote("gift wrap");
+    await Promise.resolve();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(sent).toHaveLength(2); // the note waits behind the quantity change
+    gates.shift()!();
+    await first;
+    await new Promise((r) => setTimeout(r, 0));
+    expect(sent).toHaveLength(3);
+    expect(sent[2]).toMatchObject({ action: "note", cartId: "id-1", note: "gift wrap" });
+    gates.shift()!();
+    await second;
+    expect(client.state.cart?.note).toBe("gift wrap");
+    expect(client.state.busy).toBe(false);
+  });
+
+  it("works out a quantity step against the cart as it is when the step runs", async () => {
+    const start = cartOf([["a", 1]]);
+    const storage = memoryStorage({ [CART_STORAGE_KEY]: start.id });
+    const { fetch, sent } = api(
+      { body: { cart: start, checkoutOpen: false } },
+      { body: { cart: cartOf([["a", 2]]), checkoutOpen: false } },
+      { body: { cart: cartOf([["a", 3]]), checkoutOpen: false } },
+    );
+    const client = new CartClient({ fetch, storage });
+    await client.load();
+    // Two quick presses of + are two steps, not two requests for "2".
+    await Promise.all([client.adjustQuantity("a", +1), client.adjustQuantity("a", +1)]);
+    expect(sent[1]).toMatchObject({ action: "update", quantity: 2 });
+    expect(sent[2]).toMatchObject({ action: "update", quantity: 3 });
+  });
+
+  it("waits for a pending change before checking out", async () => {
+    const start = cartOf([["a", 1]], "https://reddoor.myshopify.com/cart/c/abc");
+    const storage = memoryStorage({ [CART_STORAGE_KEY]: start.id });
+    let release!: () => void;
+    const sent: string[] = [];
+    const fetch = (async (_u: RequestInfo | URL, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body));
+      sent.push(body.action);
+      if (body.action === "note") await new Promise<void>((r) => (release = r));
+      return new Response(
+        JSON.stringify({ cart: { ...start, note: body.note ?? "" }, checkoutOpen: true }),
+      );
+    }) as typeof globalThis.fetch;
+    const client = new CartClient({ fetch, storage });
+    await client.load();
+    void client.setNote("gift");
+    const visited: string[] = [];
+    const done = client.checkout((url) => visited.push(url));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(visited).toEqual([]);
+    release();
+    expect(await done).toBe(true);
+    expect(visited).toEqual(["https://reddoor.myshopify.com/cart/c/abc"]);
   });
 
   it("adds to the saved cart and keeps the new id", async () => {
@@ -179,7 +272,7 @@ describe("CartClient", () => {
     const client = new CartClient({ fetch, storage });
     await client.load();
     const visited: string[] = [];
-    expect(client.checkout((url) => visited.push(url))).toBe(false);
+    expect(await client.checkout((url) => visited.push(url))).toBe(false);
     expect(visited).toEqual([]);
     expect(client.state.notOpen).toBe(true);
   });
@@ -191,7 +284,7 @@ describe("CartClient", () => {
     const client = new CartClient({ fetch, storage });
     await client.load();
     const visited: string[] = [];
-    expect(client.checkout((url) => visited.push(url))).toBe(true);
+    expect(await client.checkout((url) => visited.push(url))).toBe(true);
     expect(visited).toEqual(["https://reddoor.myshopify.com/cart/c/abc"]);
   });
 

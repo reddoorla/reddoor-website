@@ -74,16 +74,50 @@ describe("POST /api/shop/cart, with no store connected", () => {
     expect(res.body.cart.note).toHaveLength(1000);
   });
 
-  it("answers a change to a cart that no longer exists with no cart, so the visitor starts afresh", async () => {
+  it("refuses a note that would make the cart too large to carry, and keeps the cart", async () => {
+    let { body } = await call({ action: "add", variantId: CARDS, quantity: 1 });
+    for (const handle of ["door-poster-print", "signature-shirt", "yeti-mug", "reddoor-hat"]) {
+      ({ body } = await call({
+        action: "add",
+        cartId: body.cart.id,
+        variantId: `fixture-variant:${handle}`,
+        quantity: 1,
+      }));
+    }
+    // 1000 characters, three bytes each: the id would pass the limit.
+    const res = await call({ action: "note", cartId: body.cart.id, note: "店".repeat(1000) });
+    expect(res.status).toBe(409);
+    expect(res.body.error.code).toBe("CART_TOO_LARGE");
+    expect(res.body.cart.totalQuantity).toBe(5);
+    // A long note in Latin script still fits.
+    const ok = await call({ action: "note", cartId: body.cart.id, note: "é".repeat(1000) });
+    expect(ok.status).toBe(200);
+    expect((await call({ action: "get", cartId: ok.body.cart.id })).body.cart.note).toHaveLength(
+      1000,
+    );
+  });
+
+  it("answers a change to a cart that no longer exists as CART_NOT_FOUND, with no cart", async () => {
     for (const body of [
       { action: "update", cartId: "fixture:garbage", lineId: "x", quantity: 2 },
       { action: "remove", cartId: "fixture:garbage", lineId: "x" },
       { action: "note", cartId: "fixture:garbage", note: "hi" },
     ]) {
       const res = await call(body);
-      expect(res.status).toBe(200);
+      expect(res.status).toBe(409);
+      expect(res.body.error.code).toBe("CART_NOT_FOUND");
       expect(res.body.cart).toBeNull();
     }
+  });
+
+  it("names a refused cart id apart from other bad requests", async () => {
+    let res = await call({ action: "get", cartId: "x".repeat(4097) });
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe("BAD_CART_ID");
+    res = await call({ action: "get", cartId: "gid://shopify/Cart/" + "x".repeat(400) });
+    expect(res.body.error.code).toBe("BAD_CART_ID");
+    res = await call({ action: "note", cartId: "fixture:abc", note: "n".repeat(1001) });
+    expect(res.body.error.code).toBe("BAD_REQUEST");
   });
 
   it("rejects a malformed request", async () => {
@@ -93,6 +127,5 @@ describe("POST /api/shop/cart, with no store connected", () => {
     expect((await call({ action: "add", variantId: 7, quantity: 1 })).status).toBe(400);
     expect((await call({ action: "update", cartId: "x", lineId: "y" })).status).toBe(400);
     expect((await call({ action: "note", cartId: "x", note: "n".repeat(1001) })).status).toBe(400);
-    expect((await call({ action: "get", cartId: "x".repeat(4097) })).status).toBe(400);
   });
 });

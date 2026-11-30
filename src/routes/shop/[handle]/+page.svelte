@@ -55,9 +55,8 @@
       {/if}
       <button
         type="button"
-        class="rounded-[4px] border border-primary px-3.75 py-2.5 text-[14px] leading-[1.63] font-light tracking-wide text-primary transition-all duration-300 hover:bg-primary hover:text-white active:bg-black disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-primary aria-disabled:opacity-60"
+        class="rounded-[4px] border border-primary px-3.75 py-2.5 text-[14px] leading-[1.63] font-light tracking-wide text-primary transition-all duration-300 hover:bg-primary hover:text-white active:bg-black disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-primary"
         disabled={soldOut}
-        aria-disabled={shopCart.busy}
         onclick={() => cartActions.add(variant.id, quantity, product.title)}
         data-add-to-cart
       >

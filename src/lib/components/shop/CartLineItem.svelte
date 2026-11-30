@@ -1,6 +1,6 @@
 <script lang="ts">
   import QuantityStepper from "./QuantityStepper.svelte";
-  import { cartActions, shopCart } from "$lib/shop/cart.svelte";
+  import { cartActions } from "$lib/shop/cart.svelte";
   import { formatMoney } from "$lib/shop/money";
   import type { CartLine } from "$lib/shop/types";
 
@@ -49,14 +49,14 @@
           value={line.quantity}
           label={`Quantity of ${line.productTitle}`}
           disabled={!line.availableForSale}
-          onchange={(q) => cartActions.setQuantity(line.id, q)}
+          live={false}
+          onchange={(q) => cartActions.step(line.id, q > line.quantity ? 1 : -1)}
         />
         <!-- Nicole's #BBBDBF is 1.9:1 on white, under WCAG AA; muted is the
              site's nearest grey that passes (5.0:1). -->
         <button
           type="button"
           class="text-[11px] leading-[1.5] font-light text-muted hover:text-primary aria-disabled:opacity-40"
-          aria-disabled={shopCart.busy}
           onclick={async (e) => {
             // The line is about to unmount; focus goes to its list's heading.
             const heading = e.currentTarget

@@ -107,6 +107,53 @@ test.describe("shop", { tag: "@smoke" }, () => {
     await expect(add).toBeFocused();
   });
 
+  test("a note typed and then a quantity change both reach the cart", async ({ page }) => {
+    await page.goto(CARDS);
+    await hydrated(page);
+    await page.locator("[data-add-to-cart]").click();
+    const drawer = page.getByRole("dialog", { name: /your cart/i });
+    await drawer.getByLabel("Add note to your order:").fill("Gift wrap, please");
+    // The click blurs the note, which starts saving it; the + waits its turn.
+    await drawer.getByRole("button", { name: "Increase quantity" }).click();
+    await expect(drawer.locator("[data-quantity]")).toHaveText("2");
+    await expect(indicator(page)).toHaveAttribute("aria-label", "Cart, 2 items");
+
+    await page.reload();
+    await hydrated(page);
+    await expect(indicator(page)).toHaveAttribute("aria-label", "Cart, 2 items");
+    await page.locator("[data-add-to-cart]").click();
+    await expect(
+      page.getByRole("dialog", { name: /your cart/i }).getByLabel("Add note to your order:"),
+    ).toHaveValue("Gift wrap, please");
+  });
+
+  test("on the cart page, focus stays in the cart: after an upsell's drawer and after Remove", async ({
+    page,
+  }) => {
+    await page.goto(CARDS);
+    await hydrated(page);
+    await page.locator("[data-add-to-cart]").click();
+    await page.goto("/shop/cart");
+    await hydrated(page);
+    const heading = page.locator("[data-cart-scope] [data-cart-heading]");
+
+    // The upsell's card goes away once its product is in the cart, so focus
+    // comes back to the cart's heading, not the top of the page.
+    const upsell = page.getByRole("button", { name: /^Add to Cart: / }).first();
+    await upsell.focus();
+    await page.keyboard.press("Enter");
+    const drawer = page.getByRole("dialog", { name: /your cart/i });
+    await expect(drawer).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(drawer).toBeHidden();
+    await expect(heading).toBeFocused();
+
+    await page.getByRole("button", { name: "Remove Reddoor Playing Cards" }).focus();
+    await page.keyboard.press("Enter");
+    await expect(page.locator("[data-cart-scope] [data-cart-line]")).toHaveCount(1);
+    await expect(heading).toBeFocused();
+  });
+
   test("a link in the drawer leaves the drawer behind", async ({ page }) => {
     await page.goto(CARDS);
     await hydrated(page);

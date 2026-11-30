@@ -19,14 +19,18 @@ export const shopCart: CartState & {
   announcement: "",
 });
 
-// The control that opened the drawer, for focus to return to on close. Read
-// before the request starts, while it still has focus.
+// The control that opened the drawer, for focus to return to on close, and
+// the list it sat in, for when that control has gone (an upsell whose product
+// is now in the cart). Read before the request starts, while it has focus.
 let opener: HTMLElement | null = null;
+let openerScope: HTMLElement | null = null;
 
-function announce(prefix = "") {
+// Speaks each successful change once. An error is not repeated here: the
+// inline message beside the cart already has role="alert".
+function announce(ok: boolean, prefix = "") {
+  if (!ok || shopCart.error) return;
   const n = shopCart.cart?.totalQuantity ?? 0;
-  const count = `Cart, ${n} ${n === 1 ? "item" : "items"}.`;
-  shopCart.announcement = shopCart.error ? shopCart.error : `${prefix}${count}`;
+  shopCart.announcement = `${prefix}Cart, ${n} ${n === 1 ? "item" : "items"}.`;
 }
 
 let client: CartClient | null = null;
@@ -54,27 +58,26 @@ export const cartActions = {
     shopCart.loaded = true;
     await get().load();
   },
-  /** Adds, then opens the drawer to show it. Ignored while a change is saving. */
+  /** Adds, then opens the drawer to show it. A click while another change saves waits its turn. */
   async add(variantId: string, quantity: number, title = "") {
-    if (shopCart.busy) return false;
     if (!shopCart.drawerOpen && document.activeElement instanceof HTMLElement) {
       opener = document.activeElement;
+      openerScope = opener.closest<HTMLElement>("[data-cart-scope]");
     }
     const ok = await get().add(variantId, quantity);
     if (ok) shopCart.drawerOpen = true;
-    announce(ok && title ? `Added ${title}. ` : "");
+    announce(ok, title ? `Added ${title}. ` : "");
     return ok;
   },
-  async setQuantity(lineId: string, quantity: number) {
-    if (shopCart.busy) return false;
-    const ok = await get().setQuantity(lineId, quantity);
-    announce();
+  /** One press of + (1) or - (-1) on a cart line. */
+  async step(lineId: string, by: number) {
+    const ok = await get().adjustQuantity(lineId, by);
+    announce(ok);
     return ok;
   },
   async remove(lineId: string, title = "") {
-    if (shopCart.busy) return false;
     const ok = await get().remove(lineId);
-    announce(ok && title ? `Removed ${title}. ` : "");
+    announce(ok, title ? `Removed ${title}. ` : "");
     return ok;
   },
   setNote: (note: string) => get().setNote(note),
@@ -85,10 +88,15 @@ export const cartActions = {
   closeDrawer() {
     shopCart.drawerOpen = false;
   },
-  /** Where focus goes when the drawer closes: its opener, or the page's main. */
+  /** Where focus goes when the drawer closes: its opener, else its list's heading, else main. */
   returnFocus(): HTMLElement | null {
-    const target = opener?.isConnected ? opener : document.getElementById("main-content");
+    const target = opener?.isConnected
+      ? opener
+      : ((openerScope?.isConnected
+          ? openerScope.querySelector<HTMLElement>("[data-cart-heading]")
+          : null) ?? document.getElementById("main-content"));
     opener = null;
+    openerScope = null;
     return target;
   },
 };

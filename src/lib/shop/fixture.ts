@@ -17,6 +17,12 @@ import {
 
 const PREFIX = "fixture:";
 const MAX_QUANTITY = 99;
+/**
+ * The longest cart id the cart route accepts. The id carries the note as
+ * UTF-8, so a note in a script of three-byte characters reaches it before its
+ * 1,000-character limit; a change that would pass it is refused, not saved.
+ */
+export const MAX_CART_ID = 4096;
 
 interface State {
   lines: [variantId: string, quantity: number][];
@@ -32,15 +38,14 @@ function decode(cartId: string): State | null {
   try {
     const raw = JSON.parse(Buffer.from(cartId.slice(PREFIX.length), "base64url").toString("utf8"));
     if (!raw || !Array.isArray(raw.lines) || typeof raw.note !== "string") return null;
-    const lines = raw.lines.filter(
-      (l: unknown): l is [string, number] =>
-        Array.isArray(l) &&
-        typeof l[0] === "string" &&
-        Number.isInteger(l[1]) &&
-        l[1] > 0 &&
-        l[1] <= MAX_QUANTITY,
-    );
-    return { lines, note: raw.note.slice(0, 1000) };
+    // A hand-made id may repeat a variant; it becomes one line, as in a real cart.
+    const merged = new Map<string, number>();
+    for (const l of raw.lines) {
+      if (!Array.isArray(l) || typeof l[0] !== "string" || !Number.isInteger(l[1])) continue;
+      if (l[1] <= 0 || l[1] > MAX_QUANTITY) continue;
+      merged.set(l[0], Math.min((merged.get(l[0]) ?? 0) + l[1], MAX_QUANTITY));
+    }
+    return { lines: [...merged], note: raw.note.slice(0, 1000) };
   } catch {
     return null;
   }
@@ -93,6 +98,18 @@ export function createFixtureAdapter(products: Product[] = FIXTURE_PRODUCTS): Co
     };
   }
 
+  /** The cart after a change, or a refusal (with the cart as it was) if its id would be too long. */
+  function commit(before: State, after: State): Cart {
+    if (encode(after).length > MAX_CART_ID) {
+      throw new CartError(
+        "That note is too long to save. Please shorten it.",
+        "CART_TOO_LARGE",
+        build(before),
+      );
+    }
+    return build(after);
+  }
+
   function stateOf(cartId: string): State {
     const state = decode(cartId);
     if (!state) throw new CartError("Your cart could not be found.", "CART_NOT_FOUND");
@@ -125,14 +142,16 @@ export function createFixtureAdapter(products: Product[] = FIXTURE_PRODUCTS): Co
       return products.find((p) => p.handle === handle) ?? null;
     },
     async createCart(lines) {
-      return build(add({ lines: [], note: "" }, lines));
+      const empty = { lines: [], note: "" };
+      return commit(empty, add(empty, lines));
     },
     async getCart(cartId) {
       const state = decode(cartId);
       return state ? build(state) : null;
     },
     async addLines(cartId, lines) {
-      return build(add(stateOf(cartId), lines));
+      const before = stateOf(cartId);
+      return commit(before, add(before, lines));
     },
     async updateLines(cartId, updates: LineUpdate[]) {
       const state = stateOf(cartId);
@@ -148,7 +167,7 @@ export function createFixtureAdapter(products: Product[] = FIXTURE_PRODUCTS): Co
             ? lines.filter(([v]) => v !== variantId)
             : lines.map(([v, q]) => [v, v === variantId ? quantity : q]);
       }
-      return build({ ...state, lines });
+      return commit(state, { ...state, lines });
     },
     async removeLines(cartId, lineIds) {
       const state = stateOf(cartId);
@@ -156,7 +175,8 @@ export function createFixtureAdapter(products: Product[] = FIXTURE_PRODUCTS): Co
       return build({ ...state, lines: state.lines.filter(([v]) => !drop.has(v)) });
     },
     async updateNote(cartId, note) {
-      return build({ ...stateOf(cartId), note: note.slice(0, 1000) });
+      const before = stateOf(cartId);
+      return commit(before, { ...before, note: note.slice(0, 1000) });
     },
   };
 }
