@@ -75,6 +75,8 @@ export class CartError extends Error {
   constructor(
     message: string,
     readonly code: string,
+    /** The cart as the back end left it, when the change went through in part. */
+    readonly cart?: Cart,
   ) {
     super(message);
     this.name = "CartError";

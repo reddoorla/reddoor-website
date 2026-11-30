@@ -1,0 +1,68 @@
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("$app/env/private", () => ({
+  SHOPIFY_STORE_DOMAIN: undefined,
+  SHOPIFY_STOREFRONT_TOKEN: undefined,
+}));
+
+const { POST } = await import("./+server");
+
+type Body = Record<string, unknown>;
+
+async function call(body: Body | string) {
+  const request = new Request("http://localhost/api/shop/cart", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: typeof body === "string" ? body : JSON.stringify(body),
+  });
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- a minimal RequestEvent
+  const res = await POST({ request, getClientAddress: () => "203.0.113.7" } as any);
+  return { status: res.status, body: await res.json() };
+}
+
+const CARDS = "fixture-variant:reddoor-playing-cards";
+const SOLD_OUT = "fixture-variant:the-red-door";
+
+describe("POST /api/shop/cart, with no store connected", () => {
+  it("adds to a new cart and says checkout is not open", async () => {
+    const { status, body } = await call({ action: "add", variantId: CARDS, quantity: 2 });
+    expect(status).toBe(200);
+    expect(body.checkoutOpen).toBe(false);
+    expect(body.cart.totalQuantity).toBe(2);
+    expect(body.cart.checkoutUrl).toBeNull();
+  });
+
+  it("updates, removes and reads back through the same cart", async () => {
+    let { body } = await call({ action: "add", variantId: CARDS, quantity: 1 });
+    const lineId = body.cart.lines[0].id;
+    ({ body } = await call({ action: "update", cartId: body.cart.id, lineId, quantity: 5 }));
+    expect(body.cart.lines).toHaveLength(1);
+    expect(body.cart.totalQuantity).toBe(5);
+    ({ body } = await call({ action: "get", cartId: body.cart.id }));
+    expect(body.cart.totalQuantity).toBe(5);
+    ({ body } = await call({ action: "remove", cartId: body.cart.id, lineId }));
+    expect(body.cart.totalQuantity).toBe(0);
+  });
+
+  it("refuses a sold-out variant with a message a visitor can read", async () => {
+    const { status, body } = await call({ action: "add", variantId: SOLD_OUT, quantity: 1 });
+    expect(status).toBe(409);
+    expect(body.error.code).toBe("SOLD_OUT");
+    expect(body.error.message).toMatch(/sold out/i);
+  });
+
+  it("answers an unknown cart with an empty cart, not an error", async () => {
+    const { status, body } = await call({ action: "get", cartId: "fixture:garbage" });
+    expect(status).toBe(200);
+    expect(body.cart).toBeNull();
+  });
+
+  it("rejects a malformed request", async () => {
+    expect((await call("not json")).status).toBe(400);
+    expect((await call({ action: "explode" })).status).toBe(400);
+    expect((await call({ action: "add", variantId: CARDS, quantity: "2" })).status).toBe(400);
+    expect((await call({ action: "add", variantId: 7, quantity: 1 })).status).toBe(400);
+    expect((await call({ action: "update", cartId: "x", lineId: "y" })).status).toBe(400);
+    expect((await call({ action: "note", cartId: "x", note: "n".repeat(1001) })).status).toBe(400);
+  });
+});
