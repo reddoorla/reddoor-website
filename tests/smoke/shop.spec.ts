@@ -1,0 +1,152 @@
+import { test, expect, type Page } from "@playwright/test";
+import { AxeBuilder } from "@axe-core/playwright";
+import { settleAnimations } from "./settle-animations";
+
+// The shop with no store connected (playwright.config.ts unsets the Shopify
+// variables): the fixture products, a cart that works end to end, and a
+// checkout that says it is not open yet and goes nowhere.
+
+const CARDS = "/shop/reddoor-playing-cards";
+const SOLD_OUT = "/shop/the-red-door";
+
+const indicator = (page: Page) => page.locator("[data-shop-header] [data-cart-indicator]").first();
+
+async function hydrated(page: Page) {
+  await page.locator("html[data-hydrated]").waitFor();
+}
+
+test.describe("shop", { tag: "@smoke" }, () => {
+  test("lists the products, with the sold-out one marked, and stays out of search", async ({
+    page,
+  }) => {
+    const res = await page.goto("/shop");
+    expect(res?.status()).toBe(200);
+    await expect(page.getByRole("heading", { name: "Shop", level: 1 })).toBeVisible();
+    await expect(page.locator('[data-product-tile="reddoor-playing-cards"]')).toContainText(
+      "$20.00 USD",
+    );
+    await expect(page.locator('[data-product-tile="the-red-door"]')).toContainText("SOLD OUT");
+    await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
+  });
+
+  test("the live site's pages carry no link to the shop", async ({ page }) => {
+    await page.goto("/");
+    await hydrated(page);
+    await expect(page.locator('a[href^="/shop"]')).toHaveCount(0);
+  });
+
+  test("an unknown product is a 404", async ({ page }) => {
+    const res = await page.goto("/shop/no-such-product");
+    expect(res?.status()).toBe(404);
+  });
+
+  test("add, change quantity, reload, remove: the cart and its count follow", async ({ page }) => {
+    await page.goto(CARDS);
+    await hydrated(page);
+    await expect(indicator(page)).toHaveAttribute("aria-label", "Cart, 0 items");
+
+    await page.getByRole("button", { name: "Increase quantity" }).click();
+    await page.locator("[data-add-to-cart]").click();
+
+    const drawer = page.getByRole("dialog", { name: /your cart/i });
+    await expect(drawer).toBeVisible();
+    await expect(drawer.locator("[data-cart-line]")).toHaveCount(1);
+    await expect(drawer.locator("[data-quantity]")).toHaveText("2");
+    // Items, not lines: one line of two decks reads 2.
+    await expect(indicator(page)).toHaveAttribute("aria-label", "Cart, 2 items");
+
+    // Raising the quantity updates the line; it does not add a second one.
+    await drawer.getByRole("button", { name: "Increase quantity" }).click();
+    await expect(drawer.locator("[data-quantity]")).toHaveText("3");
+    await expect(drawer.locator("[data-cart-line]")).toHaveCount(1);
+    await expect(indicator(page)).toHaveAttribute("aria-label", "Cart, 3 items");
+    await drawer.getByRole("button", { name: "Close cart" }).click();
+    await expect(drawer).toBeHidden();
+
+    // The count survives a reload.
+    await page.reload();
+    await hydrated(page);
+    await expect(indicator(page)).toHaveAttribute("aria-label", "Cart, 3 items");
+
+    // The cart page shows the line and the subtotal.
+    await indicator(page).click();
+    await expect(page).toHaveURL(/\/shop\/cart$/);
+    await expect(page.getByRole("heading", { name: "Order Summary" })).toBeVisible();
+    await expect(page.locator("[data-subtotal]")).toHaveText("$60.00");
+
+    // Remove empties it.
+    await page.getByRole("button", { name: "Remove Reddoor Playing Cards" }).click();
+    await expect(page.locator("[data-cart-empty]")).toBeVisible();
+    await expect(indicator(page)).toHaveAttribute("aria-label", "Cart, 0 items");
+  });
+
+  test("with no store connected, checkout stays put and says the shop is not open", async ({
+    page,
+  }) => {
+    await page.goto(CARDS);
+    await hydrated(page);
+    await page.locator("[data-add-to-cart]").click();
+    await expect(page.getByRole("dialog", { name: /your cart/i })).toBeVisible();
+
+    await page.goto("/shop/cart");
+    await hydrated(page);
+    await expect(page.locator("[data-order-summary]")).toBeVisible();
+    const before = page.url();
+    const requests: string[] = [];
+    page.on("request", (r) => r.isNavigationRequest() && requests.push(r.url()));
+
+    await page.locator("[data-order-summary] [data-checkout]").click();
+    await expect(page.locator("[data-order-summary] [data-not-open]")).toContainText(
+      /isn't open yet/,
+    );
+    expect(page.url()).toBe(before);
+    expect(requests).toEqual([]);
+  });
+
+  test("a sold-out product cannot be added, on the page or through the cart route", async ({
+    page,
+    request,
+  }) => {
+    await page.goto(SOLD_OUT);
+    await hydrated(page);
+    await expect(page.locator("[data-product-price]")).toHaveText("SOLD OUT");
+    await expect(page.locator("[data-add-to-cart]")).toBeDisabled();
+
+    const res = await request.post("/api/shop/cart", {
+      data: { action: "add", variantId: "fixture-variant:the-red-door", quantity: 1 },
+    });
+    expect(res.status()).toBe(409);
+    expect((await res.json()).error.code).toBe("SOLD_OUT");
+  });
+
+  for (const [name, path] of [
+    ["shop page", "/shop"],
+    ["product page", CARDS],
+    ["sold-out product page", SOLD_OUT],
+  ] as const) {
+    test(`${name} has no axe violations`, async ({ page }) => {
+      await page.goto(path);
+      await hydrated(page);
+      await settleAnimations(page);
+      const { violations } = await new AxeBuilder({ page }).analyze();
+      expect(violations.map((v) => `${v.id}: ${v.help} (${v.nodes.length} node(s))`)).toEqual([]);
+    });
+  }
+
+  test("the cart page and the open drawer have no axe violations", async ({ page }) => {
+    await page.goto(CARDS);
+    await hydrated(page);
+    await page.locator("[data-add-to-cart]").click();
+    await expect(page.getByRole("dialog", { name: /your cart/i })).toBeVisible();
+    await settleAnimations(page);
+    let { violations } = await new AxeBuilder({ page }).analyze();
+    expect(violations.map((v) => `${v.id}: ${v.help} (${v.nodes.length} node(s))`)).toEqual([]);
+
+    await page.goto("/shop/cart");
+    await hydrated(page);
+    await expect(page.locator("[data-order-summary]")).toBeVisible();
+    await settleAnimations(page);
+    ({ violations } = await new AxeBuilder({ page }).analyze());
+    expect(violations.map((v) => `${v.id}: ${v.help} (${v.nodes.length} node(s))`)).toEqual([]);
+  });
+});

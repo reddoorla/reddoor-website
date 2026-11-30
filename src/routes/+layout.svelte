@@ -87,6 +87,9 @@
   const isIndustryPage = $derived(page.data.docType === "industry");
 
   const siteChrome = $derived(page.data.siteChrome !== false);
+  // The shop pages draw Nicole's header, with its cart, in place of these
+  // two bars (src/routes/shop); the footer stays the site's.
+  const siteNav = $derived(siteChrome && page.data.shopChrome !== true);
 
   const NAV_HEIGHT = 48;
   let heroBottom = $state<number | null>(Number.POSITIVE_INFINITY);
@@ -367,7 +370,7 @@
           </ContentWidth>
         </div>
       {/if}
-      {#if siteChrome && !showNav && !onIndustryHero && !isInHero.value}
+      {#if siteNav && !showNav && !onIndustryHero && !isInHero.value}
         <div
           class="h-12 w-screen top-0 absolute z-20 bg-transparent {data.pathname.includes(
             'portfolio/',
@@ -420,7 +423,7 @@
         </div>
       {/if}
       <!-- nav #2 -->
-      {#if siteChrome && showNav && !isInHero.value}
+      {#if siteNav && showNav && !isInHero.value}
         <div
           class="h-12 w-screen top-0 fixed z-20 bg-white/80"
           transition:fly={{ y: -64, delay: 500 }}

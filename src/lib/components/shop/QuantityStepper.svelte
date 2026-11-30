@@ -1,0 +1,45 @@
+<script lang="ts">
+  /**
+   * Nicole's stepper: two 25px squares on #F3F5F1 either side of the number.
+   * The site had no form inputs to copy, so this is new, in the kit's thin
+   * Pragmatica. `label` names what is being counted, for screen readers.
+   */
+  interface Props {
+    value: number;
+    label: string;
+    min?: number;
+    max?: number;
+    disabled?: boolean;
+    onchange: (value: number) => void;
+  }
+
+  let { value, label, min = 1, max = 99, disabled = false, onchange }: Props = $props();
+</script>
+
+<div class="flex items-center gap-0.5" role="group" aria-label={label}>
+  <button
+    type="button"
+    class="flex size-6.25 items-center justify-center bg-[#F3F5F1] text-[17.76px] leading-none font-light text-[#545454] transition-opacity hover:opacity-70 disabled:cursor-not-allowed disabled:opacity-40"
+    aria-label="Decrease quantity"
+    disabled={disabled || value <= min}
+    onclick={() => onchange(value - 1)}
+  >
+    &ndash;
+  </button>
+  <span
+    class="w-12.5 text-center text-[11px] leading-[1.5] font-light text-[#545454]"
+    aria-live="polite"
+    data-quantity
+  >
+    {value}
+  </span>
+  <button
+    type="button"
+    class="flex size-6.25 items-center justify-center bg-[#F3F5F1] text-[17.76px] leading-none font-light text-[#545454] transition-opacity hover:opacity-70 disabled:cursor-not-allowed disabled:opacity-40"
+    aria-label="Increase quantity"
+    disabled={disabled || value >= max}
+    onclick={() => onchange(value + 1)}
+  >
+    +
+  </button>
+</div>

@@ -168,11 +168,11 @@ describe("the Shopify Storefront adapter", () => {
   });
 
   it("reads a cart back, and calls an unknown one null", async () => {
-    let { shop, calls } = adapter(rec.cartQuery);
-    expect((await shop.getCart(rec.CART_ID))?.totalQuantity).toBe(1);
-    expect(calls[0].variables).toEqual({ id: rec.CART_ID });
-    ({ shop } = adapter(rec.cartQueryMissing));
-    expect(await shop.getCart(rec.CART_ID)).toBeNull();
+    const first = adapter(rec.cartQuery);
+    expect((await first.shop.getCart(rec.CART_ID))?.totalQuantity).toBe(1);
+    expect(first.calls[0].variables).toEqual({ id: rec.CART_ID });
+    const missing = adapter(rec.cartQueryMissing);
+    expect(await missing.shop.getCart(rec.CART_ID)).toBeNull();
   });
 
   it("does not send a fixture cart's id to Shopify", async () => {

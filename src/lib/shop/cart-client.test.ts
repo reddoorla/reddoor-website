@@ -1,0 +1,195 @@
+import { describe, expect, it } from "vitest";
+import { CartClient, CART_STORAGE_KEY, checkoutTarget, itemCount } from "./cart-client";
+import type { Cart } from "./types";
+
+const usd = (amount: string) => ({ amount, currencyCode: "USD" });
+
+function cartOf(lines: [id: string, qty: number][], checkoutUrl: string | null = null): Cart {
+  return {
+    id: `cart-${lines.map(([id, q]) => id + q).join("-")}`,
+    lines: lines.map(([id, quantity]) => ({
+      id,
+      quantity,
+      variantId: `v-${id}`,
+      variantTitle: "Default Title",
+      productHandle: id,
+      productTitle: id,
+      image: null,
+      price: usd("20.00"),
+      lineTotal: usd(String(20 * quantity)),
+      availableForSale: true,
+    })),
+    totalQuantity: lines.reduce((n, [, q]) => n + q, 0),
+    subtotal: usd("0.00"),
+    note: "",
+    checkoutUrl,
+  };
+}
+
+function memoryStorage(initial: Record<string, string> = {}) {
+  const data = { ...initial };
+  return {
+    data,
+    getItem: (k: string) => data[k] ?? null,
+    setItem: (k: string, v: string) => void (data[k] = v),
+    removeItem: (k: string) => void delete data[k],
+  };
+}
+
+/** A fetch that answers /api/shop/cart from a queue, and records each body sent. */
+function api(...replies: { status?: number; body: unknown }[]) {
+  const sent: Record<string, unknown>[] = [];
+  const fetch = async (_url: RequestInfo | URL, init?: RequestInit) => {
+    sent.push(JSON.parse(String(init?.body)));
+    const r = replies.shift()!;
+    return new Response(JSON.stringify(r.body), { status: r.status ?? 200 });
+  };
+  return { fetch: fetch as typeof globalThis.fetch, sent };
+}
+
+describe("itemCount", () => {
+  it("counts items, not lines", () => {
+    expect(itemCount(cartOf([["a", 3]]))).toBe(3);
+    expect(
+      itemCount(
+        cartOf([
+          ["a", 2],
+          ["b", 1],
+        ]),
+      ),
+    ).toBe(3);
+    expect(itemCount(null)).toBe(0);
+  });
+});
+
+describe("checkoutTarget", () => {
+  const cart = cartOf([["a", 1]], "https://reddoor.myshopify.com/cart/c/abc");
+  it("is the checkout URL only when a store is connected and the cart has something in it", () => {
+    expect(checkoutTarget(cart, true)).toBe("https://reddoor.myshopify.com/cart/c/abc");
+    expect(checkoutTarget(cart, false)).toBeNull();
+    expect(checkoutTarget(cartOf([["a", 1]], null), true)).toBeNull();
+    expect(checkoutTarget(cartOf([], "https://x.myshopify.com/cart/c/1"), true)).toBeNull();
+    expect(checkoutTarget(null, true)).toBeNull();
+  });
+  it("never hands off to a URL that is not https", () => {
+    expect(checkoutTarget(cartOf([["a", 1]], "javascript:alert(1)"), true)).toBeNull();
+    expect(checkoutTarget(cartOf([["a", 1]], "http://x.myshopify.com/c"), true)).toBeNull();
+  });
+});
+
+describe("CartClient", () => {
+  it("loads the saved cart on start, so the count survives a reload", async () => {
+    const storage = memoryStorage({ [CART_STORAGE_KEY]: "saved-id" });
+    const { fetch, sent } = api({ body: { cart: cartOf([["a", 2]]), checkoutOpen: false } });
+    const client = new CartClient({ fetch, storage });
+    await client.load();
+    expect(sent[0]).toEqual({ action: "get", cartId: "saved-id" });
+    expect(itemCount(client.state.cart)).toBe(2);
+  });
+
+  it("forgets a saved cart the shop no longer knows", async () => {
+    const storage = memoryStorage({ [CART_STORAGE_KEY]: "stale" });
+    const { fetch } = api({ body: { cart: null, checkoutOpen: false } });
+    const client = new CartClient({ fetch, storage });
+    await client.load();
+    expect(client.state.cart).toBeNull();
+    expect(storage.data[CART_STORAGE_KEY]).toBeUndefined();
+  });
+
+  it("adds to the saved cart and keeps the new id", async () => {
+    const storage = memoryStorage();
+    const after = cartOf([["a", 1]]);
+    const { fetch, sent } = api({ body: { cart: after, checkoutOpen: false } });
+    const client = new CartClient({ fetch, storage });
+    expect(await client.add("v-a", 1)).toBe(true);
+    expect(sent[0]).toEqual({ action: "add", variantId: "v-a", quantity: 1 });
+    expect(storage.data[CART_STORAGE_KEY]).toBe(after.id);
+  });
+
+  it("changes a quantity by updating that line, never by adding", async () => {
+    const start = cartOf([["a", 1]]);
+    const storage = memoryStorage({ [CART_STORAGE_KEY]: start.id });
+    const { fetch, sent } = api(
+      { body: { cart: start, checkoutOpen: false } },
+      { body: { cart: cartOf([["a", 2]]), checkoutOpen: false } },
+    );
+    const client = new CartClient({ fetch, storage });
+    await client.load();
+    await client.setQuantity("a", 2);
+    expect(sent[1]).toEqual({ action: "update", cartId: start.id, lineId: "a", quantity: 2 });
+    expect(client.state.cart?.lines).toHaveLength(1);
+  });
+
+  it("removes a line", async () => {
+    const start = cartOf([["a", 1]]);
+    const storage = memoryStorage({ [CART_STORAGE_KEY]: start.id });
+    const { fetch, sent } = api(
+      { body: { cart: start, checkoutOpen: false } },
+      { body: { cart: cartOf([]), checkoutOpen: false } },
+    );
+    const client = new CartClient({ fetch, storage });
+    await client.load();
+    await client.remove("a");
+    expect(sent[1]).toEqual({ action: "remove", cartId: start.id, lineId: "a" });
+    expect(itemCount(client.state.cart)).toBe(0);
+  });
+
+  it("shows the shop's refusal, and keeps the cart it sent back", async () => {
+    const { fetch } = api({
+      status: 409,
+      body: {
+        error: { code: "SOLD_OUT", message: "The Red Door is sold out." },
+        cart: cartOf([["a", 1]]),
+        checkoutOpen: false,
+      },
+    });
+    const client = new CartClient({ fetch, storage: memoryStorage() });
+    expect(await client.add("v-red", 1)).toBe(false);
+    expect(client.state.error).toBe("The Red Door is sold out.");
+    expect(itemCount(client.state.cart)).toBe(1);
+  });
+
+  it("says so when the shop can't be reached", async () => {
+    const fetch = (async () => {
+      throw new TypeError("network down");
+    }) as unknown as typeof globalThis.fetch;
+    const client = new CartClient({ fetch, storage: memoryStorage() });
+    expect(await client.add("v-a", 1)).toBe(false);
+    expect(client.state.error).toMatch(/try again/i);
+  });
+
+  it("with no store connected, checkout does not navigate and says the shop is not open", async () => {
+    const start = cartOf([["a", 1]], null);
+    const storage = memoryStorage({ [CART_STORAGE_KEY]: start.id });
+    const { fetch } = api({ body: { cart: start, checkoutOpen: false } });
+    const client = new CartClient({ fetch, storage });
+    await client.load();
+    const visited: string[] = [];
+    expect(client.checkout((url) => visited.push(url))).toBe(false);
+    expect(visited).toEqual([]);
+    expect(client.state.notOpen).toBe(true);
+  });
+
+  it("with a store connected, checkout hands off to Shopify's URL", async () => {
+    const start = cartOf([["a", 1]], "https://reddoor.myshopify.com/cart/c/abc");
+    const storage = memoryStorage({ [CART_STORAGE_KEY]: start.id });
+    const { fetch } = api({ body: { cart: start, checkoutOpen: true } });
+    const client = new CartClient({ fetch, storage });
+    await client.load();
+    const visited: string[] = [];
+    expect(client.checkout((url) => visited.push(url))).toBe(true);
+    expect(visited).toEqual(["https://reddoor.myshopify.com/cart/c/abc"]);
+  });
+
+  it("tells listeners about every change", async () => {
+    const seen: number[] = [];
+    const { fetch } = api({ body: { cart: cartOf([["a", 4]]), checkoutOpen: false } });
+    const client = new CartClient({
+      fetch,
+      storage: memoryStorage(),
+      onChange: (s) => seen.push(itemCount(s.cart)),
+    });
+    await client.add("v-a", 4);
+    expect(seen.at(-1)).toBe(4);
+  });
+});

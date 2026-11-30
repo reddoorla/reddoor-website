@@ -49,8 +49,8 @@ export const FIXTURE_PRODUCTS: Product[] = [
       {
         url: "/shop/placeholder/playing-cards.jpg",
         altText: "Reddoor playing cards spread on a red and black patterned cloth",
-        width: 1600,
-        height: 1200,
+        width: 1024,
+        height: 683,
         placeholder: true,
       },
     ],
