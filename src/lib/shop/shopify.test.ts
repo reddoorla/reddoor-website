@@ -200,6 +200,21 @@ describe("the Shopify Storefront adapter", () => {
     await expect(noted.shop.updateNote(rec.CART_ID, "Gift wrap")).resolves.toBeTruthy();
   });
 
+  it("says so when a line the change did not touch sold out and Shopify took it out (review round 7)", async () => {
+    // The sold-out line was already in the cart; the visitor changed the cards.
+    const { shop } = adapter(rec.cartLinesAddSoldOut);
+    const cart = await shop.addLines(rec.CART_ID, [{ variantId: rec.VARIANT_CARDS, quantity: 1 }]);
+    expect(cart.lines.map((l) => l.id)).toEqual([rec.LINE_CARDS]);
+    expect(cart.notice).toMatch(/The Red Door/);
+    expect(cart.notice).toMatch(/sold out/i);
+  });
+
+  it("carries no notice when Shopify warns about nothing", async () => {
+    const { shop } = adapter(rec.cartLinesAdd);
+    const cart = await shop.addLines(rec.CART_ID, [{ variantId: rec.VARIANT_POSTER, quantity: 2 }]);
+    expect(cart.notice).toBeUndefined();
+  });
+
   it("turns a userError into a refusal carrying Shopify's code", async () => {
     const { shop } = adapter(rec.cartLinesUpdateUserError);
     await expect(

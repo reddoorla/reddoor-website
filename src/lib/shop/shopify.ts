@@ -149,6 +149,13 @@ const STOCK_WARNINGS: Record<string, [code: string, message: string]> = {
   MERCHANDISE_NOT_ENOUGH_STOCK: ["NOT_ENOUGH_STOCK", "There aren't that many left."],
 };
 
+/** What to tell the visitor about a line the change did not touch. */
+const STOCK_NOTICES: Record<string, (title: string) => string> = {
+  MERCHANDISE_OUT_OF_STOCK: (title) => `${title} sold out and was taken out of your cart.`,
+  MERCHANDISE_NOT_ENOUGH_STOCK: (title) =>
+    `Fewer of ${title} are left, so your cart now holds fewer.`,
+};
+
 export function createShopifyAdapter(config: ShopifyConfig): CommerceAdapter {
   const host = config.storeDomain.replace(/^https?:\/\//, "").replace(/\/+$/, "");
   const endpoint = `https://${host}/api/${STOREFRONT_API_VERSION}/graphql.json`;
@@ -195,14 +202,21 @@ export function createShopifyAdapter(config: ShopifyConfig): CommerceAdapter {
     }
     if (!payload.cart) throw new CartError("Your cart could not be found.", "CART_NOT_FOUND");
     const cart = mapCart(payload.cart);
-    const changed = new Set(touched((payload.cart.lines?.edges ?? []).map((e: Json) => e.node)));
+    const rawLines: Json[] = (payload.cart.lines?.edges ?? []).map((e: Json) => e.node);
+    const changed = new Set(touched(rawLines));
+    const notices: string[] = [];
     for (const warning of payload.warnings ?? []) {
       const stock = STOCK_WARNINGS[warning.code];
-      if (stock && (!warning.target || changed.has(warning.target))) {
+      if (!stock) continue;
+      if (!warning.target || changed.has(warning.target)) {
         throw new CartError(stock[1], stock[0], cart);
       }
+      // Another line sold out or ran short while it sat in the cart: the
+      // change stands, and the visitor is told what Shopify did (round 7).
+      const title = rawLines.find((l) => l.id === warning.target)?.merchandise?.product?.title;
+      notices.push(STOCK_NOTICES[warning.code](title ?? "An item"));
     }
-    return cart;
+    return notices.length ? { ...cart, notice: notices.join(" ") } : cart;
   }
 
   /** The lines, as Shopify returned them, that hold one of these variants. */

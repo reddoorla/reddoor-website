@@ -606,6 +606,62 @@ describe("CartClient", () => {
       expect(client.state.error).toBe("Down.");
     });
 
+    it("never saves an older failed note over a newer one at checkout (review round 7)", async () => {
+      const start = cartOf([["a", 1]], url);
+      const storage = memoryStorage({ [CART_STORAGE_KEY]: start.id });
+      const { fetch, sent } = api(
+        { body: { cart: start, checkoutOpen: true } },
+        { status: 502, body: { error: { code: "UNAVAILABLE", message: "Down." } } },
+        { body: { cart: start, checkoutOpen: true } },
+        { body: { cart: { ...start, note: "B" }, checkoutOpen: true } },
+        { body: { cart: { ...start, note: "A" }, checkoutOpen: true } },
+      );
+      const client = new CartClient({ fetch, storage });
+      await client.load();
+      expect(await client.setNote("A")).toBe(false);
+      // Leaving the field for Checkout saves the newer note, then the press.
+      void client.setNote("B");
+      const visited: string[] = [];
+      expect(await client.checkout((u) => visited.push(u))).toBe(true);
+      expect(sent.filter((b) => b.action === "note").map((b) => b.note)).toEqual(["A", "B"]);
+      expect(client.state.cart?.note).toBe("B");
+    });
+
+    it("does not carry a failed note into a new cart after the old one expired (review round 7)", async () => {
+      const start = cartOf([["a", 1]], url);
+      const fresh = { ...cartOf([["b", 1]], url), id: "fresh" };
+      const storage = memoryStorage({ [CART_STORAGE_KEY]: start.id });
+      const { fetch, sent } = api(
+        { body: { cart: start, checkoutOpen: true } },
+        { status: 404, body: { error: { code: "CART_NOT_FOUND", message: "Gone." } } },
+        { body: { cart: fresh, checkoutOpen: true } },
+      );
+      const client = new CartClient({ fetch, storage });
+      await client.load();
+      expect(await client.setNote("Old note")).toBe(false);
+      await client.add("variant-b", 1);
+      const visited: string[] = [];
+      expect(await client.checkout((u) => visited.push(u))).toBe(true);
+      expect(sent.filter((b) => b.action === "note")).toHaveLength(1);
+    });
+
+    it("shows the shop's notice when a change succeeds but another line sold out (review round 7)", async () => {
+      const start = cartOf([["a", 1]], url);
+      const storage = memoryStorage({ [CART_STORAGE_KEY]: start.id });
+      const notice = "The Red Door sold out and was taken out of your cart.";
+      const { fetch } = api(
+        { body: { cart: start, checkoutOpen: true } },
+        { body: { cart: { ...cartOf([["a", 2]], url), notice }, checkoutOpen: true } },
+      );
+      const client = new CartClient({ fetch, storage });
+      await client.load();
+      expect(await client.adjustQuantity("a", 1)).toBe(true);
+      expect(client.state.error).toBe(notice);
+      // A notice is not a failure: checkout goes ahead.
+      const visited: string[] = [];
+      expect(await client.checkout((u) => visited.push(u))).toBe(true);
+    });
+
     it("reads the cart back after a refusal that sends no cart, so a line gone elsewhere goes here too", async () => {
       const start = cartOf([
         ["a", 1],

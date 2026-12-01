@@ -115,6 +115,8 @@ export class CartClient {
       if (!res.ok) this.failures += 1;
       if (!res.ok && (code === "BAD_CART_ID" || code === "CART_NOT_FOUND") && !data.cart) {
         this.save(null);
+        // A note that failed on the old cart does not follow into a new one.
+        this.unsavedNote = null;
         this.set({
           cart: null,
           error: body.action === "get" ? "" : "Your cart had expired. Please try again.",
@@ -128,7 +130,9 @@ export class CartClient {
         // A failed reply may not say; checkout keeps what it last knew.
         checkoutOpen:
           typeof data.checkoutOpen === "boolean" ? data.checkoutOpen : this.state.checkoutOpen,
-        error: res.ok ? this.state.error : (data.error?.message ?? UNREACHABLE),
+        // A change that went through may still carry the shop's notice (another
+        // line sold out): it shows like a message but is not a failure.
+        error: res.ok ? (cart?.notice ?? this.state.error) : (data.error?.message ?? UNREACHABLE),
       });
       // An upstream failure may have applied the change; a refusal that sends
       // no cart may mean the cart changed elsewhere (a line removed in another
@@ -237,7 +241,8 @@ export class CartClient {
           return null;
         }
         const ok = await this.send({ action: "note", cartId, note });
-        this.unsavedNote = ok ? null : note;
+        // A note refused because the cart expired goes with that cart.
+        this.unsavedNote = ok || !this.state.cart ? null : note;
         return ok;
       },
       // Leaving the note field untouched is not a change.
@@ -266,7 +271,18 @@ export class CartClient {
     // the same thing (review round 6).
     const seen = this.failures;
     // A note whose save failed goes again, and is waited for like any change.
-    if (this.unsavedNote !== null) void this.setNote(this.unsavedNote);
+    // Which note is read when its turn comes, not at the press: leaving the
+    // field for Checkout queues the newer note first, and it must win (round 7).
+    if (this.unsavedNote !== null) {
+      void this.enqueue(async () => {
+        const note = this.unsavedNote;
+        const cartId = this.state.cart?.id;
+        if (note === null || !cartId) return null;
+        const ok = await this.send({ action: "note", cartId, note });
+        if (ok) this.unsavedNote = null;
+        return ok;
+      });
+    }
     await this.queue;
     if (this.state.error && this.failures !== seen) {
       if (!this.state.checkoutOpen) this.set({ notOpen: true });

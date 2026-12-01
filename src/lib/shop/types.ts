@@ -58,6 +58,11 @@ export interface Cart {
   note: string;
   /** Where Shopify takes the buyer to pay; null while no store is connected. */
   checkoutUrl: string | null;
+  /**
+   * Set when a change went through but Shopify took another line out or
+   * lowered it for stock: what the visitor should be told (review round 7).
+   */
+  notice?: string;
 }
 
 export interface LineInput {
