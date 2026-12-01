@@ -28,6 +28,9 @@ export const shopCart: CartState & {
 // is now in the cart). Read before the request starts, while it has focus.
 let opener: HTMLElement | null = null;
 let openerScope: HTMLElement | null = null;
+// Counts closes (Escape, the close button, a navigation): an add whose reply
+// lands after one opens no drawer, since the visitor has moved on.
+let closes = 0;
 
 // Speaks each successful change once. An error is not repeated here: the
 // inline message beside the cart already has role="alert".
@@ -66,6 +69,7 @@ export const cartActions = {
   async add(variantId: string, quantity: number, title = "") {
     const from = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const wasOpen = shopCart.drawerOpen;
+    const closesBefore = closes;
     if (!wasOpen && from) {
       opener = from;
       openerScope = from.closest<HTMLElement>("[data-cart-scope]");
@@ -73,7 +77,7 @@ export const cartActions = {
     shopCart.adding = variantId;
     const ok = await get().add(variantId, quantity);
     if (shopCart.adding === variantId) shopCart.adding = null;
-    if (ok) shopCart.drawerOpen = true;
+    if (ok && closes === closesBefore) shopCart.drawerOpen = true;
     announce(ok, title ? `Added ${title}. ` : "");
     // An upsell added from inside the drawer: its card is replaced by the next
     // product's, or goes. Focus moves to the drawer's heading, not <body>.
@@ -99,8 +103,12 @@ export const cartActions = {
   },
   setNote: (note: string) => get().setNote(note),
   checkout: () => get().checkout((url) => window.location.assign(url)),
+  /** Closes the drawer; its message stays behind with it. */
   closeDrawer() {
+    closes += 1;
+    if (!shopCart.drawerOpen) return;
     shopCart.drawerOpen = false;
+    get().dismissError();
   },
   /** On leaving a page: its cart message does not follow the visitor. */
   dismissError: () => get().dismissError(),

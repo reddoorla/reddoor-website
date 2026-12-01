@@ -410,7 +410,7 @@ describe("CartClient", () => {
   describe("after a change fails (review round 4)", () => {
     const url = "https://reddoor.myshopify.com/cart/c/abc";
 
-    it("holds checkout once, then goes ahead with the cart the shop sent back", async () => {
+    it("holds a press made before the failure showed, then goes ahead with the cart the shop sent back", async () => {
       const start = cartOf([["a", 2]], url);
       const clipped = cartOf([["a", 3]], url);
       const storage = memoryStorage({ [CART_STORAGE_KEY]: start.id });
@@ -427,17 +427,20 @@ describe("CartClient", () => {
       );
       const client = new CartClient({ fetch, storage });
       await client.load();
-      expect(await client.adjustQuantity("a", 2)).toBe(false);
+      const step = client.adjustQuantity("a", 2);
       const visited: string[] = [];
-      // The first press is held: the message is on screen to read.
-      expect(await client.checkout((u) => visited.push(u))).toBe(false);
+      // Pressed while the change saved: the failure shows after the press, so
+      // the press is held and the message is on screen to read.
+      const first = client.checkout((u) => visited.push(u));
+      expect(await step).toBe(false);
+      expect(await first).toBe(false);
       expect(client.state.error).toBe("There aren't that many left.");
       // The second press goes ahead, with the cart as the shop left it.
       expect(await client.checkout((u) => visited.push(u))).toBe(true);
       expect(visited).toEqual([url]);
     });
 
-    it("keeps the gate and the message through a change that sends nothing", async () => {
+    it("keeps the message through a change that sends nothing", async () => {
       const start = cartOf([["a", 1]], url);
       const storage = memoryStorage({ [CART_STORAGE_KEY]: start.id });
       const { fetch, sent } = api(
@@ -453,7 +456,6 @@ describe("CartClient", () => {
       expect(await client.adjustQuantity("gone", 1)).toBe(true);
       expect(sent).toHaveLength(3);
       expect(client.state.error).toBe("Down.");
-      expect(await client.checkout(() => {})).toBe(false);
     });
 
     it("still says the shop is not open when checkout is held with no store", async () => {
@@ -472,9 +474,82 @@ describe("CartClient", () => {
       );
       const client = new CartClient({ fetch, storage });
       await client.load();
-      await client.setNote("x");
-      expect(await client.checkout(() => {})).toBe(false);
+      const saving = client.setNote("x");
+      const press = client.checkout(() => {});
+      await saving;
+      expect(await press).toBe(false);
       expect(client.state.notOpen).toBe(true);
+    });
+  });
+
+  describe("checkout after a failure (review round 5)", () => {
+    const url = "https://reddoor.myshopify.com/cart/c/abc";
+
+    it("holds every press made while the failing change saved, then goes ahead", async () => {
+      const start = cartOf([["a", 1]], url);
+      const storage = memoryStorage({ [CART_STORAGE_KEY]: start.id });
+      const { fetch } = api(
+        { body: { cart: start, checkoutOpen: true } },
+        {
+          status: 409,
+          body: {
+            error: { code: "INVALID", message: "Refused." },
+            cart: start,
+            checkoutOpen: true,
+          },
+        },
+      );
+      const client = new CartClient({ fetch, storage });
+      await client.load();
+      const visited: string[] = [];
+      const step = client.adjustQuantity("a", 1);
+      const presses = [
+        client.checkout((u) => visited.push(u)),
+        client.checkout((u) => visited.push(u)),
+      ];
+      await step;
+      expect(await Promise.all(presses)).toEqual([false, false]);
+      expect(visited).toEqual([]);
+      // With the message on screen, the next press goes ahead.
+      expect(await client.checkout((u) => visited.push(u))).toBe(true);
+    });
+
+    it("never holds a press silently: a step that sent nothing leaves checkout free", async () => {
+      const start = cartOf([["a", 2]], url);
+      const storage = memoryStorage({ [CART_STORAGE_KEY]: start.id });
+      const { fetch } = api(
+        { body: { cart: start, checkoutOpen: true } },
+        { status: 502, body: { error: { code: "UNAVAILABLE", message: "Down." } } },
+        { body: { cart: cartOf([["a", 1]], url), checkoutOpen: true } },
+      );
+      const client = new CartClient({ fetch, storage });
+      await client.load();
+      const first = client.adjustQuantity("a", -1);
+      // A second "-" queued behind it finds the line already at 1 once the
+      // read-back lands, and sends nothing.
+      const second = client.adjustQuantity("a", -1);
+      await Promise.all([first, second]);
+      const visited: string[] = [];
+      expect(await client.checkout((u) => visited.push(u))).toBe(true);
+    });
+
+    it("reads the cart back after a refusal that sends no cart, so a line gone elsewhere goes here too", async () => {
+      const start = cartOf([
+        ["a", 1],
+        ["b", 1],
+      ]);
+      const storage = memoryStorage({ [CART_STORAGE_KEY]: start.id });
+      const { fetch, sent } = api(
+        { body: { cart: start, checkoutOpen: false } },
+        { status: 409, body: { error: { code: "INVALID", message: "That line is gone." } } },
+        { body: { cart: cartOf([["b", 1]]), checkoutOpen: false } },
+      );
+      const client = new CartClient({ fetch, storage });
+      await client.load();
+      expect(await client.adjustQuantity("a", 1)).toBe(false);
+      expect(sent[2]).toEqual({ action: "get", cartId: start.id });
+      expect(client.state.cart?.lines.map((l) => l.id)).toEqual(["b"]);
+      expect(client.state.error).toBe("That line is gone.");
     });
   });
 

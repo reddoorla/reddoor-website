@@ -72,19 +72,12 @@ export class CartClient {
   // A click while another change is saving is queued, never dropped.
   private queue: Promise<unknown> = Promise.resolve();
   private pending = 0;
-  /**
-   * Whether the latest change that reached the shop failed. Checkout holds
-   * once on it, so the visitor reads the message before leaving; the next
-   * press goes ahead with the cart as the shop left it.
-   */
-  private lastFailed = false;
   /** An add still waiting or saving, by variant and quantity: a double click joins it. */
   private adding = new Map<string, Promise<boolean>>();
 
   /**
    * Queues a change. A job resolves to null when it found nothing to send (an
-   * untouched note, a line already gone): that leaves the last failure, and
-   * its message, as they were. `clears` is false for a call that is known
+   * untouched note, a line already gone): that leaves the message as it was. `clears` is false for a call that is known
    * before queuing to send nothing, so it does not clear the message either.
    */
   private enqueue(job: () => Promise<boolean | null>, clears = true): Promise<boolean> {
@@ -93,15 +86,8 @@ export class CartClient {
     // are queued keeps its own until the visitor acts again.
     this.set(clears ? { busy: true, error: "" } : { busy: true });
     const run = this.queue.then(job, job).then(
-      (ok) => {
-        if (ok === null) return true;
-        this.lastFailed = !ok;
-        return ok;
-      },
-      () => {
-        this.lastFailed = true;
-        return false;
-      },
+      (ok) => ok ?? true,
+      () => false,
     );
     this.queue = run;
     return run.finally(() => {
@@ -139,7 +125,10 @@ export class CartClient {
           typeof data.checkoutOpen === "boolean" ? data.checkoutOpen : this.state.checkoutOpen,
         error: res.ok ? this.state.error : (data.error?.message ?? UNREACHABLE),
       });
-      if (!res.ok && code === "UNAVAILABLE") await this.refresh(body);
+      // An upstream failure may have applied the change; a refusal that sends
+      // no cart may mean the cart changed elsewhere (a line removed in another
+      // tab). Either way, read it back.
+      if (!res.ok && (code === "UNAVAILABLE" || !data.cart)) await this.refresh(body);
       return res.ok;
     } catch {
       this.set({ error: UNREACHABLE });
@@ -244,9 +233,8 @@ export class CartClient {
     );
   }
 
-  /** Leaving the page: its message, and the hold it put on checkout, stay behind. */
+  /** Leaving the page or the drawer: its message stays behind. */
   dismissError() {
-    this.lastFailed = false;
     if (this.state.error) this.set({ error: "" });
   }
 
@@ -256,11 +244,15 @@ export class CartClient {
    * shop is not open yet.
    */
   async checkout(navigate: (url: string) => void): Promise<boolean> {
+    // Decided by what the visitor could see when they pressed: a failure whose
+    // message appears only after the press (a change still saving) holds it,
+    // so they read the message before leaving for a checkout that would not
+    // include the change. Every press made while it saved is held alike. A
+    // press made with the message already on screen goes ahead, and a press
+    // is never held without a message to show why.
+    const seen = this.state.error;
     await this.queue;
-    // A change that failed is on screen with its message; the visitor sees it
-    // before leaving for a checkout that would not include it.
-    if (this.lastFailed) {
-      this.lastFailed = false;
+    if (this.state.error && this.state.error !== seen) {
       if (!this.state.checkoutOpen) this.set({ notOpen: true });
       return false;
     }

@@ -27,10 +27,11 @@
      virtual cursor reaches the page under it. -->
 <div inert={shopCart.drawerOpen}>
   <!-- The cart lives in the browser, so without JavaScript nothing can be
-       added and the cart page cannot load: say so, rather than fail quietly. -->
+       added and the cart page cannot load: say so, rather than fail quietly.
+       Pinned to the bottom, because the shop page's header overlays the top. -->
   <noscript>
     <p
-      class="bg-[#F3F5F1] px-6 py-3 text-center text-[14px] leading-[1.5] font-light text-[#545454]"
+      class="fixed inset-x-0 bottom-0 z-30 bg-[#F3F5F1] px-6 py-3 text-center text-[14px] leading-[1.5] font-light text-[#545454]"
     >
       The shop needs JavaScript to add items and show your cart. Please turn it on to shop.
     </p>

@@ -133,6 +133,8 @@ test.describe("shop", { tag: "@smoke" }, () => {
     await page.goto(CARDS);
     await hydrated(page);
     await page.locator("[data-add-to-cart]").click();
+    // The cart id is saved when the add's reply lands; leave only after that.
+    await expect(indicator(page)).toHaveAttribute("aria-label", "Cart, 1 item");
     await page.goto("/shop/cart");
     await hydrated(page);
     const heading = page.locator("[data-cart-scope] [data-cart-heading]");
@@ -197,6 +199,8 @@ test.describe("shop", { tag: "@smoke" }, () => {
     await page.goto(CARDS);
     await hydrated(page);
     await page.locator("[data-add-to-cart]").click();
+    // The cart id is saved when the add's reply lands; leave only after that.
+    await expect(indicator(page)).toHaveAttribute("aria-label", "Cart, 1 item");
     await page.goto("/shop/cart");
     await hydrated(page);
     await page.route("**/api/shop/cart", async (route) => {
@@ -219,13 +223,37 @@ test.describe("shop", { tag: "@smoke" }, () => {
   });
 
   test.describe("with JavaScript off", () => {
-    test.use({ javaScriptEnabled: false });
-    for (const path of [CARDS, "/shop/cart"]) {
-      test(`${path} says the shop needs JavaScript`, async ({ page }) => {
+    test.use({ javaScriptEnabled: false, viewport: { width: 390, height: 800 } });
+    for (const path of ["/shop", CARDS, "/shop/cart"]) {
+      test(`${path} says the shop needs JavaScript, where nothing covers it`, async ({ page }) => {
         await page.goto(path);
-        await expect(page.getByText(/needs JavaScript/)).toBeVisible();
+        const notice = page.getByText(/needs JavaScript/);
+        await expect(notice).toBeVisible();
+        // A trial click fails when another element (the header) is on top.
+        await notice.click({ trial: true, timeout: 2000 });
       });
     }
+  });
+
+  test("an add that lands after the visitor has moved on does not open the drawer there", async ({
+    page,
+  }) => {
+    await page.goto(CARDS);
+    await hydrated(page);
+    let release!: () => void;
+    const held = new Promise<void>((r) => (release = r));
+    await page.route("**/api/shop/cart", async (route) => {
+      if (route.request().postDataJSON()?.action === "add") await held;
+      await route.continue();
+    });
+    await page.locator("[data-add-to-cart]").click();
+    const tile = page.locator("[data-product-tile]").first();
+    await tile.click();
+    await expect(page).not.toHaveURL(new RegExp(`${CARDS}$`));
+    await hydrated(page);
+    release();
+    await expect(indicator(page)).toHaveAttribute("aria-label", "Cart, 1 item");
+    await expect(page.locator("[data-cart-drawer]")).toHaveCount(0);
   });
 
   test("a double click adds once", async ({ page }) => {
@@ -279,6 +307,11 @@ test.describe("shop", { tag: "@smoke" }, () => {
     await drawer.getByRole("button", { name: "Close cart" }).focus();
     await expect(drawer.getByRole("alert")).toContainText("couldn't be reached");
     await expect(note).toHaveValue("Gift wrap, please");
+    // Closing the drawer leaves its message behind; the page's own alert
+    // under Add to Cart does not take it up.
+    await page.keyboard.press("Escape");
+    await expect(page.locator("[data-cart-drawer]")).toHaveCount(0);
+    await expect(page.getByRole("alert")).toHaveCount(0);
   });
 
   test("a link in the drawer leaves the drawer behind", async ({ page }) => {
