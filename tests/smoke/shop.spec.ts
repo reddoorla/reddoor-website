@@ -44,6 +44,8 @@ test.describe("shop", { tag: "@smoke" }, () => {
       await page.goto(path);
       await hydrated(page);
       const back = page.getByRole("link", { name: "Back to shop" });
+      // focus() reaches an element Tab skips, so check Tab can reach it too.
+      expect(await back.evaluate((el: HTMLElement) => el.tabIndex)).toBeGreaterThanOrEqual(0);
       await back.focus();
       await expect(back).toBeFocused();
       await page.keyboard.press("Enter");
