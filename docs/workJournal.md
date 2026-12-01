@@ -2285,3 +2285,31 @@ Rounds: three. Rounds 1 and 2 were dirty, round 3 clean.
 reddoorla/reddoor-maintenance#2281 (COST-04) stops the paid stages after the analyze stage fails twice: the probes are not run and carry the producer's new skip message, "skipped — the analyze stage failed, so the paid stages were not run". The report's `SKIPPED` set is a hand-copied list of the producer's skip messages, so a message it does not know reads as a stage that ran and failed. Review round 1 of #2281 drove that path through `toReportView` and got "The visibility test ran on this audit and failed before it returned a result", which is false: it never ran. The message is now in the set, and `failed-stages.test.ts` pins that such a payload counts only `analyze` as failed and says the visibility test did not run (red before the line was added).
 
 No stored row changes: the message is new, so no row written before #2281 carries it. The copied list is the fragile part. A shared export would end this class of bug, but `AuditReport` is still untyped here (see `fetch.ts`), so it stays a copy for now.
+
+## 2026-11-30 — The Reddoor shop on a fixture store: shop, product, cart drawer and cart page, checkout closed until a store exists (#403, `claude/p1-135-shop`, P1-135)
+
+Tim called Nicole's shop prototype "good to produce" on 11-30, and the operator had already settled the platform on 11-18: Shopify Basic, headless, with our own SvelteKit pages and Shopify's hosted checkout. No Shopify store exists yet, and opening one is the operator's, so the build stops at the checkout hand-off. A small commerce adapter has two implementations. The Shopify one speaks the Storefront API's GraphQL shapes and is unit-tested against replies recorded from Shopify's documentation (`storefront-recorded.ts`). The fixture one serves placeholder products from a file and is used whenever `SHOPIFY_STORE_DOMAIN` and `SHOPIFY_STOREFRONT_TOKEN` are unset, and with them unset Checkout says "not open yet" and goes nowhere. Connecting a store is two Netlify variables and no rebuild. The shop is reachable only by URL on `staging`, `noindex`, with no link from the live navigation; both of those changes are the operator's.
+
+**Design calls.** The red is the site's `primary`, not Nicole's #E31937. "Remove" uses `muted`, because her #BBBDBF is 1.9:1 on white. The filter icon is left out, because its hidden row would hold the portfolio's categories. Frames Shop 5 to 9 are not built. There are no phone frames, so the 390px layouts are ours and are for Nicole to review, with the darker masthead.
+
+**Measured numbers.** The masthead's white text over the product photo, at its worst pixel, was 1.3:1 for the header and 1.7:1 for the tagline. With the scrim it is 5.05:1 and 3.87:1, checked at 390, 1280 and 1440px. A lighter scrim, tried first, left the header at 3.77:1 and was dropped.
+
+**Beliefs corrected on contact.**
+
+- Shopify reports a sold-out add as a warning (`MERCHANDISE_OUT_OF_STOCK`) with `userErrors` empty and the line kept at quantity 0, not as an error.
+- Shopify re-checks every line on every mutation, so a warning can name a line the change never touched. Round 6 stopped such a warning from refusing the change. Round 7 found that this traded a false refusal for silence, because Shopify zeroes that line and the cart filters zero lines out. The change now comes back with a notice naming the product.
+- The fixture's cart-id limit had to be counted in UTF-8 bytes, not characters: a non-Latin note passed a character count.
+- The first contrast probe measured its own text. The page's fade-in was still running when the probe set `color: transparent`, so it read 1.1:1 where the background was 5:1. Only a negative control (no scrim, 1.27:1) caught it.
+- Checkout's gate took four rounds to get right.
+  - Round 3 used a "last change failed" flag, which rounds 4 and 5 each found wrong in a different direction.
+  - Round 5 judged a press by the message on screen. Every upstream failure says the same thing, so round 6 counts failures instead.
+  - Round 6 read the failed note to retry at the press. The browser fires the field's `blur` before the button's `click`, so the newer note was already queued ahead of it and the older one saved over it. Round 7 reads the note when its turn comes.
+  - A close counter could not tell that a note save started after the drawer closed, because closing blurs the field. Asking whether the drawer is open when the failure lands could tell.
+- Round 8's major was not in any round's fix. It was in the first read of the cart, written in round 1. A 502 on that read left the cart looking empty for the whole visit, because `load` ran once, on mount. It now runs on every navigation until one read succeeds.
+
+**Defects that hid.**
+
+- A smoke test can pass vacuously. Round 4's upsell test counted the drawer's buttons before the drawer had rendered, read 0, and checked nothing; only its control exposed it.
+- Round 8 found the same thing in an absence check. "No alert after Escape" passed under its own control in one full run of three, because it could come true before the closed drawer's message reached the page. It now waits for focus to return to Add to Cart.
+
+**Rounds and accounting.** Eight review rounds, each three Opus lenses (cart correctness; security and robustness; accessibility, UI and conventions), and all eight dirty. Rounds 6, 7 and 8 were each run on the operator's answer at a stop. After round 8 he chose to land with its fix unreviewed (workspace `decisions/2026-12-01-0253-p1-135-shop-round-8-stop.md`). Every finding has a test that fails without its fix, and the PR body's mutation table holds 46 rows, all caught on `588292f`. The mutation script lived in a session scratchpad and was rebuilt from that table three times. Three rows (1c, 2 and 4b) were rebuilt in session 3 as mutations different from the ones first run. R5d was rebuilt wrongly once in round 8: it put the notice above the header, so nothing covered it. Minors are filed as #404 to #410, not fixed. The work took four sessions, at about $77 at list price: $34.36, $17.00, $16.92 and about $9 for round 8.
