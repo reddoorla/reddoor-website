@@ -1,3 +1,4 @@
+import { shopPayUrl } from "./shop-pay";
 import type { Cart } from "./types";
 
 // The browser's side of the cart, in plain TypeScript so it can be tested
@@ -14,8 +15,6 @@ export interface CartState {
   busy: boolean;
   /** A message for the visitor about the last change, or "". */
   error: string;
-  /** Set when checkout was pressed while the shop is not open yet. */
-  notOpen: boolean;
   /**
    * Counts carts that expired or were replaced by a new one (review round 8):
    * a note field drawn from the cart starts over from the new cart's note.
@@ -36,9 +35,21 @@ export function itemCount(cart: Cart | null): number {
   return cart?.totalQuantity ?? 0;
 }
 
-/** Shopify's checkout URL, or null when checkout must not be entered. */
+/**
+ * Nicole's checkout pages (frames Shop 5 to 9), shown while no store is
+ * connected: a walk through the design with every payment, shipping and order
+ * step greyed out. Nothing on them reaches Shopify or takes money.
+ */
+export const CHECKOUT_PREVIEW_PATH = "/shop/checkout";
+
+/**
+ * Where Checkout goes: Shopify's checkout URL once a store is connected, the
+ * checkout design pages until then, or null when checkout must not be entered.
+ */
 export function checkoutTarget(cart: Cart | null, checkoutOpen: boolean): string | null {
-  if (!checkoutOpen || !cart || cart.lines.length === 0 || !cart.checkoutUrl) return null;
+  if (!cart || cart.lines.length === 0) return null;
+  if (!checkoutOpen) return CHECKOUT_PREVIEW_PATH;
+  if (!cart.checkoutUrl) return null;
   return cart.checkoutUrl.startsWith("https://") ? cart.checkoutUrl : null;
 }
 
@@ -50,7 +61,6 @@ export class CartClient {
     checkoutOpen: false,
     busy: false,
     error: "",
-    notOpen: false,
     cartsReplaced: 0,
   };
 
@@ -299,10 +309,33 @@ export class CartClient {
 
   /**
    * Hands off to Shopify once every pending change has saved (a note typed a
-   * moment ago goes with the order), or, with no store connected, says the
-   * shop is not open yet.
+   * moment ago goes with the order), or, with no store connected, opens the
+   * checkout design pages.
    */
   async checkout(navigate: (url: string) => void): Promise<boolean> {
+    if (!(await this.settleBeforeLeaving())) return false;
+    const url = checkoutTarget(this.state.cart, this.state.checkoutOpen);
+    if (!url) return false;
+    navigate(url);
+    return true;
+  }
+
+  /**
+   * Opens Shop Pay with the cart as the shop has it once every pending change
+   * has saved, held like Checkout by a failure the visitor has yet to see.
+   * The link on the page is built from the last confirmed cart, so following
+   * it straight away would leave out a change still saving (review round 2).
+   */
+  async shopPay(navigate: (url: string) => void): Promise<boolean> {
+    if (!(await this.settleBeforeLeaving())) return false;
+    const url = shopPayUrl(this.state.cart, this.state.checkoutOpen);
+    if (!url) return false;
+    navigate(url);
+    return true;
+  }
+
+  /** Waits for every pending change; false when one failed after the press. */
+  private async settleBeforeLeaving(): Promise<boolean> {
     // Decided by what the visitor could see when they pressed: a failure whose
     // message appears only after the press (a change still saving) holds it,
     // so they read the message before leaving for a checkout that would not
@@ -326,16 +359,6 @@ export class CartClient {
       });
     }
     await this.queue;
-    if (this.state.error && this.failures !== seen) {
-      if (!this.state.checkoutOpen) this.set({ notOpen: true });
-      return false;
-    }
-    const url = checkoutTarget(this.state.cart, this.state.checkoutOpen);
-    if (!url) {
-      this.set({ notOpen: !this.state.checkoutOpen });
-      return false;
-    }
-    navigate(url);
-    return true;
+    return !(this.state.error && this.failures !== seen);
   }
 }

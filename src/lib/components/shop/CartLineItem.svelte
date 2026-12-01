@@ -9,9 +9,11 @@
     line: CartLine;
     /** The summary card's read-only copy: no stepper, no Remove. */
     compact?: boolean;
+    /** "Qty 2" under the price, as the checkout frames' summary has it. */
+    showQuantity?: boolean;
   }
 
-  let { line, compact = false }: Props = $props();
+  let { line, compact = false, showQuantity = false }: Props = $props();
 </script>
 
 <div class="flex items-start gap-4.75" data-cart-line={line.productHandle}>
@@ -37,6 +39,7 @@
     </a>
     <span class="text-[11px] leading-[1.5] font-light text-[#545454]">
       {formatMoney(line.price)}
+      {#if showQuantity}<br /><span data-line-quantity>Qty {line.quantity}</span>{/if}
     </span>
     {#if !line.availableForSale}
       <span class="text-[11px] leading-[1.5] font-light text-primary" data-line-sold-out>

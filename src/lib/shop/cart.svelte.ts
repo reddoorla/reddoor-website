@@ -1,4 +1,5 @@
 import { tick } from "svelte";
+import { goto } from "$app/navigation";
 import { CartClient, type CartState } from "./cart-client";
 
 // The one cart every shop component reads. Module-level $state, the same shape
@@ -11,17 +12,24 @@ export const shopCart: CartState & {
   announcement: string;
   /** The variant an add is under way for, so only its button says "Adding…". */
   adding: string | null;
+  /**
+   * The last read of the saved cart failed, with or without a message (a
+   * refused id leaves none): the checkout pages offer Try again instead of
+   * "Loading…" for good. Cleared only by a read that succeeds, so the page
+   * does not swap its Try again away mid-retry (review round 2).
+   */
+  loadFailed: boolean;
 } = $state({
   cart: null,
   checkoutOpen: false,
   busy: false,
   error: "",
-  notOpen: false,
   cartsReplaced: 0,
   drawerOpen: false,
   loaded: false,
   announcement: "",
   adding: null,
+  loadFailed: false,
 });
 
 // The control that opened the drawer, for focus to return to on close, and
@@ -69,7 +77,9 @@ export const cartActions = {
   async load() {
     if (shopCart.loaded) return;
     shopCart.loaded = true;
-    if (!(await get().load())) shopCart.loaded = false;
+    const ok = await get().load();
+    shopCart.loadFailed = !ok;
+    if (!ok) shopCart.loaded = false;
   },
   /** Adds, then opens the drawer to show it. A click while another change saves waits its turn. */
   async add(variantId: string, quantity: number, title = "") {
@@ -117,7 +127,11 @@ export const cartActions = {
     if (!ok && !shopCart.drawerOpen) get().dismissError();
     return ok;
   },
-  checkout: () => get().checkout((url) => window.location.assign(url)),
+  /** Follows Shop Pay once pending changes have saved, as Checkout does. */
+  shopPay: () => get().shopPay((url) => window.location.assign(url)),
+  /** Shopify's checkout is another site; the checkout design pages are this one's. */
+  checkout: () =>
+    get().checkout((url) => (url.startsWith("/") ? void goto(url) : window.location.assign(url))),
   /** Closes the drawer; its message stays behind with it. */
   closeDrawer() {
     closes += 1;
@@ -126,7 +140,12 @@ export const cartActions = {
     get().dismissError();
   },
   /** On leaving a page: its cart message, and any its changes have yet to give, do not follow the visitor. */
-  leavePage: () => get().leavePage(),
+  leavePage() {
+    // A failed read belongs to the page it failed on: the next page shows its
+    // own read's "Loading", not the old failure (review round 3).
+    shopCart.loadFailed = false;
+    get().leavePage();
+  },
   /** Where focus goes when the drawer closes: its opener, else its list's heading, else main. */
   returnFocus(): HTMLElement | null {
     const target = opener?.isConnected
