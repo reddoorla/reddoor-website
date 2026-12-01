@@ -63,10 +63,14 @@ test.describe("shop", { tag: "@smoke" }, () => {
     // The header's link and the menu overlay's, outside the footer.
     const inNav = page.locator('a[href="/shop"]:not(footer *)');
     await expect(inNav.first()).toBeAttached();
-    // The home page draws its own nav over the opening animation.
+    // The home page draws its own menu over the opening animation.
     await page.goto("/");
     await hydrated(page);
-    await expect(page.locator('a[href="/shop"]:not(footer *)').first()).toBeAttached();
+    await page.getByRole("button", { name: "Open menu" }).focus();
+    await page.keyboard.press("Enter");
+    await expect(
+      page.getByRole("dialog", { name: "Menu" }).getByRole("link", { name: "Shop", exact: true }),
+    ).toBeVisible();
   });
 
   // The way back from a product to the shop (P1-135 follow-up): the header's
