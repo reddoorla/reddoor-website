@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { HTMLSelectAttributes } from "svelte/elements";
   import arrow from "$lib/assets/icons/shop/select-arrow.svg";
 
   /** Nicole's State and Country/Region fields: a field with a small arrow (frame Shop 5). */
@@ -6,7 +7,7 @@
     label: string;
     value?: string;
     required?: boolean;
-    autocomplete?: HTMLSelectElement["autocomplete"];
+    autocomplete?: HTMLSelectAttributes["autocomplete"];
     options: readonly (readonly [string, string])[];
   }
 

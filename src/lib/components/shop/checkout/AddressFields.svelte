@@ -1,5 +1,6 @@
 <script lang="ts">
   import { US_STATES } from "$lib/shop/address";
+  import type { HTMLInputAttributes } from "svelte/elements";
   import type { Address } from "$lib/shop/address";
   import CheckoutField from "./CheckoutField.svelte";
   import CheckoutSelect from "./CheckoutSelect.svelte";
@@ -21,7 +22,8 @@
   }
 
   let { address = $bindable(), kind }: Props = $props();
-  const ac = (field: string) => `section-${kind} ${kind} ${field}` as AutoFill;
+  const ac = (field: string): HTMLInputAttributes["autocomplete"] =>
+    `section-${kind} ${kind} ${field}` as HTMLInputAttributes["autocomplete"];
 </script>
 
 <div class="flex gap-5">
