@@ -190,7 +190,7 @@
     </div>
 
     <div
-      class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 flex max-h-[calc(100dvh-12rem)] flex-col items-center gap-8 overflow-y-auto px-4 md:gap-10 opacity-85"
+      class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 flex max-h-[calc(100dvh-12rem)] flex-col items-center gap-8 overflow-x-hidden overflow-y-auto px-4 py-1 md:gap-10 [@media(min-height:601px)_and_(max-height:820px)]:gap-8 [@media(max-height:600px)]:gap-4 opacity-85"
     >
       {#each NAV_LINKS as item (item.href)}
         {@const isActive =
@@ -200,7 +200,7 @@
         <a
           href={item.href}
           onclick={() => (isOverlayVisible = false)}
-          class="relative text-primary py-2 whitespace-nowrap font-['Besley'] text-[40px] md:text-[60px] leading-tight after:content-[''] after:absolute after:left-0 after:right-0 after:bottom-0 after:h-[1.5px] after:bg-primary after:origin-left after:transition-transform after:duration-300 after:ease-out {isActive
+          class="relative text-primary py-2 whitespace-nowrap font-['Besley'] text-[40px] md:text-[60px] [@media(min-height:601px)_and_(max-height:820px)]:text-[40px] [@media(max-height:600px)]:text-[32px] leading-tight after:content-[''] after:absolute after:left-0 after:right-0 after:bottom-0 after:h-[1.5px] after:bg-primary after:origin-left after:transition-transform after:duration-300 after:ease-out {isActive
             ? 'after:scale-x-100'
             : 'after:scale-x-0 hover:after:scale-x-100'}"
         >
