@@ -1,0 +1,141 @@
+import { tick } from "svelte";
+import { CartClient, type CartState } from "./cart-client";
+
+// The one cart every shop component reads. Module-level $state, the same shape
+// as `isInHero.svelte.ts`. The logic lives in cart-client.ts, which is tested.
+
+export const shopCart: CartState & {
+  drawerOpen: boolean;
+  loaded: boolean;
+  /** Read by the shop layout's live region after each change. */
+  announcement: string;
+  /** The variant an add is under way for, so only its button says "Adding…". */
+  adding: string | null;
+} = $state({
+  cart: null,
+  checkoutOpen: false,
+  busy: false,
+  error: "",
+  notOpen: false,
+  cartsReplaced: 0,
+  drawerOpen: false,
+  loaded: false,
+  announcement: "",
+  adding: null,
+});
+
+// The control that opened the drawer, for focus to return to on close, and
+// the list it sat in, for when that control has gone (an upsell whose product
+// is now in the cart). Read before the request starts, while it has focus.
+let opener: HTMLElement | null = null;
+let openerScope: HTMLElement | null = null;
+// Counts closes (Escape, the close button, a navigation): an add whose reply
+// lands after one opens no drawer, since the visitor has moved on.
+let closes = 0;
+
+// Speaks each successful change once. An error is not repeated here: the
+// inline message beside the cart already has role="alert".
+function announce(ok: boolean, prefix = "") {
+  if (!ok || shopCart.error) return;
+  const n = shopCart.cart?.totalQuantity ?? 0;
+  shopCart.announcement = `${prefix}Cart, ${n} ${n === 1 ? "item" : "items"}.`;
+}
+
+let client: CartClient | null = null;
+
+function storage() {
+  try {
+    return typeof window === "undefined" ? null : window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+function get(): CartClient {
+  client ??= new CartClient({
+    fetch: (...args) => fetch(...args),
+    storage: storage(),
+    onChange: (state) => Object.assign(shopCart, state),
+  });
+  return client;
+}
+
+export const cartActions = {
+  /**
+   * Reads the saved cart once. A read that failed is tried again on the next
+   * call (each navigation makes one), so a cart the shop could not reach is
+   * never left looking empty for the rest of the visit (review round 8).
+   */
+  async load() {
+    if (shopCart.loaded) return;
+    shopCart.loaded = true;
+    if (!(await get().load())) shopCart.loaded = false;
+  },
+  /** Adds, then opens the drawer to show it. A click while another change saves waits its turn. */
+  async add(variantId: string, quantity: number, title = "") {
+    const from = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const wasOpen = shopCart.drawerOpen;
+    const closesBefore = closes;
+    if (!wasOpen && from) {
+      opener = from;
+      openerScope = from.closest<HTMLElement>("[data-cart-scope]");
+    }
+    shopCart.adding = variantId;
+    const ok = await get().add(variantId, quantity);
+    if (shopCart.adding === variantId) shopCart.adding = null;
+    if (ok && closes === closesBefore) shopCart.drawerOpen = true;
+    announce(ok, title ? `Added ${title}. ` : "");
+    // An upsell added from inside the drawer: its card is replaced by the next
+    // product's, or goes. Focus moves to the drawer's heading, not <body>.
+    if (wasOpen && from) {
+      await tick();
+      if (!from.isConnected) {
+        document.querySelector<HTMLElement>("[data-cart-drawer] [data-cart-heading]")?.focus();
+      }
+    }
+    return ok;
+  },
+  /** One press of + (1) or - (-1) on a cart line; says the line's new quantity. */
+  async step(lineId: string, by: number, title = "") {
+    const ok = await get().adjustQuantity(lineId, by);
+    const line = shopCart.cart?.lines.find((l) => l.id === lineId);
+    announce(ok, line && title ? `${title}, ${line.quantity}. ` : "");
+    return ok;
+  },
+  async remove(lineId: string, title = "") {
+    const ok = await get().remove(lineId);
+    announce(ok, title ? `Removed ${title}. ` : "");
+    return ok;
+  },
+  /**
+   * Saves the order note. A save that fails once the drawer has closed (closing
+   * blurs the field, so the save can start after the close) leaves its message
+   * behind with the drawer; the note is saved again at checkout.
+   */
+  async setNote(note: string) {
+    const ok = await get().setNote(note);
+    if (!ok && !shopCart.drawerOpen) get().dismissError();
+    return ok;
+  },
+  checkout: () => get().checkout((url) => window.location.assign(url)),
+  /** Closes the drawer; its message stays behind with it. */
+  closeDrawer() {
+    closes += 1;
+    if (!shopCart.drawerOpen) return;
+    shopCart.drawerOpen = false;
+    get().dismissError();
+  },
+  /** On leaving a page: its cart message, and any its changes have yet to give, do not follow the visitor. */
+  leavePage: () => get().leavePage(),
+  /** Where focus goes when the drawer closes: its opener, else its list's heading, else main. */
+  returnFocus(): HTMLElement | null {
+    const target = opener?.isConnected
+      ? opener
+      : ((openerScope?.isConnected
+          ? openerScope.querySelector<HTMLElement>("[data-cart-heading]")
+          : null) ?? document.getElementById("main-content"));
+    opener = null;
+    openerScope = null;
+    return target;
+  },
+};

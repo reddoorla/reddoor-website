@@ -42,6 +42,13 @@ if (EDIT_STUB.enabled) {
   process.env.REPORT_EDIT_KEY = EDIT_STUB.editKey;
   process.env.PROSPECT_EDIT_TOKEN = EDIT_STUB.editToken;
 }
+
+// The shop's specs run against its fixture products with checkout closed. A
+// smoke run must never reach a real Shopify store, so the two variables that
+// would connect one are cleared. Inherited by the webServer like those above.
+delete process.env.SHOPIFY_STORE_DOMAIN;
+delete process.env.SHOPIFY_STOREFRONT_TOKEN;
+
 const stubServer = {
   command: `node tests/smoke/maintenance-stub.mjs`,
   url: `${EDIT_STUB.url}/health`,

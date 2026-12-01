@@ -61,6 +61,16 @@ export const variables = defineEnvVars({
     description:
       "Meta Test Events code; set only while checking server events in Events Manager, then remove.",
   },
+  SHOPIFY_STORE_DOMAIN: {
+    schema: optional,
+    description:
+      'The shop\'s Shopify store, like "reddoor.myshopify.com". Unset (with or without the token), the shop serves its placeholder products and checkout says it is not open yet.',
+  },
+  SHOPIFY_STOREFRONT_TOKEN: {
+    schema: optional,
+    description:
+      "A private Storefront API token from the store's Headless channel. Server-side only; never sent to the browser.",
+  },
   PRISMIC_HIDDEN_CONTENT: {
     schema: optional,
     description: 'Set to "show" on the staging site to show hide-tagged Prismic documents.',
