@@ -68,6 +68,64 @@ describe("itemCount", () => {
   });
 });
 
+/** cartOf, with Shopify variant gids, which a Shop Pay permalink needs. */
+function shopifyCartOf(lines: [id: string, qty: number][], checkoutUrl: string): Cart {
+  const cart = cartOf(lines, checkoutUrl);
+  return {
+    ...cart,
+    lines: cart.lines.map((l) => ({ ...l, variantId: `gid://shopify/ProductVariant/${l.id}` })),
+  };
+}
+
+describe("shopPay (review round 2)", () => {
+  const url = "https://reddoor.myshopify.com/cart/c/abc";
+
+  it("waits for a change still saving, and opens Shop Pay with it", async () => {
+    const start = shopifyCartOf([["11", 1]], url);
+    const after = shopifyCartOf([["11", 2]], url);
+    const storage = memoryStorage({ [CART_STORAGE_KEY]: start.id });
+    const { fetch } = api(
+      { body: { cart: start, checkoutOpen: true } },
+      { body: { cart: after, checkoutOpen: true } },
+    );
+    const client = new CartClient({ fetch, storage });
+    await client.load();
+    const visited: string[] = [];
+    const step = client.adjustQuantity("11", 1);
+    expect(await client.shopPay((u) => visited.push(u))).toBe(true);
+    await step;
+    expect(visited).toEqual(["https://reddoor.myshopify.com/cart/11:2?payment=shop_pay"]);
+  });
+
+  it("is held by a change that fails after the press, like Checkout", async () => {
+    const start = shopifyCartOf([["11", 1]], url);
+    const storage = memoryStorage({ [CART_STORAGE_KEY]: start.id });
+    const { fetch } = api(
+      { body: { cart: start, checkoutOpen: true } },
+      { status: 502, body: { error: { code: "UNAVAILABLE", message: "Down." } } },
+    );
+    const client = new CartClient({ fetch, storage });
+    await client.load();
+    const visited: string[] = [];
+    const step = client.adjustQuantity("11", 1);
+    expect(await client.shopPay((u) => visited.push(u))).toBe(false);
+    await step;
+    expect(visited).toEqual([]);
+    expect(client.state.error).toBe("Down.");
+  });
+
+  it("opens nothing with no store connected", async () => {
+    const start = shopifyCartOf([["11", 1]], url);
+    const storage = memoryStorage({ [CART_STORAGE_KEY]: start.id });
+    const { fetch } = api({ body: { cart: start, checkoutOpen: false } });
+    const client = new CartClient({ fetch, storage });
+    await client.load();
+    const visited: string[] = [];
+    expect(await client.shopPay((u) => visited.push(u))).toBe(false);
+    expect(visited).toEqual([]);
+  });
+});
+
 describe("checkoutTarget", () => {
   const cart = cartOf([["a", 1]], "https://reddoor.myshopify.com/cart/c/abc");
   it("is the checkout URL only when a store is connected and the cart has something in it", () => {

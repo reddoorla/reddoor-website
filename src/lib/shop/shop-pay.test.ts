@@ -71,14 +71,6 @@ describe("shopPayUrl", () => {
     expect(url).toBe("https://shop.reddoorla.com/cart/9:1?payment=shop_pay");
   });
 
-  it("is null while a cart change is still saving, and back once it lands (review round 1)", () => {
-    const c = cart([line("gid://shopify/ProductVariant/1", 1)], CHECKOUT);
-    expect(shopPayUrl(c, true, true)).toBeNull();
-    expect(shopPayUrl(c, true, false)).toBe(
-      "https://reddoor.myshopify.com/cart/1:1?payment=shop_pay",
-    );
-  });
-
   it("is null while no store is connected", () => {
     expect(
       shopPayUrl(cart([line("gid://shopify/ProductVariant/1", 1)], CHECKOUT), false),

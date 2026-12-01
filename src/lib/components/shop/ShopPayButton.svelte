@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { shopCart } from "$lib/shop/cart.svelte";
+  import { cartActions, shopCart } from "$lib/shop/cart.svelte";
   import { shopPayUrl } from "$lib/shop/shop-pay";
   import ShopPayLogo from "./ShopPayLogo.svelte";
 
@@ -21,7 +21,17 @@
   }
   let { describedby }: Props = $props();
 
-  const url = $derived(shopPayUrl(shopCart.cart, shopCart.checkoutOpen, shopCart.busy));
+  // Built from the last confirmed cart, and stays one element while changes
+  // save (swapping it mid-click lost the click: review round 2). A plain
+  // click goes through the cart, which waits for those changes first; a
+  // modified click (new tab) is the browser's.
+  const url = $derived(shopPayUrl(shopCart.cart, shopCart.checkoutOpen));
+
+  function follow(e: MouseEvent) {
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    void cartActions.shopPay();
+  }
 
   const base =
     "inline-flex h-10.25 shrink-0 items-center justify-center rounded-[12px] bg-[rgb(84_51_235)] px-4 text-white";
@@ -30,6 +40,7 @@
 {#if url}
   <a
     href={url}
+    onclick={follow}
     class="{base} transition-all hover:bg-[rgb(69_36_219)] focus-visible:ring-2 focus-visible:ring-[rgb(84_51_235)] focus-visible:ring-offset-2 focus-visible:outline-none"
     data-shop-pay
   >

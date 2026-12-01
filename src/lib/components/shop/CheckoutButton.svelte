@@ -19,13 +19,12 @@
   const soldOutLine = $derived(shopCart.cart?.lines.some((l) => !l.availableForSale) ?? false);
   const closedId = $props.id();
   // Why Shop Pay is greyed out, when it is and Checkout is not: no store yet,
-  // or (with a store) a cart a permalink cannot carry. Not said mid-save,
-  // when it is greyed out only for a moment.
+  // or (with a store) a cart a permalink cannot carry.
   const shopPayNote = $derived.by(() => {
     if (empty || soldOutLine) return "";
     if (!shopCart.checkoutOpen)
       return "Shop Pay opens when the shop does. Nothing can be charged yet.";
-    if (shopCart.busy || shopPayUrl(shopCart.cart, true)) return "";
+    if (shopPayUrl(shopCart.cart, true)) return "";
     return "Shop Pay isn't available for this cart. Checkout still works.";
   });
 </script>

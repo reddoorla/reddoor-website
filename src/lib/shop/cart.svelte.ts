@@ -12,6 +12,13 @@ export const shopCart: CartState & {
   announcement: string;
   /** The variant an add is under way for, so only its button says "Adding…". */
   adding: string | null;
+  /**
+   * The last read of the saved cart failed, with or without a message (a
+   * refused id leaves none): the checkout pages offer Try again instead of
+   * "Loading…" for good. Cleared only by a read that succeeds, so the page
+   * does not swap its Try again away mid-retry (review round 2).
+   */
+  loadFailed: boolean;
 } = $state({
   cart: null,
   checkoutOpen: false,
@@ -22,6 +29,7 @@ export const shopCart: CartState & {
   loaded: false,
   announcement: "",
   adding: null,
+  loadFailed: false,
 });
 
 // The control that opened the drawer, for focus to return to on close, and
@@ -69,7 +77,9 @@ export const cartActions = {
   async load() {
     if (shopCart.loaded) return;
     shopCart.loaded = true;
-    if (!(await get().load())) shopCart.loaded = false;
+    const ok = await get().load();
+    shopCart.loadFailed = !ok;
+    if (!ok) shopCart.loaded = false;
   },
   /** Adds, then opens the drawer to show it. A click while another change saves waits its turn. */
   async add(variantId: string, quantity: number, title = "") {
@@ -118,6 +128,8 @@ export const cartActions = {
     return ok;
   },
   /** Shopify's checkout is another site; the checkout design pages are this one's. */
+  /** Follows Shop Pay once pending changes have saved, as Checkout does. */
+  shopPay: () => get().shopPay((url) => window.location.assign(url)),
   checkout: () =>
     get().checkout((url) => (url.startsWith("/") ? void goto(url) : window.location.assign(url))),
   /** Closes the drawer; its message stays behind with it. */

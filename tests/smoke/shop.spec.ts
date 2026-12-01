@@ -665,17 +665,36 @@ test.describe("shop", { tag: "@smoke" }, () => {
     const place = page.locator("[data-place-order]");
     await expect(place).toBeDisabled();
     // Prove there is no handler and no form behind it, not only that the
-    // browser swallows clicks on a disabled button.
+    // browser swallows clicks on a disabled button (review round 2: checked in
+    // the page, not by timing). Svelte keeps a delegated handler on the element
+    // as a `__click`-style property; any other listener is in the browser's
+    // own list.
     expect(await place.evaluate((el: HTMLButtonElement) => el.form)).toBeNull();
+    expect(
+      await place.evaluate((el) =>
+        Object.keys(el).filter(
+          (k) =>
+            k.startsWith("__") &&
+            typeof (el as unknown as Record<string, unknown>)[k] === "function",
+        ),
+      ),
+    ).toEqual([]);
+    const cdp = await page.context().newCDPSession(page);
+    const { result } = await cdp.send("Runtime.evaluate", {
+      expression: 'document.querySelector("[data-place-order]")',
+    });
+    const { listeners } = await cdp.send("DOMDebugger.getEventListeners", {
+      objectId: result.objectId!,
+    });
+    expect(listeners.map((l) => l.type)).toEqual([]);
+    // And pressed with its disabled attribute removed, it leaves the page as it was.
     await place.evaluate((el: HTMLButtonElement) => (el.disabled = false));
     const before = page.url();
     const requests: string[] = [];
     page.on("request", (r) => requests.push(`${r.method()} ${r.url()}`));
     await place.click();
     await place.press("Enter");
-    // No fixed wait: a handler's fetch, or a goto's data request, is started
-    // in the same task as the click. Yielding one task in the page, then
-    // reading back, orders any such request before the check below.
+    // One task's yield, not a timed wait: the checks above carry the proof.
     await page.evaluate(() => new Promise((r) => setTimeout(r)));
     expect(page.url()).toBe(before);
     expect(requests).toEqual([]);
@@ -720,6 +739,21 @@ test.describe("shop", { tag: "@smoke" }, () => {
     await page.getByRole("button", { name: "Try again" }).click();
     await expect(page.getByRole("heading", { name: "Order Details", level: 1 })).toBeVisible();
     await expect(page.locator("[data-order-summary]")).toBeVisible();
+  });
+
+  test("a saved cart id the shop refuses does not leave a checkout page loading (review round 2)", async ({
+    page,
+  }) => {
+    await page.goto("/shop");
+    await hydrated(page);
+    // The route refuses an id longer than any cart's (400 BAD_CART_ID), and
+    // the client clears it without a message to show.
+    await page.evaluate(() => localStorage.setItem("reddoor-shop-cart", "x".repeat(5000)));
+    await page.goto("/shop/checkout");
+    await hydrated(page);
+    await expect(page.getByRole("alert")).toContainText("couldn't be read");
+    await page.getByRole("button", { name: "Try again" }).click();
+    await expect(page.locator("[data-checkout-empty]")).toContainText("nothing to check out");
   });
 
   test("with an empty cart, the checkout pages say there is nothing to check out", async ({

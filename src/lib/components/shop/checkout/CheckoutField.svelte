@@ -33,7 +33,7 @@
     {id}
     {required}
     placeholder={`${required ? "*" : ""}${label}`}
-    class="w-full rounded-[3px] border-[0.5px] border-[#545454] bg-white p-1 text-[11px] leading-[1.5] font-light text-[#545454] placeholder:text-muted disabled:cursor-not-allowed disabled:opacity-50"
+    class="w-full rounded-[3px] border-[0.5px] border-[#545454] bg-white p-1 text-[11px] leading-[1.5] font-light text-[#545454] placeholder:text-muted autofill:shadow-[inset_0_0_0_100px_#fff] disabled:cursor-not-allowed disabled:opacity-50"
     bind:value
     {...rest}
   />

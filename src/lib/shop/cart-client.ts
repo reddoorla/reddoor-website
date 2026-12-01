@@ -1,3 +1,4 @@
+import { shopPayUrl } from "./shop-pay";
 import type { Cart } from "./types";
 
 // The browser's side of the cart, in plain TypeScript so it can be tested
@@ -312,6 +313,29 @@ export class CartClient {
    * checkout design pages.
    */
   async checkout(navigate: (url: string) => void): Promise<boolean> {
+    if (!(await this.settleBeforeLeaving())) return false;
+    const url = checkoutTarget(this.state.cart, this.state.checkoutOpen);
+    if (!url) return false;
+    navigate(url);
+    return true;
+  }
+
+  /**
+   * Opens Shop Pay with the cart as the shop has it once every pending change
+   * has saved, held like Checkout by a failure the visitor has yet to see.
+   * The link on the page is built from the last confirmed cart, so following
+   * it straight away would leave out a change still saving (review round 2).
+   */
+  async shopPay(navigate: (url: string) => void): Promise<boolean> {
+    if (!(await this.settleBeforeLeaving())) return false;
+    const url = shopPayUrl(this.state.cart, this.state.checkoutOpen);
+    if (!url) return false;
+    navigate(url);
+    return true;
+  }
+
+  /** Waits for every pending change; false when one failed after the press. */
+  private async settleBeforeLeaving(): Promise<boolean> {
     // Decided by what the visitor could see when they pressed: a failure whose
     // message appears only after the press (a change still saving) holds it,
     // so they read the message before leaving for a checkout that would not
@@ -335,10 +359,6 @@ export class CartClient {
       });
     }
     await this.queue;
-    if (this.state.error && this.failures !== seen) return false;
-    const url = checkoutTarget(this.state.cart, this.state.checkoutOpen);
-    if (!url) return false;
-    navigate(url);
-    return true;
+    return !(this.state.error && this.failures !== seen);
   }
 }

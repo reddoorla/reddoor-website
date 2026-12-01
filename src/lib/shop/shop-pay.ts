@@ -21,14 +21,12 @@ export function numericVariantId(id: string): string | null {
  * that cannot be put in the link faithfully. The domain is the one Shopify's
  * own checkout URL is on, so it is never guessed.
  *
- * Null too while a cart change is still saving (`busy`): the cart here is the
- * last one the shop confirmed, so a link built mid-save would open Shop Pay
- * without the change the visitor just made. Checkout waits for the save;
- * Shop Pay is a plain link and cannot, so it is held until the save lands
- * (review round 1).
+ * The cart is the last one the shop confirmed, so a change still saving is
+ * not in it: the button follows the link through `CartClient.shopPay`, which
+ * waits for the save first (review round 2).
  */
-export function shopPayUrl(cart: Cart | null, checkoutOpen: boolean, busy = false): string | null {
-  if (busy || !checkoutOpen || !cart || cart.lines.length === 0 || !cart.checkoutUrl) return null;
+export function shopPayUrl(cart: Cart | null, checkoutOpen: boolean): string | null {
+  if (!checkoutOpen || !cart || cart.lines.length === 0 || !cart.checkoutUrl) return null;
   let origin: string;
   try {
     const checkout = new URL(cart.checkoutUrl);

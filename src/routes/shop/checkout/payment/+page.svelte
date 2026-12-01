@@ -25,6 +25,7 @@
 
 <CheckoutShell>
   <h1 class="font-serif text-[30px] leading-[1.25] font-normal text-primary">Order Details</h1>
+  <p class="text-[11px] leading-[1.5] font-light text-[#545454]">* marks a required field.</p>
   <form
     id="billing-details"
     class="flex flex-col gap-2.5"

@@ -45,13 +45,23 @@
       </p>
       <a href="/shop/cart" class="{redButton} self-start">Back to your cart</a>
     </div>
-  {:else if !shopCart.loaded && shopCart.error}
+  {:else if shopCart.loadFailed}
+    <!-- Stays up through a retry, so Try again keeps focus; aria-disabled,
+         not disabled, for the same reason (review round 2). -->
     <div class="flex w-full flex-col items-start gap-4 lg:w-125" data-checkout-unreachable>
       <h1 class="font-serif text-[30px] leading-[1.25] font-normal text-primary">Order Details</h1>
       <p role="alert" class="text-[16px] leading-[1.5] font-light text-primary">
-        {shopCart.error}
+        {shopCart.error || "Your cart couldn't be read. Please try again."}
       </p>
-      <button type="button" class={redButton} onclick={() => cartActions.load()}>
+      <button
+        type="button"
+        class={redButton}
+        aria-disabled={shopCart.busy}
+        aria-busy={shopCart.busy}
+        onclick={() => {
+          if (!shopCart.busy) void cartActions.load();
+        }}
+      >
         Try again
       </button>
     </div>

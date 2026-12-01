@@ -37,7 +37,7 @@
     <div class="flex flex-wrap justify-between gap-x-2.5">
       <dt>Order status</dt>
       <dd>
-        Shipped (sample) •
+        Shipped (sample) <span aria-hidden="true">•</span>
         <span class="text-muted" data-not-connected>
           Track order<span class="sr-only"> (not available until the shop opens)</span>
         </span>
