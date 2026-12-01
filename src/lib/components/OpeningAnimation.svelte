@@ -20,6 +20,7 @@
     { label: "Portfolio", href: "/portfolio" },
     { label: "About", href: "/about" },
     { label: "20 for 20", href: "/twenty-for-twenty" },
+    { label: "Shop", href: "/shop" },
     { label: "Meet With Us", href: "/contact" },
   ];
 

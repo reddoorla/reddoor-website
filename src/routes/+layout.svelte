@@ -34,6 +34,7 @@
     { label: "Portfolio", href: "/portfolio" },
     { label: "About", href: "/about" },
     { label: "20 for 20", href: "/twenty-for-twenty" },
+    { label: "Shop", href: "/shop" },
     { label: "Meet With Us", href: "/contact" },
   ];
 
@@ -493,6 +494,7 @@
                 </a>
                 <a href="/portfolio" class="text-primary underline">Portfolio</a>
                 <a href="/about" class="text-primary underline">About</a>
+                <a href="/shop" class="text-primary underline">Shop</a>
                 <a href="/contact" class="text-primary underline">Meet with Us</a>
                 <a
                   href="https://www.linkedin.com/company/reddoor-creative"
