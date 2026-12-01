@@ -21,8 +21,8 @@ export const load: LayoutServerLoad = async ({ fetch }) => {
     products,
     // The root layout draws Nicole's shop header instead of its own here.
     shopChrome: true,
-    // Reachable by its URL only until the operator opens the shop: no nav link,
-    // no sitemap entry, and kept out of search indexes.
+    // Linked from the site's nav and footer (the operator, 12-01), but kept out
+    // of search indexes and the sitemap until it is opened on purpose.
     meta_robots: "noindex, nofollow",
   };
 };

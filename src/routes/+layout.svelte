@@ -34,6 +34,7 @@
     { label: "Portfolio", href: "/portfolio" },
     { label: "About", href: "/about" },
     { label: "20 for 20", href: "/twenty-for-twenty" },
+    { label: "Shop", href: "/shop" },
     { label: "Meet With Us", href: "/contact" },
   ];
 
@@ -245,7 +246,7 @@
     </div>
 
     <div
-      class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 flex flex-col items-center gap-8 md:gap-10 opacity-85"
+      class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 flex max-h-[calc(100dvh-12rem)] flex-col items-center gap-8 overflow-x-hidden overflow-y-auto px-4 py-1 md:gap-10 [@media(660px<height<=820px)]:gap-8 [@media(544px<height<=660px)]:gap-4 [@media(height<=544px)]:gap-3 opacity-85"
     >
       {#each NAV_LINKS as item (item.href)}
         {@const isActive =
@@ -255,7 +256,7 @@
         <a
           href={item.href}
           onclick={toggleOverlayOff}
-          class="relative text-primary py-2 whitespace-nowrap font-['Besley'] text-[40px] md:text-[60px] leading-tight after:content-[''] after:absolute after:left-0 after:right-0 after:bottom-0 after:h-[1.5px] after:bg-primary after:origin-left after:transition-transform after:duration-300 after:ease-out {isActive
+          class="relative text-primary py-2 whitespace-nowrap font-['Besley'] text-[40px] md:text-[60px] [@media(660px<height<=820px)]:text-[40px] [@media(544px<height<=660px)]:text-[32px] [@media(height<=544px)]:text-[26px] leading-tight after:content-[''] after:absolute after:left-0 after:right-0 after:bottom-0 after:h-[1.5px] after:bg-primary after:origin-left after:transition-transform after:duration-300 after:ease-out {isActive
             ? 'after:scale-x-100'
             : 'after:scale-x-0 hover:after:scale-x-100'}"
         >
@@ -493,6 +494,7 @@
                 </a>
                 <a href="/portfolio" class="text-primary underline">Portfolio</a>
                 <a href="/about" class="text-primary underline">About</a>
+                <a href="/shop" class="text-primary underline">Shop</a>
                 <a href="/contact" class="text-primary underline">Meet with Us</a>
                 <a
                   href="https://www.linkedin.com/company/reddoor-creative"

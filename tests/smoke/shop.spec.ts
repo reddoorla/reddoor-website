@@ -53,12 +53,26 @@ test.describe("shop", { tag: "@smoke" }, () => {
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
   });
 
-  // Holds only until the operator opens the shop: adding the nav link is his
-  // call, and this test is meant to be updated in that PR.
-  test("the live site's pages carry no link to the shop", async ({ page }) => {
+  // The operator's call, 12-01: the site's nav and footer link to the shop.
+  test("the site's nav and footer link to the shop", async ({ page }) => {
+    await page.goto("/about");
+    await hydrated(page);
+    await expect(
+      page.locator("footer").getByRole("link", { name: "Shop", exact: true }),
+    ).toHaveAttribute("href", "/shop");
+    // The header's link and the menu overlay's, outside the footer.
+    const inNav = page.locator('a[href="/shop"]:not(footer *)');
+    await expect(inNav.first()).toBeAttached();
+    // The home page draws its own menu over the opening animation. Opened by
+    // keyboard: with reduced motion the animation's mask layer covers the
+    // button, so a click cannot reach it (#417; switch to .click() once fixed).
     await page.goto("/");
     await hydrated(page);
-    await expect(page.locator('a[href^="/shop"]')).toHaveCount(0);
+    await page.getByRole("button", { name: "Open menu" }).focus();
+    await page.keyboard.press("Enter");
+    await expect(
+      page.getByRole("dialog", { name: "Menu" }).getByRole("link", { name: "Shop", exact: true }),
+    ).toBeVisible();
   });
 
   // The way back from a product to the shop (P1-135 follow-up): the header's
