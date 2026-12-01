@@ -2351,3 +2351,38 @@ The operator asked, at about 10:18am PT, to "add the shop pay button to the cart
 - A failed cart read once left a checkout page on "Loading…" for good (round 1), and again by a second path when the read failed with no message (round 2). `loadFailed` is now its own state, belonging to the page it failed on, with a Try again that keeps focus and the message through the retry.
 
 **Rounds.** Four rounds, three Opus lenses each (correctness; security and robustness; accessibility, UI and conventions). Rounds 1 to 3 were dirty, and every defect was fixed. Security was clean from round 2 on. Round 4 was clean: minors and nits only. The ones in files the PR touches were folded in, in `aaf8446`. The rest are #416 (a `beforeunload` can clear a failed read; the fix belongs in the shop layout). #415 is pre-existing on `staging`: a Checkout press waiting on a slow save still navigates after the visitor has moved on. Mutations 1 to 10 each turned a test red. The full `tests/smoke/shop.spec.ts` passes 46 of 46, and `pnpm test:unit` passes 1973.
+
+## 2026-12-01 — Shop in the site nav, the home menu and the footer; the menu overlay's type steps down with screen height (#419, `feat/shop-nav-footer`, P1-135)
+
+The operator, at about 12:10pm PT: "add shop to the footer and the nav". Shop (`/shop`) now sits before Meet With Us in `SITE_NAV_LINKS` and in the home page's own menu (`OpeningAnimation.svelte`), and after About in the footer. The industry pages' header nav (`INDUSTRY_NAV_LINKS`, Portfolio and About) gets no Shop link, though they share the footer, which now lists it. `/shop` stays `noindex` and out of the sitemap. The smoke test that held the shop unlinked ("the live site's pages carry no link to the shop") said it held only until the shop opened. It is replaced by "the site's nav and footer link to the shop", which checks the footer link and a non-footer link on `/about`, and the home menu's link.
+
+**Five links at 60px don't fit a laptop-height menu.** That was the whole cost of this PR. At 320×568, Portfolio ran up under the logo. On laptop windows the home menu, which opens at every width, lost its last link off the bottom. Each fix to the overlay drew the next finding:
+
+- Round 2 found that the round-1 cap (`max-h` with scrolling) hid Meet With Us with no sign the list scrolled, and clipped the home menu at heights where four links had fitted.
+- `f8d0b36` stepped the type down by screen height, and its commit message said every size fitted. Round 3 found that the 601–657px band still clipped at 40px. The sample sizes had skipped it, so the claim rested on no measurement of that band.
+- `90059d9` rewrote the tiers as non-overlapping ranges, so fractional heights under zoom (600.8px) land in one of them.
+- `6fb118c` moved the 32px tier's lower edge from 540 to 544px.
+
+The tiers now run: over 820px, 60px at md width (40px on phones); over 660 to 820px, 40px; over 544 to 660px, 32px; 544px and under, 26px. Gaps step 40/32/16/12px. Measured on the deploy preview, nothing scrolls from 540px of height up. Below about 490px, and on an 844×390 landscape phone, the list scrolls.
+
+**The industry menu shares the overlay, so it shrinks too.** Round 5 (accessibility) found this, while the PR body said the industry pages were left alone. That was the fifth dirty round. The operator chose "Let medtech shrink too" (workspace `decisions/2026-12-01-2046-p1-135-shop-nav-industry-menu.md`): no code change, only the body corrected.
+
+**Beliefs corrected on contact.**
+
+- The example that decision rested on was wrong. It said "/medtech at 1366×657, the links drop from 60px to 32px". Round 6, the asked check on the corrected body, found that every site "Open menu" button is `lg:hidden`. At 1024px wide and up, industry pages show inline links and never open the overlay. Measured on the deploy preview:
+  - `/medtech` has no visible Open menu at 1366×657 or 1366×900;
+  - it shrinks 60→40px at 900×700, 60→32px at 800×600, and 40→32px at 360×640;
+  - it stays 60px at 900×900.
+  - Only the home page's menu opens at every width. So the medtech change is narrower than the operator was told. He chose one more body round, then land (`decisions/2026-12-01-2058-p1-135-shop-nav-round-6-medtech-example.md`).
+- Mutation C (remove the home menu's Shop) stayed green until the test opened the home page's own menu. The home page renders the site nav too, so a site-nav link satisfied the check.
+- The home "Open menu" can't be clicked with reduced motion: the opening animation's mask covers it (#417, pre-existing). The test opens it by keyboard. #418: the site nav has no `<nav>` landmark, so the header check is loose.
+
+**Honest accounting.** One `@smoke` run at `f8d0b36` went red in `inquiry-modal.spec.ts` only because files were edited mid-run and the dev server reloaded. Run alone, that spec passed 32 of 32.
+
+**Rounds and gates.** Every round used three Opus lenses (correctness; security and robustness; accessibility, UI and conventions).
+
+- Rounds 1 to 5 were dirty. Round 6, the asked check on the body, was dirty on wording alone. Round 7, on the corrected body, was clean: wording minors only, folded into the body. Its correctness lens re-measured every /medtech example on the preview, with 1023×768 (opens) against 1024×768 (no Open menu) as the control. No code changed after round 5.
+- Security found no defect in any round.
+- Mutations A, B and C (each link removed) each turned the test red.
+- The full `@smoke` tier passes on `6fb118c`, 373 tests, and `pnpm lint` and `pnpm check` pass.
+- The spend was about $24.80 through round 6 (two sessions, read from `get_session`).
