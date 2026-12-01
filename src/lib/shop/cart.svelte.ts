@@ -1,4 +1,5 @@
 import { tick } from "svelte";
+import { goto } from "$app/navigation";
 import { CartClient, type CartState } from "./cart-client";
 
 // The one cart every shop component reads. Module-level $state, the same shape
@@ -16,7 +17,6 @@ export const shopCart: CartState & {
   checkoutOpen: false,
   busy: false,
   error: "",
-  notOpen: false,
   cartsReplaced: 0,
   drawerOpen: false,
   loaded: false,
@@ -117,7 +117,9 @@ export const cartActions = {
     if (!ok && !shopCart.drawerOpen) get().dismissError();
     return ok;
   },
-  checkout: () => get().checkout((url) => window.location.assign(url)),
+  /** Shopify's checkout is another site; the checkout design pages are this one's. */
+  checkout: () =>
+    get().checkout((url) => (url.startsWith("/") ? void goto(url) : window.location.assign(url))),
   /** Closes the drawer; its message stays behind with it. */
   closeDrawer() {
     closes += 1;

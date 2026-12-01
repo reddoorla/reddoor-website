@@ -3,8 +3,9 @@ import { AxeBuilder } from "@axe-core/playwright";
 import { settleAnimations } from "./settle-animations";
 
 // The shop with no store connected (playwright.config.ts unsets the Shopify
-// variables): the fixture products, a cart that works end to end, and a
-// checkout that says it is not open yet and goes nowhere.
+// variables): the fixture products, a cart that works end to end, a greyed-out
+// Shop Pay, and Nicole's checkout pages with everything that would take money,
+// reach a carrier or place an order disabled.
 
 const CARDS = "/shop/reddoor-playing-cards";
 const SOLD_OUT = "/shop/the-red-door";
@@ -14,6 +15,28 @@ const indicator = (page: Page) => page.locator("[data-shop-header] [data-cart-in
 
 async function hydrated(page: Page) {
   await page.locator("html[data-hydrated]").waitFor();
+}
+
+const CHECKOUT_PAGES = [
+  "/shop/checkout",
+  "/shop/checkout/payment",
+  "/shop/checkout/review",
+  "/shop/checkout/thank-you",
+  "/shop/checkout/order",
+];
+
+/** One deck in the cart, with the drawer open on it. */
+async function addCards(page: Page) {
+  await page.goto(CARDS);
+  await hydrated(page);
+  await page.locator("[data-add-to-cart]").click();
+  await expect(page.getByRole("dialog", { name: /your cart/i })).toBeVisible();
+}
+
+/** After a client-side navigation, wait for the outgoing page to have gone. */
+async function settled(page: Page, selector: string) {
+  await expect(page.locator(selector)).toHaveCount(1);
+  await expect(page.locator("[data-checkout-page]")).toHaveCount(1);
 }
 
 test.describe("shop", { tag: "@smoke" }, () => {
@@ -524,28 +547,170 @@ test.describe("shop", { tag: "@smoke" }, () => {
     await expect(note).toHaveValue("");
   });
 
-  test("with no store connected, checkout stays put and says the shop is not open", async ({
+  // The operator, 12-01: with no store connected, Checkout opens Nicole's
+  // checkout pages (frames Shop 5 to 9), and Shop Pay sits beside it, greyed
+  // out. This replaced "with no store connected, checkout stays put and says
+  // the shop is not open".
+  test("with no store connected, Shop Pay is greyed out in the drawer and on the cart page", async ({
     page,
   }) => {
-    await page.goto(CARDS);
-    await hydrated(page);
-    await page.locator("[data-add-to-cart]").click();
-    await expect(page.getByRole("dialog", { name: /your cart/i })).toBeVisible();
+    await addCards(page);
+    const drawer = page.getByRole("dialog", { name: /your cart/i });
+    for (const scope of [drawer, page.locator("[data-order-summary]")]) {
+      if (scope !== drawer) {
+        await page.goto("/shop/cart");
+        await hydrated(page);
+      }
+      const shopPay = scope.getByRole("button", { name: "Buy with Shop Pay" });
+      await expect(shopPay).toBeDisabled();
+      await expect(shopPay).toHaveAccessibleDescription(/opens when the shop does/);
+      await expect(scope.locator("a[data-shop-pay]")).toHaveCount(0);
+      await expect(scope.locator('a[href*="payment=shop_pay"]')).toHaveCount(0);
+    }
+  });
 
+  test("with no store connected, Checkout opens the checkout pages, not Shopify", async ({
+    page,
+  }) => {
+    await addCards(page);
     await page.goto("/shop/cart");
     await hydrated(page);
-    await expect(page.locator("[data-order-summary]")).toBeVisible();
+    const navigations: string[] = [];
+    page.on("request", (r) => r.isNavigationRequest() && navigations.push(r.url()));
+    await page.locator("[data-order-summary] [data-checkout]").click();
+    await expect(page).toHaveURL(/\/shop\/checkout$/);
+    await expect(page.getByRole("heading", { name: "Order Details", level: 1 })).toBeVisible();
+    await expect(page.getByText(/isn't open yet, so checkout is closed/)).toHaveCount(0);
+    expect(navigations.every((u) => new URL(u).host === new URL(page.url()).host)).toBe(true);
+  });
+
+  test("the walk from the cart to the review, by keyboard, with every integration disabled", async ({
+    page,
+  }) => {
+    await addCards(page);
+    await page.goto("/shop/cart");
+    await hydrated(page);
+    const checkout = page.locator("[data-order-summary] [data-checkout]");
+    await checkout.focus();
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/\/shop\/checkout$/);
+    await settled(page, "[data-checkout-step]");
+
+    // Shop 5: what the visitor types works; the carrier's rates do not.
+    for (const [label, value] of [
+      [/^Email Address/, "nicole@example.com"],
+      [/^First Name/, "Nicole"],
+      [/^Last Name/, "Bella"],
+      [/^Phone/, "(619) 555-0100"],
+      [/^Street Address/, "208 East Franklin Avenue"],
+      [/^Zip Code/, "90245"],
+      [/^City/, "El Segundo"],
+    ] as const) {
+      await page.getByLabel(label).fill(value);
+    }
+    await page.getByLabel(/^State/).selectOption("CA");
+    const methods = page.locator("[data-shipping-methods]");
+    await expect(methods.getByRole("radio").first()).toBeVisible();
+    for (const radio of await methods.getByRole("radio").all()) await expect(radio).toBeDisabled();
+    await expect(methods).toHaveAccessibleDescription(/carrier once the shop opens/);
+
+    const next = page.getByRole("button", { name: "Next: Payment" });
+    expect(await next.evaluate((el: HTMLElement) => el.tabIndex)).toBeGreaterThanOrEqual(0);
+    await next.focus();
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/\/shop\/checkout\/payment$/);
+    await settled(page, "[data-payment-methods]");
+
+    // Shop 6: every payment method and card field is disabled and says why.
+    const payment = page.locator("[data-payment-methods]");
+    await expect(payment).toHaveAccessibleDescription(/no payment processor is connected/);
+    for (const radio of await payment.getByRole("radio").all()) await expect(radio).toBeDisabled();
+    const fields = page.locator("[data-payment-field]");
+    await expect(fields.first()).toBeVisible();
+    for (const field of await fields.all()) await expect(field).toBeDisabled();
+    await expect(page.getByLabel("Use my shipping address")).toBeEnabled();
+
+    const review = page.getByRole("link", { name: "Review Order" });
+    await review.focus();
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/\/shop\/checkout\/review$/);
+    await settled(page, "[data-place-order]");
+
+    // Shop 7: what was typed, and Place Order disabled.
+    await expect(page.getByRole("region", { name: "Shipping" })).toContainText(
+      "El Segundo, CA 90245",
+    );
+    await expect(page.getByRole("region", { name: "Contact Info" })).toContainText(
+      "nicole@example.com",
+    );
+    const place = page.getByRole("button", { name: "Place Order" });
+    await expect(place).toBeDisabled();
+    await expect(place).toHaveAccessibleDescription(/no order can be placed/);
+    const preview = page.getByRole("link", { name: "Preview the next step" });
+    expect(await preview.evaluate((el: HTMLElement) => el.tabIndex)).toBeGreaterThanOrEqual(0);
+  });
+
+  test("Place Order sends nothing and goes nowhere, even with its disabled attribute removed", async ({
+    page,
+  }) => {
+    await addCards(page);
+    await page.goto("/shop/checkout/review");
+    await hydrated(page);
+    const place = page.locator("[data-place-order]");
+    await expect(place).toBeDisabled();
+    // Prove there is no handler and no form behind it, not only that the
+    // browser swallows clicks on a disabled button.
+    expect(await place.evaluate((el: HTMLButtonElement) => el.form)).toBeNull();
+    await place.evaluate((el: HTMLButtonElement) => (el.disabled = false));
     const before = page.url();
     const requests: string[] = [];
-    page.on("request", (r) => r.isNavigationRequest() && requests.push(r.url()));
-
-    await page.locator("[data-order-summary] [data-checkout]").click();
-    await expect(page.locator("[data-order-summary] [data-not-open]")).toContainText(
-      /isn't open yet/,
-    );
+    page.on("request", (r) => requests.push(`${r.method()} ${r.url()}`));
+    await place.click();
+    await place.press("Enter");
+    // Give a handler time to have fired: a fetch or a goto starts at once.
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 300))));
     expect(page.url()).toBe(before);
     expect(requests).toEqual([]);
   });
+
+  test("the thank-you and order status pages say they are a preview, not an order", async ({
+    page,
+  }) => {
+    await addCards(page);
+    await page.goto("/shop/checkout/review");
+    await hydrated(page);
+    await page.getByRole("link", { name: "Preview the next step" }).click();
+    await expect(page).toHaveURL(/\/shop\/checkout\/thank-you$/);
+    await settled(page, "[data-thank-you]");
+    await expect(page.locator("[data-design-preview]")).toContainText("No order was placed");
+    await page.getByRole("link", { name: "View Order Details" }).click();
+    await expect(page).toHaveURL(/\/shop\/checkout\/order$/);
+    await settled(page, "[data-design-preview]");
+    await expect(page.locator("[data-design-preview]")).toContainText("nothing was charged");
+  });
+
+  test("with an empty cart, the checkout pages say there is nothing to check out", async ({
+    page,
+  }) => {
+    await page.goto("/shop/checkout");
+    await hydrated(page);
+    await expect(page.locator("[data-checkout-empty]")).toContainText("nothing to check out");
+    await expect(page.locator("[data-order-summary]")).toHaveCount(0);
+  });
+
+  for (const path of CHECKOUT_PAGES) {
+    test(`${path} stays out of search and has no axe violations`, async ({ page }) => {
+      await addCards(page);
+      const res = await page.goto(path);
+      expect(res?.status()).toBe(200);
+      await hydrated(page);
+      await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
+      await expect(page.locator("[data-order-summary]")).toBeVisible();
+      await settleAnimations(page);
+      const { violations } = await new AxeBuilder({ page }).analyze();
+      expect(violations.map((v) => `${v.id}: ${v.help} (${v.nodes.length} node(s))`)).toEqual([]);
+    });
+  }
 
   test("a sold-out product cannot be added, on the page or through the cart route", async ({
     page,

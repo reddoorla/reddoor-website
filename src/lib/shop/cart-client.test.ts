@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { CartClient, CART_STORAGE_KEY, checkoutTarget, itemCount } from "./cart-client";
+import {
+  CartClient,
+  CART_STORAGE_KEY,
+  CHECKOUT_PREVIEW_PATH,
+  checkoutTarget,
+  itemCount,
+} from "./cart-client";
 import type { Cart } from "./types";
 
 const usd = (amount: string) => ({ amount, currencyCode: "USD" });
@@ -66,10 +72,15 @@ describe("checkoutTarget", () => {
   const cart = cartOf([["a", 1]], "https://reddoor.myshopify.com/cart/c/abc");
   it("is the checkout URL only when a store is connected and the cart has something in it", () => {
     expect(checkoutTarget(cart, true)).toBe("https://reddoor.myshopify.com/cart/c/abc");
-    expect(checkoutTarget(cart, false)).toBeNull();
     expect(checkoutTarget(cartOf([["a", 1]], null), true)).toBeNull();
     expect(checkoutTarget(cartOf([], "https://x.myshopify.com/cart/c/1"), true)).toBeNull();
     expect(checkoutTarget(null, true)).toBeNull();
+  });
+  it("is the checkout design pages while no store is connected, for a cart with something in it", () => {
+    expect(checkoutTarget(cart, false)).toBe(CHECKOUT_PREVIEW_PATH);
+    expect(checkoutTarget(cartOf([["a", 1]], null), false)).toBe("/shop/checkout");
+    expect(checkoutTarget(cartOf([], null), false)).toBeNull();
+    expect(checkoutTarget(null, false)).toBeNull();
   });
   it("never hands off to a URL that is not https", () => {
     expect(checkoutTarget(cartOf([["a", 1]], "javascript:alert(1)"), true)).toBeNull();
@@ -372,16 +383,15 @@ describe("CartClient", () => {
     expect(client.state.error).toMatch(/try again/i);
   });
 
-  it("with no store connected, checkout does not navigate and says the shop is not open", async () => {
-    const start = cartOf([["a", 1]], null);
+  it("with no store connected, checkout opens the checkout design pages, never Shopify", async () => {
+    const start = cartOf([["a", 1]], "https://reddoor.myshopify.com/cart/c/abc");
     const storage = memoryStorage({ [CART_STORAGE_KEY]: start.id });
     const { fetch } = api({ body: { cart: start, checkoutOpen: false } });
     const client = new CartClient({ fetch, storage });
     await client.load();
     const visited: string[] = [];
-    expect(await client.checkout((url) => visited.push(url))).toBe(false);
-    expect(visited).toEqual([]);
-    expect(client.state.notOpen).toBe(true);
+    expect(await client.checkout((url) => visited.push(url))).toBe(true);
+    expect(visited).toEqual(["/shop/checkout"]);
   });
 
   it("with a store connected, checkout hands off to Shopify's URL", async () => {
@@ -458,7 +468,7 @@ describe("CartClient", () => {
       expect(client.state.error).toBe("Down.");
     });
 
-    it("still says the shop is not open when checkout is held with no store", async () => {
+    it("holds checkout with no store too: no checkout pages until the visitor has read the message", async () => {
       const start = cartOf([["a", 1]]);
       const storage = memoryStorage({ [CART_STORAGE_KEY]: start.id });
       const { fetch } = api(
@@ -475,10 +485,12 @@ describe("CartClient", () => {
       const client = new CartClient({ fetch, storage });
       await client.load();
       const saving = client.setNote("x");
-      const press = client.checkout(() => {});
+      const visited: string[] = [];
+      const press = client.checkout((u) => visited.push(u));
       await saving;
       expect(await press).toBe(false);
-      expect(client.state.notOpen).toBe(true);
+      expect(visited).toEqual([]);
+      expect(client.state.error).toBe("Too long.");
     });
   });
 
