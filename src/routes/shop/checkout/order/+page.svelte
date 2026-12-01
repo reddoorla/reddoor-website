@@ -24,7 +24,9 @@
   {/snippet}
 
   <PreviewBanner />
-  <h1 class="font-serif text-[30px] leading-[1.25] font-normal text-primary">Order Details</h1>
+  <h1 class="font-serif text-[30px] leading-[1.25] font-normal text-primary">
+    Order Details<span class="sr-only"> (design preview: no order was placed)</span>
+  </h1>
   <dl class="flex flex-col gap-1.25 {h3Class}">
     <div class="flex flex-wrap gap-1.25">
       <dt>Confirmation number:</dt>

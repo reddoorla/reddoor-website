@@ -18,7 +18,7 @@
     class="font-serif text-[40px] leading-[1.25] font-normal text-primary md:text-[60px]"
     data-thank-you
   >
-    Thank you for your order!
+    Thank you for your order!<span class="sr-only"> (design preview: no order was placed)</span>
   </h1>
   <div class="flex flex-col gap-2.5">
     <p class="flex flex-wrap gap-1.25 {h3Class}">

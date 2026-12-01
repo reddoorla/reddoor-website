@@ -654,6 +654,16 @@ test.describe("shop", { tag: "@smoke" }, () => {
     await expect(place).toHaveAccessibleDescription(/no order can be placed/);
     const preview = page.getByRole("link", { name: "Preview the next step" });
     expect(await preview.evaluate((el: HTMLElement) => el.tabIndex)).toBeGreaterThanOrEqual(0);
+
+    // Shop 8 and 9, by keyboard too (review round 4).
+    await preview.focus();
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/\/shop\/checkout\/thank-you$/);
+    await settled(page, "[data-thank-you]");
+    const details = page.getByRole("link", { name: "View Order Details" });
+    await details.focus();
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/\/shop\/checkout\/order$/);
   });
 
   test("Place Order sends nothing and goes nowhere, even with its disabled attribute removed", async ({
@@ -719,10 +729,13 @@ test.describe("shop", { tag: "@smoke" }, () => {
     await expect(page).toHaveURL(/\/shop\/checkout\/thank-you$/);
     await settled(page, "[data-thank-you]");
     await expect(page.locator("[data-design-preview]")).toContainText("No order was placed");
+    // The heading says so too, for a visitor who jumps straight to it (review round 4).
+    await expect(page.getByRole("heading", { level: 1 })).toHaveAccessibleName(/design preview/);
     await page.getByRole("link", { name: "View Order Details" }).click();
     await expect(page).toHaveURL(/\/shop\/checkout\/order$/);
     await settled(page, "[data-design-preview]");
     await expect(page.locator("[data-design-preview]")).toContainText("nothing was charged");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveAccessibleName(/design preview/);
   });
 
   test("a checkout page whose cart cannot be read says so and can try again (review round 1)", async ({

@@ -43,10 +43,18 @@
     }
   });
 
+  let section: HTMLElement | undefined = $state();
+  let tryButton: HTMLButtonElement | undefined = $state();
+
   async function retry() {
     if (retrying) return;
     retrying = true;
     await cartActions.load();
+    // Focus moves only from Try again, and only on this page: a visitor who
+    // went elsewhere during the read, or left the page, keeps their place
+    // (review round 4).
+    const active = document.activeElement;
+    const hadFocus = !active || active === document.body || active === tryButton;
     retrying = false;
     if (shopCart.loadFailed) {
       failMessage = shopCart.error || FALLBACK;
@@ -54,7 +62,8 @@
       return;
     }
     await tick();
-    const heading = document.querySelector<HTMLElement>("[data-checkout-page] h1");
+    if (!hadFocus || !section?.isConnected) return;
+    const heading = section.querySelector<HTMLElement>("h1");
     if (heading) {
       heading.tabIndex = -1;
       heading.focus();
@@ -67,6 +76,7 @@
 <section
   class="mx-auto flex max-w-[1440px] flex-col gap-10 px-6 pt-6 pb-24 md:px-20 md:pt-8.5 lg:flex-row lg:justify-center lg:gap-5"
   data-checkout-page
+  bind:this={section}
 >
   {#if lead}
     <div class="flex lg:w-59.5 lg:shrink-0">{@render lead()}</div>
@@ -83,8 +93,9 @@
       {/key}
       <button
         type="button"
-        class="{redButton} aria-disabled:cursor-not-allowed aria-disabled:opacity-40 aria-disabled:hover:bg-transparent aria-disabled:hover:text-primary"
+        class="{redButton} aria-disabled:cursor-not-allowed aria-disabled:opacity-40 aria-disabled:hover:bg-transparent aria-disabled:hover:text-primary aria-disabled:active:bg-transparent"
         aria-disabled={retrying}
+        bind:this={tryButton}
         onclick={retry}
       >
         {retrying ? "Trying again…" : "Try again"}
