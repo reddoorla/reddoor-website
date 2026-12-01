@@ -35,7 +35,8 @@
      title, the photo, then the description and the buttons, so Tab follows
      the screen (#412; it used to reach the photo's arrows last). At lg a grid
      puts the text in a 260px column beside the photo, as in Nicole's frame;
-     there Tab goes title, the photo's arrows, then the buttons, on purpose. -->
+     there Tab goes the back link, the photo's arrows, then the buttons, on
+     purpose. -->
 <section
   class="mx-auto flex max-w-[1440px] flex-col gap-6 px-6 pt-6 md:px-20 md:pt-8.5 lg:grid lg:grid-cols-[260px_minmax(0,1018px)] lg:grid-rows-[auto_1fr] lg:gap-0"
 >
@@ -69,8 +70,9 @@
     {/if}
     {#if product.images.length > 1}
       <!-- A soft dark shadow keeps the white arrows readable over a pale
-           photo: over the hanging shirt's wall they measured 1.7:1 without it
-           and 3.3:1 with it (WCAG 1.4.11 asks 3:1). -->
+           photo. Measured as the white stroke against the 1-3px ring of pixels
+           around it, over the hanging shirt's pale wall: 1.8:1 without it,
+           3.7:1 (median) with it (WCAG 1.4.11 asks 3:1). -->
       <div
         class="absolute bottom-5.5 left-6.25 flex items-center gap-3.5 [filter:drop-shadow(0_0_1px_rgba(0,0,0,0.9))_drop-shadow(0_0_3px_rgba(0,0,0,0.7))]"
       >
