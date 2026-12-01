@@ -83,7 +83,7 @@ test.describe("shop", { tag: "@smoke" }, () => {
       expect(stops).toContain("Add to Cart");
       expect(stops.indexOf("Next photo")).toBeLessThan(stops.indexOf("Add to Cart"));
 
-      const photo = page.locator("section img[alt]:not([alt=''])").first();
+      const photo = page.getByRole("img", { name: /T-shirt/ });
       const before = await photo.getAttribute("src");
       await page.getByRole("button", { name: "Next photo" }).click();
       await expect(photo).not.toHaveAttribute("src", before ?? "");

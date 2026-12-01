@@ -22,7 +22,9 @@
     quantity = 1;
     index = 0;
   });
-  const image = $derived(product.images[index]);
+  // The index resets after the new product renders, so fall back to its first
+  // photo for that one render rather than draw the grey box.
+  const image = $derived(product.images[index] ?? product.images[0]);
   const step = (by: number) =>
     (index = (index + by + product.images.length) % product.images.length);
 </script>
@@ -32,7 +34,8 @@
 <!-- The page's order is the order a phone shows it in: the back link and
      title, the photo, then the description and the buttons, so Tab follows
      the screen (#412; it used to reach the photo's arrows last). At lg a grid
-     puts the text in a 260px column beside the photo, as in Nicole's frame. -->
+     puts the text in a 260px column beside the photo, as in Nicole's frame;
+     there Tab goes title, the photo's arrows, then the buttons, on purpose. -->
 <section
   class="mx-auto flex max-w-[1440px] flex-col gap-6 px-6 pt-6 md:px-20 md:pt-8.5 lg:grid lg:grid-cols-[260px_minmax(0,1018px)] lg:grid-rows-[auto_1fr] lg:gap-0"
 >
@@ -65,7 +68,12 @@
       />
     {/if}
     {#if product.images.length > 1}
-      <div class="absolute bottom-5.5 left-6.25 flex items-center gap-3.5">
+      <!-- A soft dark shadow keeps the white arrows readable over a pale
+           photo: over the hanging shirt's wall they measured 1.7:1 without it
+           and 3.3:1 with it (WCAG 1.4.11 asks 3:1). -->
+      <div
+        class="absolute bottom-5.5 left-6.25 flex items-center gap-3.5 [filter:drop-shadow(0_0_1px_rgba(0,0,0,0.9))_drop-shadow(0_0_3px_rgba(0,0,0,0.7))]"
+      >
         <button type="button" onclick={() => step(-1)} aria-label="Previous photo">
           <img src={arrow} alt="" width="25" height="25" class="size-6.25 -scale-y-100 rotate-90" />
         </button>
@@ -76,7 +84,14 @@
     {/if}
   </div>
 
-  <div class="flex flex-col gap-7.5 lg:col-start-1 lg:row-start-2 lg:pt-4 lg:pr-6">
+  <!-- The title's gap to what follows is the frame's: 16px to a description,
+       30px straight to the price. -->
+  <div
+    class={[
+      "flex flex-col gap-7.5 lg:col-start-1 lg:row-start-2 lg:pr-6",
+      product.description ? "lg:pt-4" : "lg:pt-7.5",
+    ]}
+  >
     {#if product.description}
       <p class="text-[16px] leading-[1.5] font-extralight text-black lg:w-58.75">
         {product.description}
