@@ -246,7 +246,7 @@
     </div>
 
     <div
-      class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 flex flex-col items-center gap-8 md:gap-10 opacity-85"
+      class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 flex max-h-[calc(100dvh-12rem)] flex-col items-center gap-8 overflow-y-auto px-4 md:gap-10 opacity-85"
     >
       {#each NAV_LINKS as item (item.href)}
         {@const isActive =

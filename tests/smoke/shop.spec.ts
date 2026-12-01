@@ -63,7 +63,9 @@ test.describe("shop", { tag: "@smoke" }, () => {
     // The header's link and the menu overlay's, outside the footer.
     const inNav = page.locator('a[href="/shop"]:not(footer *)');
     await expect(inNav.first()).toBeAttached();
-    // The home page draws its own menu over the opening animation.
+    // The home page draws its own menu over the opening animation. Opened by
+    // keyboard: with reduced motion the animation's mask layer covers the
+    // button, so a click cannot reach it (#417; switch to .click() once fixed).
     await page.goto("/");
     await hydrated(page);
     await page.getByRole("button", { name: "Open menu" }).focus();
