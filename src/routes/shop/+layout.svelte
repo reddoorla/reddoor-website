@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { onMount, type Snippet } from "svelte";
-  import { beforeNavigate } from "$app/navigation";
+  import type { Snippet } from "svelte";
+  import { afterNavigate, beforeNavigate } from "$app/navigation";
   import CartDrawer from "$lib/components/shop/CartDrawer.svelte";
   import { cartActions, shopCart } from "$lib/shop/cart.svelte";
   import type { LayoutData } from "./$types";
@@ -9,7 +9,9 @@
 
   // The cart is the visitor's own, read in the browser: the pages stay
   // cacheable at the CDN and the header count is right after a reload.
-  onMount(() => {
+  // Runs on the first page and after each navigation: a read that failed is
+  // tried again, and one that succeeded is not repeated (review round 8).
+  afterNavigate(() => {
     cartActions.load();
   });
 
@@ -19,7 +21,7 @@
   // A cart message belongs to the page it was shown on.
   beforeNavigate(() => {
     cartActions.closeDrawer();
-    cartActions.dismissError();
+    cartActions.leavePage();
   });
 </script>
 

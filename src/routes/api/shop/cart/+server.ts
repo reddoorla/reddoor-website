@@ -90,8 +90,11 @@ export const POST: RequestHandler = async ({ request, fetch, getClientAddress })
     buyerIp,
     signal: AbortSignal.timeout(REQUEST_BUDGET_MS),
   });
-  const reply = (cart: Cart | null) =>
-    json({ cart, checkoutOpen: shop.checkoutOpen }, { headers: { "cache-control": "no-store" } });
+  const reply = (cart: Cart | null, extra: Record<string, unknown> = {}) =>
+    json(
+      { cart, checkoutOpen: shop.checkoutOpen, ...extra },
+      { headers: { "cache-control": "no-store" } },
+    );
 
   try {
     switch (action.action) {
@@ -101,9 +104,10 @@ export const POST: RequestHandler = async ({ request, fetch, getClientAddress })
         const line = { variantId: action.variantId, quantity: action.quantity };
         // A cart that has expired since the visitor last came by starts afresh.
         const existing = action.cartId ? await shop.getCart(action.cartId) : null;
-        return reply(
-          existing ? await shop.addLines(existing.id, [line]) : await shop.createCart([line]),
-        );
+        if (existing) return reply(await shop.addLines(existing.id, [line]));
+        // `replaced` tells the browser its saved cart is gone, so a note that
+        // failed on it is not sent to the new one (review round 8).
+        return reply(await shop.createCart([line]), action.cartId ? { replaced: true } : {});
       }
       case "update":
       case "remove":

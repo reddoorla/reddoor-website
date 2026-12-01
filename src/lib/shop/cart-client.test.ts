@@ -717,3 +717,97 @@ describe("CartClient", () => {
     expect(await client.checkout(() => {})).toBe(true);
   });
 });
+
+describe("CartClient, review round 8", () => {
+  const url = "https://reddoor.myshopify.com/cart/c/abc";
+
+  it("drops a failed note when the shop quietly starts a new cart for an add", async () => {
+    const start = cartOf([["a", 1]], url);
+    const fresh = { ...cartOf([["b", 1]], url), id: "fresh" };
+    const storage = memoryStorage({ [CART_STORAGE_KEY]: start.id });
+    const { fetch, sent } = api(
+      { body: { cart: start, checkoutOpen: true } },
+      { status: 502, body: { error: { code: "UNAVAILABLE", message: "Down." } } },
+      { body: { cart: start, checkoutOpen: true } },
+      { body: { cart: fresh, checkoutOpen: true, replaced: true } },
+    );
+    const client = new CartClient({ fetch, storage });
+    await client.load();
+    const before = client.state.cartsReplaced;
+    expect(await client.setNote("Old note")).toBe(false);
+    expect(await client.add("v-b", 1)).toBe(true);
+    expect(client.state.cartsReplaced).toBe(before + 1);
+    const visited: string[] = [];
+    expect(await client.checkout((u) => visited.push(u))).toBe(true);
+    expect(sent.filter((b) => b.action === "note").map((b) => b.cartId)).toEqual([start.id]);
+  });
+
+  it("counts a cart that expired as replaced, so a note field drawn from it starts over", async () => {
+    const start = cartOf([["a", 1]], url);
+    const storage = memoryStorage({ [CART_STORAGE_KEY]: start.id });
+    const { fetch } = api(
+      { body: { cart: start, checkoutOpen: true } },
+      { status: 409, body: { error: { code: "CART_NOT_FOUND", message: "Gone." } } },
+    );
+    const client = new CartClient({ fetch, storage });
+    await client.load();
+    const before = client.state.cartsReplaced;
+    expect(await client.setNote("Gift wrap")).toBe(false);
+    expect(client.state.cartsReplaced).toBe(before + 1);
+  });
+
+  it("shows no message on the next page for a change that fails after the visitor left", async () => {
+    const start = cartOf([["a", 1]], url);
+    const storage = memoryStorage({ [CART_STORAGE_KEY]: start.id });
+    let release!: () => void;
+    const held = new Promise<void>((r) => (release = r));
+    const replies = [
+      { status: 200, body: { cart: start, checkoutOpen: true } },
+      { status: 502, body: { error: { code: "UNAVAILABLE", message: "Down." } } },
+      { status: 200, body: { cart: start, checkoutOpen: true } },
+    ];
+    const fetch = (async () => {
+      const r = replies.shift()!;
+      if (r.status === 502) await held;
+      return new Response(JSON.stringify(r.body), { status: r.status });
+    }) as typeof globalThis.fetch;
+    const client = new CartClient({ fetch, storage });
+    await client.load();
+    const adding = client.add("v-b", 1);
+    client.leavePage();
+    release();
+    expect(await adding).toBe(false);
+    expect(client.state.error).toBe("");
+  });
+
+  it("shows no stock notice on the next page for a change that lands after the visitor left", async () => {
+    const start = cartOf([["a", 1]], url);
+    const storage = memoryStorage({ [CART_STORAGE_KEY]: start.id });
+    const notice = "The Red Door sold out and was taken out of your cart.";
+    const { fetch } = api(
+      { body: { cart: start, checkoutOpen: true } },
+      { body: { cart: { ...cartOf([["a", 2]], url), notice }, checkoutOpen: true } },
+    );
+    const client = new CartClient({ fetch, storage });
+    await client.load();
+    const stepping = client.adjustQuantity("a", 1);
+    client.leavePage();
+    expect(await stepping).toBe(true);
+    expect(client.state.error).toBe("");
+  });
+
+  it("still shows a failure of a change made on the page the visitor is on", async () => {
+    const start = cartOf([["a", 1]], url);
+    const storage = memoryStorage({ [CART_STORAGE_KEY]: start.id });
+    const { fetch } = api(
+      { body: { cart: start, checkoutOpen: true } },
+      { status: 502, body: { error: { code: "UNAVAILABLE", message: "Down." } } },
+      { body: { cart: start, checkoutOpen: true } },
+    );
+    const client = new CartClient({ fetch, storage });
+    await client.load();
+    client.leavePage();
+    expect(await client.add("v-b", 1)).toBe(false);
+    expect(client.state.error).toBe("Down.");
+  });
+});

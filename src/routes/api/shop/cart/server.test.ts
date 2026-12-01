@@ -51,6 +51,21 @@ describe("POST /api/shop/cart, with no store connected", () => {
     expect(body.error.message).toMatch(/sold out/i);
   });
 
+  it("says when an add started a new cart because the saved one is gone (review round 8)", async () => {
+    let { body } = await call({ action: "add", variantId: CARDS, quantity: 1 });
+    expect(body.replaced).toBeUndefined();
+    ({ body } = await call({ action: "add", cartId: body.cart.id, variantId: CARDS, quantity: 1 }));
+    expect(body.replaced).toBeUndefined();
+    ({ body } = await call({
+      action: "add",
+      cartId: "fixture:garbage",
+      variantId: CARDS,
+      quantity: 1,
+    }));
+    expect(body.cart.totalQuantity).toBe(1);
+    expect(body.replaced).toBe(true);
+  });
+
   it("answers an unknown cart with an empty cart, not an error", async () => {
     const { status, body } = await call({ action: "get", cartId: "fixture:garbage" });
     expect(status).toBe(200);

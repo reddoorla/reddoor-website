@@ -17,6 +17,7 @@ export const shopCart: CartState & {
   busy: false,
   error: "",
   notOpen: false,
+  cartsReplaced: 0,
   drawerOpen: false,
   loaded: false,
   announcement: "",
@@ -60,10 +61,15 @@ function get(): CartClient {
 }
 
 export const cartActions = {
+  /**
+   * Reads the saved cart once. A read that failed is tried again on the next
+   * call (each navigation makes one), so a cart the shop could not reach is
+   * never left looking empty for the rest of the visit (review round 8).
+   */
   async load() {
     if (shopCart.loaded) return;
     shopCart.loaded = true;
-    await get().load();
+    if (!(await get().load())) shopCart.loaded = false;
   },
   /** Adds, then opens the drawer to show it. A click while another change saves waits its turn. */
   async add(variantId: string, quantity: number, title = "") {
@@ -119,8 +125,8 @@ export const cartActions = {
     shopCart.drawerOpen = false;
     get().dismissError();
   },
-  /** On leaving a page: its cart message does not follow the visitor. */
-  dismissError: () => get().dismissError(),
+  /** On leaving a page: its cart message, and any its changes have yet to give, do not follow the visitor. */
+  leavePage: () => get().leavePage(),
   /** Where focus goes when the drawer closes: its opener, else its list's heading, else main. */
   returnFocus(): HTMLElement | null {
     const target = opener?.isConnected

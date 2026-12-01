@@ -16,6 +16,11 @@ export interface CartState {
   error: string;
   /** Set when checkout was pressed while the shop is not open yet. */
   notOpen: boolean;
+  /**
+   * Counts carts that expired or were replaced by a new one (review round 8):
+   * a note field drawn from the cart starts over from the new cart's note.
+   */
+  cartsReplaced: number;
 }
 
 type Store = Pick<Storage, "getItem" | "setItem" | "removeItem">;
@@ -40,7 +45,14 @@ export function checkoutTarget(cart: Cart | null, checkoutOpen: boolean): string
 const UNREACHABLE = "The shop couldn't be reached. Please try again.";
 
 export class CartClient {
-  state: CartState = { cart: null, checkoutOpen: false, busy: false, error: "", notOpen: false };
+  state: CartState = {
+    cart: null,
+    checkoutOpen: false,
+    busy: false,
+    error: "",
+    notOpen: false,
+    cartsReplaced: 0,
+  };
 
   constructor(private deps: Deps) {}
 
@@ -76,6 +88,14 @@ export class CartClient {
   private failures = 0;
   /** A note whose save failed: checkout saves it again before leaving (review round 6). */
   private unsavedNote: string | null = null;
+  /**
+   * Counts pages left (review round 8). A change's message belongs to the page
+   * it was made on: one whose reply lands after the visitor has left says
+   * nothing on the next page.
+   */
+  private page = 0;
+  /** The page the running change was made on. */
+  private jobPage = 0;
   /** An add still waiting or saving, by variant and quantity: a double click joins it. */
   private adding = new Map<string, Promise<boolean>>();
 
@@ -89,7 +109,12 @@ export class CartClient {
     // A new action clears the last message; a change that fails while others
     // are queued keeps its own until the visitor acts again.
     this.set(clears ? { busy: true, error: "" } : { busy: true });
-    const run = this.queue.then(job, job).then(
+    const page = this.page;
+    const tagged = () => {
+      this.jobPage = page;
+      return job();
+    };
+    const run = this.queue.then(tagged, tagged).then(
       (ok) => ok ?? true,
       () => false,
     );
@@ -112,6 +137,7 @@ export class CartClient {
       // Only a cart id the shop refuses or no longer knows drops the saved
       // cart, so one bad id can never pin it and no other refusal empties it.
       const code = data.error?.code;
+      const here = this.jobPage === this.page;
       if (!res.ok) this.failures += 1;
       if (!res.ok && (code === "BAD_CART_ID" || code === "CART_NOT_FOUND") && !data.cart) {
         this.save(null);
@@ -119,20 +145,30 @@ export class CartClient {
         this.unsavedNote = null;
         this.set({
           cart: null,
-          error: body.action === "get" ? "" : "Your cart had expired. Please try again.",
+          cartsReplaced: this.state.cartsReplaced + 1,
+          error: body.action === "get" || !here ? "" : "Your cart had expired. Please try again.",
         });
         return false;
       }
       const cart: Cart | null = data.cart ?? (res.ok ? null : this.state.cart);
       if (res.ok || data.cart) this.save(cart);
+      // The shop started a new cart because the saved one had gone: a note
+      // that failed on the old one goes with it, unseen (review round 8).
+      const replaced = res.ok && data.replaced === true;
+      if (replaced) this.unsavedNote = null;
       this.set({
         cart,
+        cartsReplaced: this.state.cartsReplaced + (replaced ? 1 : 0),
         // A failed reply may not say; checkout keeps what it last knew.
         checkoutOpen:
           typeof data.checkoutOpen === "boolean" ? data.checkoutOpen : this.state.checkoutOpen,
         // A change that went through may still carry the shop's notice (another
         // line sold out): it shows like a message but is not a failure.
-        error: res.ok ? (cart?.notice ?? this.state.error) : (data.error?.message ?? UNREACHABLE),
+        error: !here
+          ? this.state.error
+          : res.ok
+            ? (cart?.notice ?? this.state.error)
+            : (data.error?.message ?? UNREACHABLE),
       });
       // An upstream failure may have applied the change; a refusal that sends
       // no cart may mean the cart changed elsewhere (a line removed in another
@@ -141,7 +177,7 @@ export class CartClient {
       return res.ok;
     } catch {
       this.failures += 1;
-      this.set({ error: UNREACHABLE });
+      if (this.jobPage === this.page) this.set({ error: UNREACHABLE });
       await this.refresh(body);
       return false;
     }
@@ -253,6 +289,12 @@ export class CartClient {
   /** Leaving the page or the drawer: its message stays behind. */
   dismissError() {
     if (this.state.error) this.set({ error: "" });
+  }
+
+  /** Leaving the page: its message, and any still to come from its changes, stay behind. */
+  leavePage() {
+    this.page += 1;
+    this.dismissError();
   }
 
   /**

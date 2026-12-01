@@ -40,6 +40,15 @@
     const saved = shopCart.cart?.note ?? "";
     if (!editingNote) note = saved;
   });
+  // A cart that expired or was replaced takes its unsaved note with it: the
+  // field starts over from the new cart's note, so what it shows is what
+  // checkout sends (review round 8).
+  let replacedSeen = shopCart.cartsReplaced;
+  $effect(() => {
+    if (shopCart.cartsReplaced === replacedSeen) return;
+    replacedSeen = shopCart.cartsReplaced;
+    editingNote = false;
+  });
 
   // Lock the page behind the drawer, the way InquiryModal does: hide the
   // scrollbar with its gutter kept, so nothing jolts sideways.

@@ -367,6 +367,100 @@ test.describe("shop", { tag: "@smoke" }, () => {
     await expect(indicator(page)).toHaveAttribute("aria-label", "Cart, 1 item");
   });
 
+  test("a cart the first read could not reach is read again on the next page (review round 8)", async ({
+    page,
+  }) => {
+    await page.goto(CARDS);
+    await hydrated(page);
+    await page.locator("[data-add-to-cart]").click();
+    await expect(indicator(page)).toHaveAttribute("aria-label", "Cart, 1 item");
+    let failed = false;
+    await page.route("**/api/shop/cart", async (route) => {
+      if (!failed && route.request().postDataJSON()?.action === "get") {
+        failed = true;
+        await route.fulfill({
+          status: 502,
+          contentType: "application/json",
+          body: JSON.stringify({
+            error: { code: "UNAVAILABLE", message: "The shop couldn't be reached." },
+          }),
+        });
+      } else await route.continue();
+    });
+    const firstRead = page.waitForResponse((r) => r.request().postDataJSON()?.action === "get");
+    await page.reload();
+    await hydrated(page);
+    await firstRead;
+    await indicator(page).click();
+    await expect(page).toHaveURL(/\/shop\/cart$/);
+    await expect(indicator(page)).toHaveAttribute("aria-label", "Cart, 1 item");
+    await expect(page.locator("[data-cart-scope] [data-cart-line]")).toHaveCount(1);
+  });
+
+  test("an add that fails after the visitor has moved on leaves no message there (review round 8)", async ({
+    page,
+  }) => {
+    await page.goto(CARDS);
+    await hydrated(page);
+    let release!: () => void;
+    const held = new Promise<void>((r) => (release = r));
+    await page.route("**/api/shop/cart", async (route) => {
+      if (route.request().postDataJSON()?.action === "add") {
+        await held;
+        await route.fulfill({
+          status: 502,
+          contentType: "application/json",
+          body: JSON.stringify({
+            error: { code: "UNAVAILABLE", message: "The shop couldn't be reached." },
+          }),
+        });
+      } else await route.continue();
+    });
+    const adding = page.waitForRequest((r) => r.postDataJSON()?.action === "add");
+    await page.locator("[data-add-to-cart]").click();
+    await adding;
+    await page.locator("[data-product-tile]").first().click();
+    await expect(page).not.toHaveURL(new RegExp(`${CARDS}$`));
+    await hydrated(page);
+    const answered = page.waitForResponse((r) => r.request().postDataJSON()?.action === "add");
+    release();
+    await answered;
+    // Give a message the chance to render, then make sure there is none.
+    await expect(page.locator("[data-add-to-cart]")).toHaveCount(1);
+    await expect(page.getByRole("alert")).toHaveCount(0);
+  });
+
+  test("after the cart expires under a note, the note field shows the new cart's note (review round 8)", async ({
+    page,
+  }) => {
+    await page.goto(CARDS);
+    await hydrated(page);
+    await page.locator("[data-add-to-cart]").click();
+    const drawer = page.getByRole("dialog", { name: /your cart/i });
+    await page.route("**/api/shop/cart", async (route) => {
+      if (route.request().postDataJSON()?.action === "note") {
+        await route.fulfill({
+          status: 409,
+          contentType: "application/json",
+          body: JSON.stringify({
+            error: { code: "CART_NOT_FOUND", message: "Your cart had expired. Please try again." },
+          }),
+        });
+      } else await route.continue();
+    });
+    const note = drawer.getByLabel("Add note to your order:");
+    await note.fill("Gift wrap, please");
+    await drawer.getByRole("button", { name: "Close cart" }).focus();
+    await expect(drawer.getByRole("alert")).toContainText("expired");
+    // The emptied cart hides the field; an add from the drawer brings it back.
+    await drawer
+      .locator("[data-cart-scope] button", { hasText: /add to cart/i })
+      .first()
+      .click();
+    await expect(drawer.locator("[data-cart-line]")).toHaveCount(1);
+    await expect(note).toHaveValue("");
+  });
+
   test("with no store connected, checkout stays put and says the shop is not open", async ({
     page,
   }) => {
