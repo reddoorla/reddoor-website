@@ -406,4 +406,110 @@ describe("CartClient", () => {
     await client.add("v-a", 4);
     expect(seen.at(-1)).toBe(4);
   });
+
+  describe("after a change fails (review round 4)", () => {
+    const url = "https://reddoor.myshopify.com/cart/c/abc";
+
+    it("holds checkout once, then goes ahead with the cart the shop sent back", async () => {
+      const start = cartOf([["a", 2]], url);
+      const clipped = cartOf([["a", 3]], url);
+      const storage = memoryStorage({ [CART_STORAGE_KEY]: start.id });
+      const { fetch } = api(
+        { body: { cart: start, checkoutOpen: true } },
+        {
+          status: 409,
+          body: {
+            error: { code: "NOT_ENOUGH_STOCK", message: "There aren't that many left." },
+            cart: clipped,
+            checkoutOpen: true,
+          },
+        },
+      );
+      const client = new CartClient({ fetch, storage });
+      await client.load();
+      expect(await client.adjustQuantity("a", 2)).toBe(false);
+      const visited: string[] = [];
+      // The first press is held: the message is on screen to read.
+      expect(await client.checkout((u) => visited.push(u))).toBe(false);
+      expect(client.state.error).toBe("There aren't that many left.");
+      // The second press goes ahead, with the cart as the shop left it.
+      expect(await client.checkout((u) => visited.push(u))).toBe(true);
+      expect(visited).toEqual([url]);
+    });
+
+    it("keeps the gate and the message through a change that sends nothing", async () => {
+      const start = cartOf([["a", 1]], url);
+      const storage = memoryStorage({ [CART_STORAGE_KEY]: start.id });
+      const { fetch, sent } = api(
+        { body: { cart: start, checkoutOpen: true } },
+        { status: 502, body: { error: { code: "UNAVAILABLE", message: "Down." } } },
+        { body: { cart: start, checkoutOpen: true } },
+      );
+      const client = new CartClient({ fetch, storage });
+      await client.load();
+      expect(await client.add("v-b", 1)).toBe(false);
+      // Leaving the untouched note field, and a step on a line that is gone.
+      expect(await client.setNote("")).toBe(true);
+      expect(await client.adjustQuantity("gone", 1)).toBe(true);
+      expect(sent).toHaveLength(3);
+      expect(client.state.error).toBe("Down.");
+      expect(await client.checkout(() => {})).toBe(false);
+    });
+
+    it("still says the shop is not open when checkout is held with no store", async () => {
+      const start = cartOf([["a", 1]]);
+      const storage = memoryStorage({ [CART_STORAGE_KEY]: start.id });
+      const { fetch } = api(
+        { body: { cart: start, checkoutOpen: false } },
+        {
+          status: 409,
+          body: {
+            error: { code: "CART_TOO_LARGE", message: "Too long." },
+            cart: start,
+            checkoutOpen: false,
+          },
+        },
+      );
+      const client = new CartClient({ fetch, storage });
+      await client.load();
+      await client.setNote("x");
+      expect(await client.checkout(() => {})).toBe(false);
+      expect(client.state.notOpen).toBe(true);
+    });
+  });
+
+  it("sends a second add whose quantity differs, rather than joining the first", async () => {
+    const storage = memoryStorage();
+    const { fetch, sent } = api(
+      { body: { cart: cartOf([["a", 1]]), checkoutOpen: false } },
+      { body: { cart: cartOf([["a", 4]]), checkoutOpen: false } },
+    );
+    const client = new CartClient({ fetch, storage });
+    await Promise.all([client.add("v-a", 1), client.add("v-a", 3)]);
+    expect(sent.map((b) => b.quantity)).toEqual([1, 3]);
+  });
+
+  it("leaves a page's message and checkout hold behind when the visitor moves on", async () => {
+    const url = "https://reddoor.myshopify.com/cart/c/abc";
+    const start = cartOf([["a", 1]], url);
+    const storage = memoryStorage({ [CART_STORAGE_KEY]: start.id });
+    const { fetch } = api(
+      { body: { cart: start, checkoutOpen: true } },
+      {
+        status: 409,
+        body: {
+          error: { code: "SOLD_OUT", message: "Sold out." },
+          cart: start,
+          checkoutOpen: true,
+        },
+      },
+    );
+    const client = new CartClient({ fetch, storage });
+    await client.load();
+    await client.add("v-b", 1);
+    expect(client.state.error).toBe("Sold out.");
+    client.dismissError();
+    expect(client.state.error).toBe("");
+    expect(await client.checkout(() => {})).toBe(true);
+  });
 });

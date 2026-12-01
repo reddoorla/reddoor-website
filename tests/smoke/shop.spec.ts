@@ -154,6 +154,75 @@ test.describe("shop", { tag: "@smoke" }, () => {
     await expect(heading).toBeFocused();
   });
 
+  test("in the drawer, each upsell added hands focus to the cart's heading, the last one too", async ({
+    page,
+  }) => {
+    await page.goto(CARDS);
+    await hydrated(page);
+    await page.locator("[data-add-to-cart]").click();
+    const drawer = page.getByRole("dialog", { name: /your cart/i });
+    const heading = drawer.locator("[data-cart-heading]");
+    const upsells = drawer.getByRole("button", { name: /^Add to Cart: / });
+    for (let added = 2; (await upsells.count()) > 0; added++) {
+      await upsells.first().focus();
+      await page.keyboard.press("Enter");
+      await expect(indicator(page)).toHaveAttribute("aria-label", `Cart, ${added} items`);
+      await expect(heading).toBeFocused();
+    }
+  });
+
+  test("the drawer opens without motion when the visitor asks for reduced motion", async ({
+    page,
+  }) => {
+    await page.goto(CARDS);
+    await hydrated(page);
+    await page.locator("[data-add-to-cart]").click();
+    const drawer = page.locator("[data-cart-drawer]");
+    await drawer.waitFor();
+    const running = await drawer.evaluate(
+      (el) =>
+        el.getAnimations().filter((a) => a.playState === "running").length +
+        (el.previousElementSibling?.getAnimations().filter((a) => a.playState === "running")
+          .length ?? 0),
+    );
+    expect(running).toBe(0);
+  });
+
+  test("a cart error stays on its page, not the next one", async ({ page }) => {
+    await page.goto(CARDS);
+    await hydrated(page);
+    await page.locator("[data-add-to-cart]").click();
+    await page.goto("/shop/cart");
+    await hydrated(page);
+    await page.route("**/api/shop/cart", async (route) => {
+      if (route.request().postDataJSON()?.action === "remove") {
+        await route.fulfill({
+          status: 502,
+          contentType: "application/json",
+          body: JSON.stringify({
+            error: { code: "UNAVAILABLE", message: "The shop couldn't be reached." },
+          }),
+        });
+      } else await route.continue();
+    });
+    await page.getByRole("button", { name: "Remove Reddoor Playing Cards" }).click();
+    await expect(page.getByRole("alert")).toContainText("couldn't be reached");
+    await page.locator("[data-cart-scope] [data-cart-line] a").first().click();
+    await expect(page).toHaveURL(new RegExp(`${CARDS}$`));
+    await expect(page.locator("[data-add-to-cart]")).toHaveCount(1);
+    await expect(page.getByRole("alert")).toHaveCount(0);
+  });
+
+  test.describe("with JavaScript off", () => {
+    test.use({ javaScriptEnabled: false });
+    for (const path of [CARDS, "/shop/cart"]) {
+      test(`${path} says the shop needs JavaScript`, async ({ page }) => {
+        await page.goto(path);
+        await expect(page.getByText(/needs JavaScript/)).toBeVisible();
+      });
+    }
+  });
+
   test("a double click adds once", async ({ page }) => {
     await page.goto(CARDS);
     await hydrated(page);

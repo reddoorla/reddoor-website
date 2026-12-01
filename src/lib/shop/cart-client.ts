@@ -72,18 +72,29 @@ export class CartClient {
   // A click while another change is saving is queued, never dropped.
   private queue: Promise<unknown> = Promise.resolve();
   private pending = 0;
-  /** Whether the latest change to finish failed; checkout will not go ahead on one. */
+  /**
+   * Whether the latest change that reached the shop failed. Checkout holds
+   * once on it, so the visitor reads the message before leaving; the next
+   * press goes ahead with the cart as the shop left it.
+   */
   private lastFailed = false;
-  /** An add still waiting or saving, by variant: a double click joins it. */
+  /** An add still waiting or saving, by variant and quantity: a double click joins it. */
   private adding = new Map<string, Promise<boolean>>();
 
-  private enqueue(job: () => Promise<boolean>): Promise<boolean> {
+  /**
+   * Queues a change. A job resolves to null when it found nothing to send (an
+   * untouched note, a line already gone): that leaves the last failure, and
+   * its message, as they were. `clears` is false for a call that is known
+   * before queuing to send nothing, so it does not clear the message either.
+   */
+  private enqueue(job: () => Promise<boolean | null>, clears = true): Promise<boolean> {
     this.pending += 1;
     // A new action clears the last message; a change that fails while others
     // are queued keeps its own until the visitor acts again.
-    this.set({ busy: true, error: "" });
+    this.set(clears ? { busy: true, error: "" } : { busy: true });
     const run = this.queue.then(job, job).then(
       (ok) => {
+        if (ok === null) return true;
         this.lastFailed = !ok;
         return ok;
       },
@@ -169,7 +180,8 @@ export class CartClient {
   }
 
   add(variantId: string, quantity: number): Promise<boolean> {
-    const already = this.adding.get(variantId);
+    const key = `${variantId}\u0000${quantity}`;
+    const already = this.adding.get(key);
     if (already) return already;
     const run = this.enqueue(() => {
       const cartId = this.state.cart?.id ?? this.savedId();
@@ -178,8 +190,8 @@ export class CartClient {
           ? { action: "add", cartId, variantId, quantity }
           : { action: "add", variantId, quantity },
       );
-    }).finally(() => this.adding.delete(variantId));
-    this.adding.set(variantId, run);
+    }).finally(() => this.adding.delete(key));
+    this.adding.set(key, run);
     return run;
   }
 
@@ -193,15 +205,22 @@ export class CartClient {
 
   /** One press of + or -, applied to the line as it stands when its turn comes. */
   adjustQuantity(lineId: string, by: number): Promise<boolean> {
-    return this.enqueue(async () => {
+    const step = () => {
       const cart = this.state.cart;
       const line = cart?.lines.find((l) => l.id === lineId);
-      // The line was removed while this press waited: nothing to change.
-      if (!cart || !line) return true;
+      if (!cart || !line) return null;
       const quantity = Math.min(99, Math.max(1, line.quantity + by));
-      if (quantity === line.quantity) return true;
-      return this.send({ action: "update", cartId: cart.id, lineId, quantity });
-    });
+      return quantity === line.quantity ? null : { cartId: cart.id, quantity };
+    };
+    return this.enqueue(
+      async () => {
+        // The line was removed while this press waited, or is at its limit:
+        // nothing to change.
+        const next = step();
+        return next ? this.send({ action: "update", lineId, ...next }) : null;
+      },
+      this.pending > 0 || step() !== null,
+    );
   }
 
   remove(lineId: string): Promise<boolean> {
@@ -213,11 +232,22 @@ export class CartClient {
   }
 
   setNote(note: string): Promise<boolean> {
-    return this.enqueue(async () => {
-      const cartId = this.state.cart?.id;
-      if (!cartId || note === this.state.cart?.note) return true;
-      return this.send({ action: "note", cartId, note });
-    });
+    const unchanged = () => !this.state.cart || note === this.state.cart.note;
+    return this.enqueue(
+      async () => {
+        const cartId = this.state.cart?.id;
+        if (!cartId || unchanged()) return null;
+        return this.send({ action: "note", cartId, note });
+      },
+      // Leaving the note field untouched is not a change.
+      this.pending > 0 || !unchanged(),
+    );
+  }
+
+  /** Leaving the page: its message, and the hold it put on checkout, stay behind. */
+  dismissError() {
+    this.lastFailed = false;
+    if (this.state.error) this.set({ error: "" });
   }
 
   /**
@@ -229,7 +259,11 @@ export class CartClient {
     await this.queue;
     // A change that failed is on screen with its message; the visitor sees it
     // before leaving for a checkout that would not include it.
-    if (this.lastFailed) return false;
+    if (this.lastFailed) {
+      this.lastFailed = false;
+      if (!this.state.checkoutOpen) this.set({ notOpen: true });
+      return false;
+    }
     const url = checkoutTarget(this.state.cart, this.state.checkoutOpen);
     if (!url) {
       this.set({ notOpen: !this.state.checkoutOpen });

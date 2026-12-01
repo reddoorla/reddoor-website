@@ -1,3 +1,4 @@
+import { tick } from "svelte";
 import { CartClient, type CartState } from "./cart-client";
 
 // The one cart every shop component reads. Module-level $state, the same shape
@@ -63,15 +64,25 @@ export const cartActions = {
   },
   /** Adds, then opens the drawer to show it. A click while another change saves waits its turn. */
   async add(variantId: string, quantity: number, title = "") {
-    if (!shopCart.drawerOpen && document.activeElement instanceof HTMLElement) {
-      opener = document.activeElement;
-      openerScope = opener.closest<HTMLElement>("[data-cart-scope]");
+    const from = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const wasOpen = shopCart.drawerOpen;
+    if (!wasOpen && from) {
+      opener = from;
+      openerScope = from.closest<HTMLElement>("[data-cart-scope]");
     }
     shopCart.adding = variantId;
     const ok = await get().add(variantId, quantity);
     if (shopCart.adding === variantId) shopCart.adding = null;
     if (ok) shopCart.drawerOpen = true;
     announce(ok, title ? `Added ${title}. ` : "");
+    // An upsell added from inside the drawer: its card is replaced by the next
+    // product's, or goes. Focus moves to the drawer's heading, not <body>.
+    if (wasOpen && from) {
+      await tick();
+      if (!from.isConnected) {
+        document.querySelector<HTMLElement>("[data-cart-drawer] [data-cart-heading]")?.focus();
+      }
+    }
     return ok;
   },
   /** One press of + (1) or - (-1) on a cart line; says the line's new quantity. */
@@ -87,15 +98,12 @@ export const cartActions = {
     return ok;
   },
   setNote: (note: string) => get().setNote(note),
-  /** True while this variant's add is waiting or saving. */
-  isAdding: (variantId: string) => shopCart.adding === variantId,
   checkout: () => get().checkout((url) => window.location.assign(url)),
-  openDrawer() {
-    shopCart.drawerOpen = true;
-  },
   closeDrawer() {
     shopCart.drawerOpen = false;
   },
+  /** On leaving a page: its cart message does not follow the visitor. */
+  dismissError: () => get().dismissError(),
   /** Where focus goes when the drawer closes: its opener, else its list's heading, else main. */
   returnFocus(): HTMLElement | null {
     const target = opener?.isConnected

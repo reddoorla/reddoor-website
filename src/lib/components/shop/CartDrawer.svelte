@@ -19,6 +19,13 @@
 
   let { products }: Props = $props();
 
+  // Svelte's transitions run in JS, so the stylesheet's reduced-motion rule
+  // does not reach them; InquiryModal does the same.
+  const motion =
+    typeof window !== "undefined" && !window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      ? 1
+      : 0;
+
   const lines = $derived(shopCart.cart?.lines ?? []);
   const count = $derived(shopCart.cart?.totalQuantity ?? 0);
   const upsell = $derived(
@@ -55,7 +62,7 @@
 {#if shopCart.drawerOpen}
   <div
     class="fixed inset-0 z-40 bg-black/20"
-    transition:fade={{ duration: 200 }}
+    transition:fade={{ duration: 200 * motion }}
     onclick={cartActions.closeDrawer}
     aria-hidden="true"
   ></div>
@@ -64,7 +71,7 @@
     role="dialog"
     aria-modal="true"
     aria-labelledby="cart-drawer-title"
-    transition:fly={{ x: 340, duration: 300 }}
+    transition:fly={{ x: 340, duration: 300 * motion }}
     use:trapFocus={{ onEscape: cartActions.closeDrawer, restoreFocus: cartActions.returnFocus }}
     data-cart-drawer
   >
@@ -111,7 +118,10 @@
         >
           You may also like
         </h3>
-        <UpsellCard product={upsell} />
+        <!-- Keyed, so a focused button never turns into another product's. -->
+        {#key upsell.handle}
+          <UpsellCard product={upsell} />
+        {/key}
       {/if}
     </div>
 
