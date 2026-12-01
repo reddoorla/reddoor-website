@@ -311,6 +311,9 @@ test.describe("shop", { tag: "@smoke" }, () => {
     // under Add to Cart does not take it up.
     await page.keyboard.press("Escape");
     await expect(page.locator("[data-cart-drawer]")).toHaveCount(0);
+    // Focus back on Add to Cart means the close has finished; only then is an
+    // absent alert evidence (round 8: this check once passed before it had).
+    await expect(page.locator("[data-add-to-cart]")).toBeFocused();
     await expect(page.getByRole("alert")).toHaveCount(0);
   });
 
