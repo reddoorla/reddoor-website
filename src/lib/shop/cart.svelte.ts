@@ -127,9 +127,9 @@ export const cartActions = {
     if (!ok && !shopCart.drawerOpen) get().dismissError();
     return ok;
   },
-  /** Shopify's checkout is another site; the checkout design pages are this one's. */
   /** Follows Shop Pay once pending changes have saved, as Checkout does. */
   shopPay: () => get().shopPay((url) => window.location.assign(url)),
+  /** Shopify's checkout is another site; the checkout design pages are this one's. */
   checkout: () =>
     get().checkout((url) => (url.startsWith("/") ? void goto(url) : window.location.assign(url))),
   /** Closes the drawer; its message stays behind with it. */
@@ -140,7 +140,12 @@ export const cartActions = {
     get().dismissError();
   },
   /** On leaving a page: its cart message, and any its changes have yet to give, do not follow the visitor. */
-  leavePage: () => get().leavePage(),
+  leavePage() {
+    // A failed read belongs to the page it failed on: the next page shows its
+    // own read's "Loading", not the old failure (review round 3).
+    shopCart.loadFailed = false;
+    get().leavePage();
+  },
   /** Where focus goes when the drawer closes: its opener, else its list's heading, else main. */
   returnFocus(): HTMLElement | null {
     const target = opener?.isConnected

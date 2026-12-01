@@ -665,20 +665,29 @@ test.describe("shop", { tag: "@smoke" }, () => {
     const place = page.locator("[data-place-order]");
     await expect(place).toBeDisabled();
     // Prove there is no handler and no form behind it, not only that the
-    // browser swallows clicks on a disabled button (review round 2: checked in
-    // the page, not by timing). Svelte keeps a delegated handler on the element
-    // as a `__click`-style property; any other listener is in the browser's
-    // own list.
-    expect(await place.evaluate((el: HTMLButtonElement) => el.form)).toBeNull();
+    // browser swallows clicks on a disabled button (review rounds 2 and 3).
+    // Svelte 5 keeps an element's delegated handlers in an object under a
+    // Symbol key; any other listener is in the browser's own list. The check
+    // is proved first on a control that has a handler: Checkout's onclick.
+    const handlersOf = (el: Element) =>
+      Reflect.ownKeys(el)
+        .filter((k): k is symbol => typeof k === "symbol")
+        .flatMap((k) => {
+          const v = (el as unknown as Record<symbol, unknown>)[k];
+          return v && typeof v === "object"
+            ? Object.keys(v).filter((n) => typeof (v as Record<string, unknown>)[n] === "function")
+            : [];
+        });
+    await page.goto("/shop/cart");
+    await hydrated(page);
     expect(
-      await place.evaluate((el) =>
-        Object.keys(el).filter(
-          (k) =>
-            k.startsWith("__") &&
-            typeof (el as unknown as Record<string, unknown>)[k] === "function",
-        ),
-      ),
-    ).toEqual([]);
+      await page.locator("[data-order-summary] [data-checkout]").evaluate(handlersOf),
+    ).toContain("click");
+    await page.goto("/shop/checkout/review");
+    await hydrated(page);
+    await expect(place).toBeDisabled();
+    expect(await place.evaluate((el: HTMLButtonElement) => el.form)).toBeNull();
+    expect(await place.evaluate(handlersOf)).toEqual([]);
     const cdp = await page.context().newCDPSession(page);
     const { result } = await cdp.send("Runtime.evaluate", {
       expression: 'document.querySelector("[data-place-order]")',
@@ -737,7 +746,8 @@ test.describe("shop", { tag: "@smoke" }, () => {
     await expect(page.getByRole("alert")).toContainText("couldn't be reached");
     fail = false;
     await page.getByRole("button", { name: "Try again" }).click();
-    await expect(page.getByRole("heading", { name: "Order Details", level: 1 })).toBeVisible();
+    // A retry that works hands focus to the page's heading, where the button was.
+    await expect(page.getByRole("heading", { name: "Order Details", level: 1 })).toBeFocused();
     await expect(page.locator("[data-order-summary]")).toBeVisible();
   });
 

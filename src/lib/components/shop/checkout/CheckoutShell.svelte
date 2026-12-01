@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Snippet } from "svelte";
+  import { tick, type Snippet } from "svelte";
   import ShopHeader from "$lib/components/shop/ShopHeader.svelte";
   import { redButton } from "./styles";
   import { cartActions, shopCart } from "$lib/shop/cart.svelte";
@@ -26,6 +26,40 @@
   let { lead, children, summary }: Props = $props();
 
   const lines = $derived(shopCart.cart?.lines ?? []);
+
+  // A failed read, and the visitor's retries of it (review round 3). The
+  // failure shows while no read is under way, or through a retry the visitor
+  // asked for: a stale failure never stands in for the "Loading" of a fresh
+  // read. Its message is the last failure's, kept through the retry, and
+  // re-mounted (so re-announced) only when a retry fails again. A retry that
+  // works hands focus to the page's heading, where the button was.
+  const FALLBACK = "Your cart couldn't be read. Please try again.";
+  let retrying = $state(false);
+  let attempt = $state(0);
+  let failMessage = $state(FALLBACK);
+  $effect(() => {
+    if (shopCart.loadFailed && !shopCart.busy && !retrying) {
+      failMessage = shopCart.error || FALLBACK;
+    }
+  });
+
+  async function retry() {
+    if (retrying) return;
+    retrying = true;
+    await cartActions.load();
+    retrying = false;
+    if (shopCart.loadFailed) {
+      failMessage = shopCart.error || FALLBACK;
+      attempt += 1;
+      return;
+    }
+    await tick();
+    const heading = document.querySelector<HTMLElement>("[data-checkout-page] h1");
+    if (heading) {
+      heading.tabIndex = -1;
+      heading.focus();
+    }
+  }
 </script>
 
 <ShopHeader variant="bar" />
@@ -37,33 +71,32 @@
   {#if lead}
     <div class="flex lg:w-59.5 lg:shrink-0">{@render lead()}</div>
   {/if}
-  {#if shopCart.loaded && shopCart.checkoutOpen}
+  {#if shopCart.loadFailed && (!shopCart.loaded || retrying)}
+    <!-- Stays up through a retry, so Try again keeps focus; aria-disabled,
+         not disabled, for the same reason (review rounds 2 and 3). -->
+    <div class="flex w-full flex-col items-start gap-4 lg:w-125" data-checkout-unreachable>
+      <h1 class="font-serif text-[30px] leading-[1.25] font-normal text-primary">Order Details</h1>
+      {#key attempt}
+        <p role="alert" class="text-[16px] leading-[1.5] font-light text-primary">
+          {failMessage}
+        </p>
+      {/key}
+      <button
+        type="button"
+        class="{redButton} aria-disabled:cursor-not-allowed aria-disabled:opacity-40 aria-disabled:hover:bg-transparent aria-disabled:hover:text-primary"
+        aria-disabled={retrying}
+        onclick={retry}
+      >
+        {retrying ? "Trying again…" : "Try again"}
+      </button>
+    </div>
+  {:else if shopCart.loaded && shopCart.checkoutOpen}
     <div class="flex w-full flex-col items-start gap-4 lg:w-125" data-checkout-moved>
       <h1 class="font-serif text-[30px] leading-[1.25] font-normal text-primary">Order Details</h1>
       <p class="text-[16px] leading-[1.5] font-light text-[#545454]">
         Checkout now happens on Shopify's secure checkout, from your cart.
       </p>
       <a href="/shop/cart" class="{redButton} self-start">Back to your cart</a>
-    </div>
-  {:else if shopCart.loadFailed}
-    <!-- Stays up through a retry, so Try again keeps focus; aria-disabled,
-         not disabled, for the same reason (review round 2). -->
-    <div class="flex w-full flex-col items-start gap-4 lg:w-125" data-checkout-unreachable>
-      <h1 class="font-serif text-[30px] leading-[1.25] font-normal text-primary">Order Details</h1>
-      <p role="alert" class="text-[16px] leading-[1.5] font-light text-primary">
-        {shopCart.error || "Your cart couldn't be read. Please try again."}
-      </p>
-      <button
-        type="button"
-        class={redButton}
-        aria-disabled={shopCart.busy}
-        aria-busy={shopCart.busy}
-        onclick={() => {
-          if (!shopCart.busy) void cartActions.load();
-        }}
-      >
-        Try again
-      </button>
     </div>
   {:else if !shopCart.loaded || (shopCart.busy && !shopCart.cart)}
     <div class="flex w-full flex-col gap-5 lg:w-125">
