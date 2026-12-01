@@ -37,6 +37,21 @@ test.describe("shop", { tag: "@smoke" }, () => {
     await expect(page.locator('a[href^="/shop"]')).toHaveCount(0);
   });
 
+  // The way back from a product to the shop (P1-135 follow-up): the header's
+  // logo goes home, so without this a product page is a dead end.
+  for (const path of [CARDS, SOLD_OUT]) {
+    test(`${path} links back to the shop, by keyboard`, async ({ page }) => {
+      await page.goto(path);
+      await hydrated(page);
+      const back = page.getByRole("link", { name: "Back to shop" });
+      await back.focus();
+      await expect(back).toBeFocused();
+      await page.keyboard.press("Enter");
+      await expect(page).toHaveURL(/\/shop$/);
+      await expect(page.getByRole("heading", { name: "Shop", level: 1 })).toBeVisible();
+    });
+  }
+
   test("an unknown product is a 404", async ({ page }) => {
     const res = await page.goto("/shop/no-such-product");
     expect(res?.status()).toBe(404);
@@ -233,6 +248,13 @@ test.describe("shop", { tag: "@smoke" }, () => {
         await notice.click({ trial: true, timeout: 2000 });
       });
     }
+
+    test("a product page's link back to the shop works", async ({ page }) => {
+      await page.goto(CARDS);
+      await page.getByRole("link", { name: "Back to shop" }).click();
+      await expect(page).toHaveURL(/\/shop$/);
+      await expect(page.getByRole("heading", { name: "Shop", level: 1 })).toBeVisible();
+    });
   });
 
   test("an add that lands after the visitor has moved on does not open the drawer there", async ({

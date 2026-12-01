@@ -34,6 +34,16 @@
 >
   <div class="flex flex-col gap-7.5 lg:w-65 lg:shrink-0 lg:pr-6">
     <div class="flex flex-col gap-4">
+      <!-- Not in Nicole's frame: the header's logo goes home, so this is the
+           way back to the shop (P1-135 follow-up), in the kit's small link
+           style, like "View cart" in the drawer. -->
+      <a
+        href="/shop"
+        class="self-start text-[14px] leading-[1.5] font-light text-[#545454] hover:underline focus-visible:underline"
+        data-back-to-shop
+      >
+        <span aria-hidden="true">←</span> Back to shop
+      </a>
       <h1 class="font-serif text-[30px] leading-[1.25] font-normal text-primary lg:w-53.5">
         {product.title}
       </h1>
