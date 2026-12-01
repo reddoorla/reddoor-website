@@ -15,11 +15,12 @@
   }
 
   let { title, editHref, children }: Props = $props();
+  const headingId = $props.id();
 </script>
 
-<section class="flex flex-col gap-1.25" aria-label={title}>
+<section class="flex flex-col gap-1.25" aria-labelledby={headingId}>
   <div class="flex items-center justify-between">
-    <h2 class={h2Class}>{title}</h2>
+    <h2 class={h2Class} id={headingId}>{title}</h2>
     {#if editHref}
       <a
         href={editHref}

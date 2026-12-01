@@ -1,13 +1,20 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import ShopHeader from "$lib/components/shop/ShopHeader.svelte";
-  import { shopCart } from "$lib/shop/cart.svelte";
+  import { redButton } from "./styles";
+  import { cartActions, shopCart } from "$lib/shop/cart.svelte";
 
   /**
    * The frame every checkout page shares (Nicole's Shop 5 to 9): the shop's
    * header bar, a 500px column of order details and the 240px order column
    * beside it, centred; stacked on a phone, order column last, as on the cart
    * page. An empty cart has nothing to check out, so it says so instead.
+   *
+   * Two states the frames do not draw (review round 1): a cart the shop could
+   * not read says so, with a way to try again, rather than "Loading…" for
+   * good; and once a store is connected, checkout is Shopify's, so these
+   * pages (then only Nicole's design reference) send the visitor back to the
+   * cart instead of saying the shop is not open.
    */
   interface Props {
     /** Shop 9's column to the left: Return to Shopping. */
@@ -30,7 +37,25 @@
   {#if lead}
     <div class="flex lg:w-59.5 lg:shrink-0">{@render lead()}</div>
   {/if}
-  {#if !shopCart.loaded || (shopCart.busy && !shopCart.cart)}
+  {#if shopCart.loaded && shopCart.checkoutOpen}
+    <div class="flex w-full flex-col items-start gap-4 lg:w-125" data-checkout-moved>
+      <h1 class="font-serif text-[30px] leading-[1.25] font-normal text-primary">Order Details</h1>
+      <p class="text-[16px] leading-[1.5] font-light text-[#545454]">
+        Checkout now happens on Shopify's secure checkout, from your cart.
+      </p>
+      <a href="/shop/cart" class="{redButton} self-start">Back to your cart</a>
+    </div>
+  {:else if !shopCart.loaded && shopCart.error}
+    <div class="flex w-full flex-col items-start gap-4 lg:w-125" data-checkout-unreachable>
+      <h1 class="font-serif text-[30px] leading-[1.25] font-normal text-primary">Order Details</h1>
+      <p role="alert" class="text-[16px] leading-[1.5] font-light text-primary">
+        {shopCart.error}
+      </p>
+      <button type="button" class={redButton} onclick={() => cartActions.load()}>
+        Try again
+      </button>
+    </div>
+  {:else if !shopCart.loaded || (shopCart.busy && !shopCart.cart)}
     <div class="flex w-full flex-col gap-5 lg:w-125">
       <p class="text-[16px] leading-[1.5] font-light text-[#545454]">Loading your order…</p>
     </div>

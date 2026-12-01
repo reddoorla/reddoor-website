@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { goto } from "$app/navigation";
   import AddressFields from "$lib/components/shop/checkout/AddressFields.svelte";
   import CheckoutField from "$lib/components/shop/checkout/CheckoutField.svelte";
   import CheckoutShell from "$lib/components/shop/checkout/CheckoutShell.svelte";
@@ -16,14 +17,25 @@
   // Nicole's frame Shop 6: billing address and payment. Payment would reach a
   // processor, and none is connected: the methods and the card fields are
   // drawn as she drew them, disabled, with no value and no name to submit.
-  // They sit outside any form, and the page sends nothing anywhere.
+  // They sit outside the billing form, and the page sends nothing anywhere.
+  // The billing form is checked like Shop 5's before Review Order moves on
+  // (review round 1): a billing address the visitor chose to type is required.
   const paymentNote = "checkout-payment-closed";
 </script>
 
 <CheckoutShell>
   <h1 class="font-serif text-[30px] leading-[1.25] font-normal text-primary">Order Details</h1>
-  <div class="flex flex-col gap-2.5">
-    <h2 class={h2Class}>Billing address</h2>
+  <form
+    id="billing-details"
+    class="flex flex-col gap-2.5"
+    aria-labelledby="billing-heading"
+    onsubmit={(e) => {
+      e.preventDefault();
+      void goto("/shop/checkout/review");
+    }}
+    data-checkout-step="billing"
+  >
+    <h2 class={h2Class} id="billing-heading">Billing address</h2>
     <label class="flex items-center gap-1.25 {h3Class}">
       <input
         type="checkbox"
@@ -36,7 +48,7 @@
     {#if !checkoutDraft.billingSameAsShipping}
       <AddressFields kind="billing" bind:address={checkoutDraft.billing} />
     {/if}
-  </div>
+  </form>
   <hr class="border-t border-[#545454]/60" />
   <div class="flex flex-col gap-2.5">
     <h2 class={h2Class} id="payment-heading">Payment</h2>
@@ -103,7 +115,9 @@
 
   {#snippet summary()}
     <CheckoutSummary>
-      <a href="/shop/checkout/review" class={redButton} data-next-step>Review Order</a>
+      <button type="submit" form="billing-details" class="{redButton} self-start" data-next-step>
+        Review Order
+      </button>
     </CheckoutSummary>
   {/snippet}
 </CheckoutShell>

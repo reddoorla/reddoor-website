@@ -16,7 +16,15 @@
 </script>
 
 <div class="relative flex min-w-0 flex-1 flex-col">
-  <label for={id} class="sr-only">{label}{required ? " (required)" : ""}</label>
+  <!-- Hidden until a choice is made, then on the top edge, as CheckoutField's. -->
+  <label
+    for={id}
+    class={value
+      ? "pointer-events-none absolute -top-[7px] left-1 bg-white px-0.5 text-[9px] leading-[1.2] font-light text-muted z-10"
+      : "sr-only"}
+  >
+    {label}
+  </label>
   <select
     {id}
     {required}

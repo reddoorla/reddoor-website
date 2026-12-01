@@ -44,6 +44,7 @@
       The shop isn't open yet. You can walk through checkout, but nothing here takes payment or
       places an order.
     </NotOpen>
+    <p class="text-[11px] leading-[1.5] font-light text-[#545454]">* marks a required field.</p>
     <div class="flex flex-col gap-2.5">
       <h2 class={h3Class}>Contact Info</h2>
       <CheckoutField
@@ -91,7 +92,7 @@
 
   {#snippet summary()}
     <CheckoutSummary>
-      <button type="submit" form="checkout-details" class={redButton} data-next-step>
+      <button type="submit" form="checkout-details" class="{redButton} self-start" data-next-step>
         Next: Payment
       </button>
     </CheckoutSummary>

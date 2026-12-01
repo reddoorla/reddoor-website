@@ -21,7 +21,7 @@
   }
   let { describedby }: Props = $props();
 
-  const url = $derived(shopPayUrl(shopCart.cart, shopCart.checkoutOpen));
+  const url = $derived(shopPayUrl(shopCart.cart, shopCart.checkoutOpen, shopCart.busy));
 
   const base =
     "inline-flex h-10.25 shrink-0 items-center justify-center rounded-[12px] bg-[rgb(84_51_235)] px-4 text-white";

@@ -37,7 +37,7 @@
   </div>
 
   {#snippet summary()}
-    <CheckoutSummary heading="Order details" paymentLabel="Credit card">
+    <CheckoutSummary heading="Order details" paymentLabel="Credit card (sample)">
       {#snippet middle()}
         <div class="flex flex-col gap-2.5 text-[11px] leading-[1.5] font-light text-[#545454]">
           <h3 class={h2Class}>Shipping</h3>

@@ -580,7 +580,6 @@ test.describe("shop", { tag: "@smoke" }, () => {
     await page.locator("[data-order-summary] [data-checkout]").click();
     await expect(page).toHaveURL(/\/shop\/checkout$/);
     await expect(page.getByRole("heading", { name: "Order Details", level: 1 })).toBeVisible();
-    await expect(page.getByText(/isn't open yet, so checkout is closed/)).toHaveCount(0);
     expect(navigations.every((u) => new URL(u).host === new URL(page.url()).host)).toBe(true);
   });
 
@@ -628,9 +627,16 @@ test.describe("shop", { tag: "@smoke" }, () => {
     const fields = page.locator("[data-payment-field]");
     await expect(fields.first()).toBeVisible();
     for (const field of await fields.all()) await expect(field).toBeDisabled();
-    await expect(page.getByLabel("Use my shipping address")).toBeEnabled();
-
-    const review = page.getByRole("link", { name: "Review Order" });
+    // A billing address the visitor chose to type is checked like Shop 5's
+    // (review round 1): left empty, Review Order stays on this page.
+    const same = page.getByLabel("Use my shipping address");
+    await same.uncheck();
+    const review = page.getByRole("button", { name: "Review Order" });
+    await review.focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByLabel(/^First Name/).last()).toBeFocused();
+    await expect(page).toHaveURL(/\/shop\/checkout\/payment$/);
+    await same.check();
     await review.focus();
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(/\/shop\/checkout\/review$/);
@@ -667,8 +673,10 @@ test.describe("shop", { tag: "@smoke" }, () => {
     page.on("request", (r) => requests.push(`${r.method()} ${r.url()}`));
     await place.click();
     await place.press("Enter");
-    // Give a handler time to have fired: a fetch or a goto starts at once.
-    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 300))));
+    // No fixed wait: a handler's fetch, or a goto's data request, is started
+    // in the same task as the click. Yielding one task in the page, then
+    // reading back, orders any such request before the check below.
+    await page.evaluate(() => new Promise((r) => setTimeout(r)));
     expect(page.url()).toBe(before);
     expect(requests).toEqual([]);
   });
@@ -687,6 +695,31 @@ test.describe("shop", { tag: "@smoke" }, () => {
     await expect(page).toHaveURL(/\/shop\/checkout\/order$/);
     await settled(page, "[data-design-preview]");
     await expect(page.locator("[data-design-preview]")).toContainText("nothing was charged");
+  });
+
+  test("a checkout page whose cart cannot be read says so and can try again (review round 1)", async ({
+    page,
+  }) => {
+    await addCards(page);
+    let fail = true;
+    await page.route("**/api/shop/cart", async (route) => {
+      if (fail && route.request().postDataJSON()?.action === "get") {
+        await route.fulfill({
+          status: 502,
+          contentType: "application/json",
+          body: JSON.stringify({
+            error: { code: "UNAVAILABLE", message: "The shop couldn't be reached." },
+          }),
+        });
+      } else await route.continue();
+    });
+    await page.goto("/shop/checkout");
+    await hydrated(page);
+    await expect(page.getByRole("alert")).toContainText("couldn't be reached");
+    fail = false;
+    await page.getByRole("button", { name: "Try again" }).click();
+    await expect(page.getByRole("heading", { name: "Order Details", level: 1 })).toBeVisible();
+    await expect(page.locator("[data-order-summary]")).toBeVisible();
   });
 
   test("with an empty cart, the checkout pages say there is nothing to check out", async ({

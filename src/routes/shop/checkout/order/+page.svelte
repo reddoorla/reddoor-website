@@ -9,7 +9,8 @@
   import { checkoutDraft } from "$lib/shop/checkout-draft.svelte";
 
   // Nicole's frame Shop 9, the order status page, reached only from the
-  // thank-you preview. No order exists: the banner says so first. Its number,
+  // thank-you preview. No order exists: the banner opens the order details,
+  // after the Return to Shopping column Nicole put on the left. Its number,
   // date and status are her samples, marked as such; "Track order" needs a
   // carrier and is greyed out; her "edit" links have nothing to edit after an
   // order and are left out (for her review).
@@ -37,7 +38,7 @@
       <dt>Order status</dt>
       <dd>
         Shipped (sample) •
-        <span class="text-muted underline" title="Tracking opens with the shop" data-not-connected>
+        <span class="text-muted" data-not-connected>
           Track order<span class="sr-only"> (not available until the shop opens)</span>
         </span>
       </dd>
@@ -54,7 +55,7 @@
   </ReviewSection>
   <hr class="border-t border-[#545454]/60" />
   <ReviewSection title="Billing address">
-    <DraftLines lines={addressLines(billing)} />
+    <DraftLines lines={[fullName(billing), ...addressLines(billing)].filter(Boolean)} />
   </ReviewSection>
   <hr class="border-t border-[#545454]/60" />
   <ReviewSection title="Payment">

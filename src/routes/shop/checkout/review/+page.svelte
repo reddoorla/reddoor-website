@@ -41,7 +41,8 @@
         >
           <span class="size-[11.464px] bg-[#545454]"></span>
         </span>
-        Use my shipping address
+        <span aria-hidden="true">Use my shipping address</span>
+        <span class="sr-only">Same as the shipping address</span>
       </p>
     {:else}
       <DraftLines

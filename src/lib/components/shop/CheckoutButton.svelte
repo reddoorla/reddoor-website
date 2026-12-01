@@ -1,6 +1,7 @@
 <script lang="ts">
   import { cartActions, shopCart } from "$lib/shop/cart.svelte";
   import { formatAmount } from "$lib/shop/money";
+  import { shopPayUrl } from "$lib/shop/shop-pay";
   import ShopPayButton from "./ShopPayButton.svelte";
 
   /**
@@ -17,7 +18,16 @@
   const empty = $derived(!shopCart.cart || shopCart.cart.lines.length === 0);
   const soldOutLine = $derived(shopCart.cart?.lines.some((l) => !l.availableForSale) ?? false);
   const closedId = $props.id();
-  const closed = $derived(!shopCart.checkoutOpen && !empty);
+  // Why Shop Pay is greyed out, when it is and Checkout is not: no store yet,
+  // or (with a store) a cart a permalink cannot carry. Not said mid-save,
+  // when it is greyed out only for a moment.
+  const shopPayNote = $derived.by(() => {
+    if (empty || soldOutLine) return "";
+    if (!shopCart.checkoutOpen)
+      return "Shop Pay opens when the shop does. Nothing can be charged yet.";
+    if (shopCart.busy || shopPayUrl(shopCart.cart, true)) return "";
+    return "Shop Pay isn't available for this cart. Checkout still works.";
+  });
 </script>
 
 <div class="flex flex-col items-start gap-2.5">
@@ -31,15 +41,15 @@
     >
       Checkout{#if shopCart.cart && !empty}&nbsp;|&nbsp;{formatAmount(shopCart.cart.subtotal)}{/if}
     </button>
-    <ShopPayButton describedby={closed ? closedId : undefined} />
+    <ShopPayButton describedby={shopPayNote ? closedId : undefined} />
   </div>
-  {#if closed}
+  {#if shopPayNote}
     <p
       id={closedId}
       class="text-[11px] leading-[1.5] font-light text-[#545454]"
       data-shop-pay-closed
     >
-      Shop Pay opens when the shop does. Nothing can be charged yet.
+      {shopPayNote}
     </p>
   {/if}
 </div>

@@ -5,9 +5,11 @@
    * One of Nicole's checkout fields: a 0.5px #545454 box, 3px radius, 4px
    * padding, 11px light type, with the field's name as its placeholder
    * ("*First Name"; the asterisk marks a required one). The name is also a
-   * real label, hidden, because a placeholder is gone once something is
-   * typed. Her placeholder grey, #BBBDBF, is 1.9:1 on white; `muted`
-   * (5.0:1) stands in for it, as on the cart's Remove.
+   * real label. While the field is empty that label is hidden and the field
+   * looks as she drew it; once something is typed the placeholder is gone, so
+   * the label shows, small, on the field's top edge (review round 1: WCAG
+   * 3.3.2; a departure for her review). Her placeholder grey, #BBBDBF, is
+   * 1.9:1 on white; `muted` (5.0:1) stands in for it, as on the cart's Remove.
    */
   interface Props extends Omit<HTMLInputAttributes, "value"> {
     label: string;
@@ -18,8 +20,15 @@
   const id = $props.id();
 </script>
 
-<div class="flex min-w-0 flex-1 flex-col">
-  <label for={id} class="sr-only">{label}{required ? " (required)" : ""}</label>
+<div class="relative flex min-w-0 flex-1 flex-col">
+  <label
+    for={id}
+    class={value
+      ? "pointer-events-none absolute -top-[7px] left-1 bg-white px-0.5 text-[9px] leading-[1.2] font-light text-muted"
+      : "sr-only"}
+  >
+    {label}
+  </label>
   <input
     {id}
     {required}

@@ -65,16 +65,22 @@
     </div>
     <div class="flex justify-between">
       <span>Shipping</span>
-      <span data-not-connected title={notYet}>—<span class="sr-only">{notYet}</span></span>
+      <span data-not-connected>
+        <span aria-hidden="true">—</span><span class="sr-only">{notYet}</span>
+      </span>
     </div>
     <div class="flex justify-between">
       <span>Tax</span>
-      <span data-not-connected title={notYet}>—<span class="sr-only">{notYet}</span></span>
+      <span data-not-connected>
+        <span aria-hidden="true">—</span><span class="sr-only">{notYet}</span>
+      </span>
     </div>
     <hr class="border-t border-[#545454]/40" />
     <div class="flex justify-between">
       <span>Total</span>
-      <span data-not-connected title={notYet}>—<span class="sr-only">{notYet}</span></span>
+      <span data-not-connected>
+        <span aria-hidden="true">—</span><span class="sr-only">{notYet}</span>
+      </span>
     </div>
     <p class="text-[11px] leading-[1.5] font-light" data-rates-note>
       Shipping and tax are worked out once the shop opens.
