@@ -8,10 +8,12 @@ import type { Product } from "./types";
 // the products come from Shopify and this file is used only by tests and local
 // development.
 //
-// Only the playing cards have a photo in the frames; Nicole drew the others as
-// grey boxes, and the site draws them the same way (`images: []`) until real
-// photos arrive. The Red Door is sold out because the frames show it so, which
-// keeps that state visible on staging.
+// The photos are Nicole's mockups from frame "Shop 1": the playing cards, the
+// poster, the shirt (hanging and worn, so one product shows the gallery's
+// arrows) and the mug. She drew the hat and The Red Door as grey boxes, and the
+// site draws them the same way (`images: []`) until real photos arrive. The Red
+// Door is sold out because the frames show it so, which keeps that state
+// visible on staging.
 
 const usd = (amount: string) => ({ amount, currencyCode: "USD" });
 
@@ -55,9 +57,46 @@ export const FIXTURE_PRODUCTS: Product[] = [
       },
     ],
   }),
-  product("door-poster-print", "Door Poster Print", "25.00"),
-  product("signature-shirt", "Signature Shirt", "20.00"),
-  product("yeti-mug", "Yeti Mug", "20.00"),
+  product("door-poster-print", "Door Poster Print", "25.00", {
+    images: [
+      {
+        url: "/shop/placeholder/door-poster.jpg",
+        altText: "A framed yellow poster mockup hanging on a wall above a bench",
+        width: 1191,
+        height: 1200,
+        placeholder: true,
+      },
+    ],
+  }),
+  product("signature-shirt", "Signature Shirt", "20.00", {
+    images: [
+      {
+        url: "/shop/placeholder/signature-shirt-worn.jpg",
+        altText: "A man wearing a cream Reddoor T-shirt against a grey wall",
+        width: 1200,
+        height: 800,
+        placeholder: true,
+      },
+      {
+        url: "/shop/placeholder/signature-shirt-hanging.jpg",
+        altText: "A cream Reddoor T-shirt on a hanger against a pale pink wall",
+        width: 1200,
+        height: 800,
+        placeholder: true,
+      },
+    ],
+  }),
+  product("yeti-mug", "Yeti Mug", "20.00", {
+    images: [
+      {
+        url: "/shop/placeholder/yeti-mug.jpg",
+        altText: "A dark red Yeti mug engraved with the Reddoor door mark",
+        width: 1200,
+        height: 851,
+        placeholder: true,
+      },
+    ],
+  }),
   product("reddoor-hat", "Reddoor Hat", "20.00"),
   product("the-red-door", "The Red Door", "20.00", { soldOut: true }),
 ];

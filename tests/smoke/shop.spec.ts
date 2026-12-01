@@ -8,6 +8,7 @@ import { settleAnimations } from "./settle-animations";
 
 const CARDS = "/shop/reddoor-playing-cards";
 const SOLD_OUT = "/shop/the-red-door";
+const SHIRT = "/shop/signature-shirt";
 
 const indicator = (page: Page) => page.locator("[data-shop-header] [data-cart-indicator]").first();
 
@@ -53,6 +54,41 @@ test.describe("shop", { tag: "@smoke" }, () => {
       await expect(page.getByRole("heading", { name: "Shop", level: 1 })).toBeVisible();
     });
   }
+
+  // #412: on a phone the photo sits above Add to Cart, so Tab must reach the
+  // photo's buttons first. Before the fix they came last, after the buttons
+  // under them. The shirt has two photos, so its arrows show.
+  test.describe("a product with two photos, on a phone", () => {
+    test.use({ viewport: { width: 390, height: 844 } });
+
+    test("Tab reaches the photo's buttons before Add to Cart, and they change the photo", async ({
+      page,
+    }) => {
+      await page.goto(SHIRT);
+      await hydrated(page);
+      await page.getByRole("link", { name: "Back to shop" }).focus();
+      const stops: string[] = [];
+      for (let i = 0; i < 20; i++) {
+        await page.keyboard.press("Tab");
+        const name = await page.evaluate(
+          () =>
+            document.activeElement?.getAttribute("aria-label") ??
+            document.activeElement?.textContent?.trim() ??
+            "",
+        );
+        stops.push(name);
+        if (name === "Add to Cart") break;
+      }
+      expect(stops).toContain("Next photo");
+      expect(stops).toContain("Add to Cart");
+      expect(stops.indexOf("Next photo")).toBeLessThan(stops.indexOf("Add to Cart"));
+
+      const photo = page.getByRole("img", { name: /T-shirt/ });
+      const before = await photo.getAttribute("src");
+      await page.getByRole("button", { name: "Next photo" }).click();
+      await expect(photo).not.toHaveAttribute("src", before ?? "");
+    });
+  });
 
   test("an unknown product is a 404", async ({ page }) => {
     const res = await page.goto("/shop/no-such-product");
@@ -531,6 +567,7 @@ test.describe("shop", { tag: "@smoke" }, () => {
     ["shop page", "/shop"],
     ["product page", CARDS],
     ["sold-out product page", SOLD_OUT],
+    ["product page with a photo gallery", SHIRT],
   ] as const) {
     test(`${name} has no axe violations`, async ({ page }) => {
       await page.goto(path);
