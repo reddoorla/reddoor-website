@@ -314,6 +314,40 @@ test.describe("shop", { tag: "@smoke" }, () => {
     await expect(page.getByRole("alert")).toHaveCount(0);
   });
 
+  test("a note save that fails after the drawer has closed leaves its message behind", async ({
+    page,
+  }) => {
+    await page.goto(CARDS);
+    await hydrated(page);
+    await page.locator("[data-add-to-cart]").click();
+    const drawer = page.getByRole("dialog", { name: /your cart/i });
+    let release!: () => void;
+    const held = new Promise<void>((r) => (release = r));
+    await page.route("**/api/shop/cart", async (route) => {
+      if (route.request().postDataJSON()?.action === "note") {
+        await held;
+        await route.fulfill({
+          status: 502,
+          contentType: "application/json",
+          body: JSON.stringify({
+            error: { code: "UNAVAILABLE", message: "The shop couldn't be reached." },
+          }),
+        });
+      } else await route.continue();
+    });
+    await drawer.getByLabel("Add note to your order:").fill("Gift wrap, please");
+    // Escape closes the drawer; leaving the field starts the save, held here.
+    const saving = page.waitForRequest((r) => r.postDataJSON()?.action === "note");
+    await page.keyboard.press("Escape");
+    await saving;
+    await expect(page.locator("[data-cart-drawer]")).toHaveCount(0);
+    // The failure lands after the close, and the cart is read back.
+    const readBack = page.waitForResponse((r) => r.request().postDataJSON()?.action === "get");
+    release();
+    await readBack;
+    await expect(page.getByRole("alert")).toHaveCount(0);
+  });
+
   test("a link in the drawer leaves the drawer behind", async ({ page }) => {
     await page.goto(CARDS);
     await hydrated(page);

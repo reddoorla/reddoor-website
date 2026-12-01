@@ -101,7 +101,16 @@ export const cartActions = {
     announce(ok, title ? `Removed ${title}. ` : "");
     return ok;
   },
-  setNote: (note: string) => get().setNote(note),
+  /**
+   * Saves the order note. A save that fails once the drawer has closed (closing
+   * blurs the field, so the save can start after the close) leaves its message
+   * behind with the drawer; the note is saved again at checkout.
+   */
+  async setNote(note: string) {
+    const ok = await get().setNote(note);
+    if (!ok && !shopCart.drawerOpen) get().dismissError();
+    return ok;
+  },
   checkout: () => get().checkout((url) => window.location.assign(url)),
   /** Closes the drawer; its message stays behind with it. */
   closeDrawer() {

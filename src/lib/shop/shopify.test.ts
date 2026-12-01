@@ -160,6 +160,46 @@ describe("the Shopify Storefront adapter", () => {
     expect(err.cart?.totalQuantity).toBe(1);
   });
 
+  // Round 6: Shopify re-checks stock on every line, so a warning can name a
+  // line the change never touched. Only a warning on a changed line refuses.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const warnedAbout = (recorded: any, name: string, target: string) => {
+    const copy = structuredClone(recorded);
+    copy.data[name].warnings = [
+      { code: "MERCHANDISE_OUT_OF_STOCK", target, message: "The product is already sold out." },
+    ];
+    return copy;
+  };
+
+  it("adds a product even when Shopify warns about another line in the cart", async () => {
+    const { shop } = adapter(warnedAbout(rec.cartLinesAdd, "cartLinesAdd", rec.LINE_SOLD_OUT));
+    const cart = await shop.addLines(rec.CART_ID, [{ variantId: rec.VARIANT_POSTER, quantity: 2 }]);
+    expect(cart.lines.map((l) => l.variantId)).toContain(rec.VARIANT_POSTER);
+  });
+
+  it("changes a line even when Shopify warns about another line", async () => {
+    const { shop } = adapter(
+      warnedAbout(rec.cartLinesUpdate, "cartLinesUpdate", rec.LINE_SOLD_OUT),
+    );
+    const cart = await shop.updateLines(rec.CART_ID, [{ lineId: rec.LINE_CARDS, quantity: 3 }]);
+    expect(cart.lines[0].quantity).toBe(3);
+  });
+
+  it("refuses a change when Shopify warns about the line being changed", async () => {
+    const { shop } = adapter(warnedAbout(rec.cartLinesUpdate, "cartLinesUpdate", rec.LINE_CARDS));
+    await expect(
+      shop.updateLines(rec.CART_ID, [{ lineId: rec.LINE_CARDS, quantity: 3 }]),
+    ).rejects.toMatchObject({ code: "SOLD_OUT" });
+  });
+
+  it("removes a line and saves a note even when Shopify warns about another line", async () => {
+    const removed = adapter(warnedAbout(rec.cartLinesRemove, "cartLinesRemove", rec.LINE_SOLD_OUT));
+    const cart = await removed.shop.removeLines(rec.CART_ID, [rec.LINE_POSTER]);
+    expect(cart.lines.map((l) => l.id)).toEqual([rec.LINE_CARDS]);
+    const noted = adapter(warnedAbout(rec.cartNoteUpdate, "cartNoteUpdate", rec.LINE_SOLD_OUT));
+    await expect(noted.shop.updateNote(rec.CART_ID, "Gift wrap")).resolves.toBeTruthy();
+  });
+
   it("turns a userError into a refusal carrying Shopify's code", async () => {
     const { shop } = adapter(rec.cartLinesUpdateUserError);
     await expect(

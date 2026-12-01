@@ -177,7 +177,17 @@ export function createShopifyAdapter(config: ShopifyConfig): CommerceAdapter {
     return body.data;
   }
 
-  async function mutate(name: keyof typeof Q, variables: Record<string, unknown>): Promise<Cart> {
+  /**
+   * `touched` names the cart lines this change made or changed. Shopify checks
+   * stock on every line, so a stock warning can name a line the visitor did not
+   * touch (one that sold out while it sat in the cart); only a warning on a
+   * touched line, or one naming no line, refuses the change.
+   */
+  async function mutate(
+    name: keyof typeof Q,
+    variables: Record<string, unknown>,
+    touched: (rawLines: Json[]) => string[] = () => [],
+  ): Promise<Cart> {
     const payload = (await request(Q[name], variables))[name];
     const [userError] = payload.userErrors ?? [];
     if (userError) {
@@ -185,12 +195,19 @@ export function createShopifyAdapter(config: ShopifyConfig): CommerceAdapter {
     }
     if (!payload.cart) throw new CartError("Your cart could not be found.", "CART_NOT_FOUND");
     const cart = mapCart(payload.cart);
+    const changed = new Set(touched((payload.cart.lines?.edges ?? []).map((e: Json) => e.node)));
     for (const warning of payload.warnings ?? []) {
       const stock = STOCK_WARNINGS[warning.code];
-      if (stock) throw new CartError(stock[1], stock[0], cart);
+      if (stock && (!warning.target || changed.has(warning.target))) {
+        throw new CartError(stock[1], stock[0], cart);
+      }
     }
     return cart;
   }
+
+  /** The lines, as Shopify returned them, that hold one of these variants. */
+  const linesOf = (variantIds: string[]) => (rawLines: Json[]) =>
+    rawLines.filter((l) => variantIds.includes(l.merchandise?.id)).map((l) => l.id);
 
   const isShopifyCart = (id: string) => id.startsWith("gid://shopify/Cart/");
 
@@ -206,9 +223,15 @@ export function createShopifyAdapter(config: ShopifyConfig): CommerceAdapter {
       return data.product ? mapProduct(data.product) : null;
     },
     createCart(lines) {
-      return mutate("cartCreate", {
-        input: { lines: lines.map((l) => ({ merchandiseId: l.variantId, quantity: l.quantity })) },
-      });
+      return mutate(
+        "cartCreate",
+        {
+          input: {
+            lines: lines.map((l) => ({ merchandiseId: l.variantId, quantity: l.quantity })),
+          },
+        },
+        linesOf(lines.map((l) => l.variantId)),
+      );
     },
     async getCart(cartId) {
       if (!isShopifyCart(cartId)) return null;
@@ -216,16 +239,21 @@ export function createShopifyAdapter(config: ShopifyConfig): CommerceAdapter {
       return data.cart ? mapCart(data.cart) : null;
     },
     addLines(cartId, lines) {
-      return mutate("cartLinesAdd", {
-        cartId,
-        lines: lines.map((l) => ({ merchandiseId: l.variantId, quantity: l.quantity })),
-      });
+      return mutate(
+        "cartLinesAdd",
+        {
+          cartId,
+          lines: lines.map((l) => ({ merchandiseId: l.variantId, quantity: l.quantity })),
+        },
+        linesOf(lines.map((l) => l.variantId)),
+      );
     },
     updateLines(cartId, lines) {
-      return mutate("cartLinesUpdate", {
-        cartId,
-        lines: lines.map((l) => ({ id: l.lineId, quantity: l.quantity })),
-      });
+      return mutate(
+        "cartLinesUpdate",
+        { cartId, lines: lines.map((l) => ({ id: l.lineId, quantity: l.quantity })) },
+        () => lines.map((l) => l.lineId),
+      );
     },
     removeLines(cartId, lineIds) {
       return mutate("cartLinesRemove", { cartId, lineIds });

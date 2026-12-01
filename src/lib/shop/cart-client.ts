@@ -72,6 +72,10 @@ export class CartClient {
   // A click while another change is saving is queued, never dropped.
   private queue: Promise<unknown> = Promise.resolve();
   private pending = 0;
+  /** Changes that failed so far; checkout compares it before and after its wait. */
+  private failures = 0;
+  /** A note whose save failed: checkout saves it again before leaving (review round 6). */
+  private unsavedNote: string | null = null;
   /** An add still waiting or saving, by variant and quantity: a double click joins it. */
   private adding = new Map<string, Promise<boolean>>();
 
@@ -108,6 +112,7 @@ export class CartClient {
       // Only a cart id the shop refuses or no longer knows drops the saved
       // cart, so one bad id can never pin it and no other refusal empties it.
       const code = data.error?.code;
+      if (!res.ok) this.failures += 1;
       if (!res.ok && (code === "BAD_CART_ID" || code === "CART_NOT_FOUND") && !data.cart) {
         this.save(null);
         this.set({
@@ -131,6 +136,7 @@ export class CartClient {
       if (!res.ok && (code === "UNAVAILABLE" || !data.cart)) await this.refresh(body);
       return res.ok;
     } catch {
+      this.failures += 1;
       this.set({ error: UNREACHABLE });
       await this.refresh(body);
       return false;
@@ -225,8 +231,14 @@ export class CartClient {
     return this.enqueue(
       async () => {
         const cartId = this.state.cart?.id;
-        if (!cartId || unchanged()) return null;
-        return this.send({ action: "note", cartId, note });
+        if (!cartId) return null;
+        if (unchanged()) {
+          this.unsavedNote = null;
+          return null;
+        }
+        const ok = await this.send({ action: "note", cartId, note });
+        this.unsavedNote = ok ? null : note;
+        return ok;
       },
       // Leaving the note field untouched is not a change.
       this.pending > 0 || !unchanged(),
@@ -250,9 +262,13 @@ export class CartClient {
     // include the change. Every press made while it saved is held alike. A
     // press made with the message already on screen goes ahead, and a press
     // is never held without a message to show why.
-    const seen = this.state.error;
+    // Failures are counted, not compared by message: two failures in a row say
+    // the same thing (review round 6).
+    const seen = this.failures;
+    // A note whose save failed goes again, and is waited for like any change.
+    if (this.unsavedNote !== null) void this.setNote(this.unsavedNote);
     await this.queue;
-    if (this.state.error && this.state.error !== seen) {
+    if (this.state.error && this.failures !== seen) {
       if (!this.state.checkoutOpen) this.set({ notOpen: true });
       return false;
     }

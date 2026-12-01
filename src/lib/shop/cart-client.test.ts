@@ -533,6 +533,79 @@ describe("CartClient", () => {
       expect(await client.checkout((u) => visited.push(u))).toBe(true);
     });
 
+    it("holds a press when a second failure lands after it, even with the same message (review round 6)", async () => {
+      const start = cartOf([["a", 1]], url);
+      const storage = memoryStorage({ [CART_STORAGE_KEY]: start.id });
+      const down = { status: 502, body: { error: { code: "UNAVAILABLE", message: "Down." } } };
+      const readBack = { body: { cart: start, checkoutOpen: true } };
+      // The second step's reply waits until the test releases it.
+      let release!: () => void;
+      const held = new Promise<void>((r) => (release = r));
+      const replies: { status?: number; body: unknown }[] = [
+        readBack,
+        down,
+        readBack,
+        down,
+        readBack,
+      ];
+      let calls = 0;
+      const fetch = (async () => {
+        calls += 1;
+        if (calls === 4) await held;
+        const r = replies.shift()!;
+        return new Response(JSON.stringify(r.body), { status: r.status ?? 200 });
+      }) as unknown as typeof globalThis.fetch;
+      const client = new CartClient({ fetch, storage });
+      await client.load();
+      const first = client.adjustQuantity("a", 1);
+      const second = client.adjustQuantity("a", 1);
+      await first;
+      expect(client.state.error).toBe("Down.");
+      // Pressed with "Down." on screen, while the second step is still saving.
+      const visited: string[] = [];
+      const press = client.checkout((u) => visited.push(u));
+      release();
+      await second;
+      expect(await press).toBe(false);
+      expect(visited).toEqual([]);
+    });
+
+    it("saves a note whose save failed again at checkout, so it goes with the order (review round 6)", async () => {
+      const start = cartOf([["a", 1]], url);
+      const storage = memoryStorage({ [CART_STORAGE_KEY]: start.id });
+      const { fetch, sent } = api(
+        { body: { cart: start, checkoutOpen: true } },
+        { status: 502, body: { error: { code: "UNAVAILABLE", message: "Down." } } },
+        { body: { cart: start, checkoutOpen: true } },
+        { body: { cart: { ...start, note: "Gift wrap" }, checkoutOpen: true } },
+      );
+      const client = new CartClient({ fetch, storage });
+      await client.load();
+      expect(await client.setNote("Gift wrap")).toBe(false);
+      // The drawer closes and takes the message with it.
+      client.dismissError();
+      const visited: string[] = [];
+      expect(await client.checkout((u) => visited.push(u))).toBe(true);
+      expect(sent.filter((b) => b.action === "note")).toHaveLength(2);
+      expect(client.state.cart?.note).toBe("Gift wrap");
+    });
+
+    it("holds checkout, with a message, when the note's second save fails too (review round 6)", async () => {
+      const start = cartOf([["a", 1]], url);
+      const storage = memoryStorage({ [CART_STORAGE_KEY]: start.id });
+      const down = { status: 502, body: { error: { code: "UNAVAILABLE", message: "Down." } } };
+      const readBack = { body: { cart: start, checkoutOpen: true } };
+      const { fetch } = api(readBack, down, readBack, down, readBack);
+      const client = new CartClient({ fetch, storage });
+      await client.load();
+      await client.setNote("Gift wrap");
+      client.dismissError();
+      const visited: string[] = [];
+      expect(await client.checkout((u) => visited.push(u))).toBe(false);
+      expect(visited).toEqual([]);
+      expect(client.state.error).toBe("Down.");
+    });
+
     it("reads the cart back after a refusal that sends no cart, so a line gone elsewhere goes here too", async () => {
       const start = cartOf([
         ["a", 1],
