@@ -163,12 +163,17 @@ test.describe("shop", { tag: "@smoke" }, () => {
     const drawer = page.getByRole("dialog", { name: /your cart/i });
     const heading = drawer.locator("[data-cart-heading]");
     const upsells = drawer.getByRole("button", { name: /^Add to Cart: / });
-    for (let added = 2; (await upsells.count()) > 0; added++) {
+    await expect(upsells).not.toHaveCount(0);
+    let added = 1;
+    while ((await upsells.count()) > 0) {
+      added += 1;
       await upsells.first().focus();
       await page.keyboard.press("Enter");
       await expect(indicator(page)).toHaveAttribute("aria-label", `Cart, ${added} items`);
       await expect(heading).toBeFocused();
     }
+    // Every product but the sold-out one is in the cart now.
+    expect(added).toBeGreaterThan(2);
   });
 
   test("the drawer opens without motion when the visitor asks for reduced motion", async ({
