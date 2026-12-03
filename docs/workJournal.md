@@ -2386,3 +2386,9 @@ The tiers now run: over 820px, 60px at md width (40px on phones); over 660 to 82
 - Mutations A, B and C (each link removed) each turned the test red.
 - The full `@smoke` tier passes on `6fb118c`, 373 tests, and `pnpm lint` and `pnpm check` pass.
 - The spend was about $24.80 through round 6 (two sessions, read from `get_session`).
+
+## 2026-12-03 — The smoke config passes `--bypass-lock` to vite 8.4+ (reddoorla/reddoor-maintenance#2317)
+
+vite 8.4.0 refuses a second `vite dev` for the same project, whatever the port: "Found another Vite dev process for this project ... Pass --bypass-lock". This site's `playwright.config.ts` replaces the shared base's `webServer` whenever `REDDOOR_SMOKE_PORT` is set. That is the central smoke audit's path, and since reddoorla/reddoor-maintenance#613 also any run on a base new enough to set the port itself. So maintenance's fix (reddoorla/reddoor-maintenance#2315, reddoorla/reddoor-maintenance#2316) never reached it. The config now carries the smoke-suite recipe template's inline `viteHasCommandLock()` and appends ` --bypass-lock` only when the site's own `node_modules/vite` is 8.4 or later. vite 8.3 rejects the flag (`CACError: Unknown option --bypassLock`).
+
+Measured here on vite 8.4.0 with the site's own unflagged `vite dev` running: `reddoor-maint audit --only smoke` (maintenance 0.122.0 from source) failed in 4 s before the change and passed after it (418 s). The audit's summary truncates the error, but the 4-to-5-second failure is the lock's signature: on reddoorla/1836dig#76 the same before-run printed the lock message. That PR also carries the mutations: removing `${lockBypass}`, forcing the check false on 8.4, and forcing it true on 8.3.8 each went red. `reuseExistingServer` is left as it was.
