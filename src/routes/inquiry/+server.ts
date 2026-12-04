@@ -28,8 +28,9 @@ import type { RequestHandler } from "./$types";
 const DEFAULT_INDUSTRY_UID = "medtech";
 
 /** Carried through to the landing page. utm_* is not listed because it is
- *  matched by prefix. */
-const CARRIED = ["email", "full_name", "name", "phone"] as const;
+ *  matched by prefix. `inquire=1` asks the landing page's modal to open with
+ *  no address (Tim's email drip, 2026-12-04); see InquiryModal's mount hook. */
+const CARRIED = ["email", "full_name", "name", "phone", "inquire"] as const;
 
 export const prerender = false;
 
