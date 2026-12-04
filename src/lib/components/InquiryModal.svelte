@@ -470,7 +470,7 @@
     const linkEmail = (p.get("email") ?? "").trim();
     const linkName = (p.get("full_name") ?? p.get("name") ?? "").trim();
     const linkPhone = (p.get("phone") ?? "").trim();
-    const askedToOpen = p.get("inquire") === "1";
+    const askedToOpen = (p.get("inquire") ?? "").trim() === "1";
     // Unconditional, so even a malformed link leaves nothing in the URL bar —
     // and unconditional on triggerKey too: a page could someday mount only
     // keyed instances (a future /digital page with its own data-inquire CTAs,

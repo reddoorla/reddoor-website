@@ -897,10 +897,8 @@ test(
     await expect(dialog.locator("#inquiry-email")).toBeVisible();
     await expect(dialog.locator("#inquiry-email")).toHaveValue("");
     await expect(dialog.getByText("What problems are you experiencing?")).toHaveCount(0);
-    // Keyboard users start inside it, and Escape gets them out.
-    await expect
-      .poll(() => dialog.evaluate((el) => el.contains(document.activeElement)))
-      .toBe(true);
+    // Keyboard users start in the field it asks for, and Escape gets them out.
+    await expect(dialog.locator("#inquiry-email")).toBeFocused();
     // Opening is not submitting: nothing reaches ingest until they press Inquire Now.
     expect(calls).toEqual([]);
 

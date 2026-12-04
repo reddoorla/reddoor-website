@@ -92,15 +92,31 @@ test(
 );
 
 test(
+  "inquire is carried only as the value that opens the pop-up",
+  { tag: "@smoke" },
+  async ({ request }) => {
+    // The modal opens on "1" alone, so anything else stays behind rather than
+    // reaching the landing page as a parameter nothing reads.
+    const padded = await locationOf(request, `/inquiry?funnel=medtech&inquire=%201%20`);
+    expect(padded.searchParams.get("inquire")).toBe("1");
+    for (const other of ["true", "0", "", "x".repeat(2048)]) {
+      const to = await locationOf(request, `/inquiry?funnel=medtech&inquire=${other}`);
+      expect(to.searchParams.has("inquire")).toBe(false);
+    }
+  },
+);
+
+test(
   "the drip link opens the pop-up on the industry page it names",
   { tag: "@smoke" },
   async ({ page }) => {
     // The whole path Tim's readers take, redirect and mount together, against
-    // a published industry page rather than the fixture.
+    // the published page his drip links to. Not medtech: that is also the
+    // fallback, so it would pass with the funnel ignored.
     await page.route("**/challenges.cloudflare.com/**", (route) => route.abort());
-    await page.goto(`/inquiry?funnel=medtech&inquire=1&utm_source=email`);
+    await page.goto(`/inquiry?funnel=brand-friction-audit&inquire=1&utm_source=email`);
 
-    await expect(page).toHaveURL(/\/medtech/);
+    await expect(page).toHaveURL(/\/brand-friction-audit/);
     const dialog = page.getByRole("dialog");
     await expect(dialog).toBeVisible({ timeout: 30_000 });
     await expect(dialog.locator("#inquiry-email")).toHaveValue("");
