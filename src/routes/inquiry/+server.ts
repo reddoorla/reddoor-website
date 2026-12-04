@@ -55,6 +55,10 @@ export const GET: RequestHandler = async ({ url, fetch, cookies }) => {
       const value = url.searchParams.get(key)?.trim();
       if (value) next.set(key, value);
     }
+    // `inquire=1` asks the landing page's modal to open with no address (Tim's
+    // email drip, 2026-12-04). Carried only as the one value the modal acts
+    // on, so the two can never disagree about what opens it.
+    if (url.searchParams.get("inquire")?.trim() === "1") next.set("inquire", "1");
     // The modal posts `location.href` as `sourceUrl`, and the CRM builds its
     // attribution note from the utm_* it finds there — so these have to survive
     // the hop. They are also the one group of params the modal does NOT strip.

@@ -73,6 +73,58 @@ test("utm params survive the hop", { tag: "@smoke" }, async ({ request }) => {
 });
 
 test(
+  "the drip link's inquire=1 survives the hop, with its utm params",
+  { tag: "@smoke" },
+  async ({ request }) => {
+    // Tim's drip links here with no lead details at all, and `inquire=1` is
+    // what tells the landing page to open the pop-up (inquiry-modal.spec.ts,
+    // "?inquire=1"). Dropped here, the link lands on the page with it closed.
+    const to = await locationOf(
+      request,
+      `/inquiry?funnel=medtech&inquire=1&utm_source=email&utm_campaign=drip`,
+    );
+    expect(to.pathname).toBe("/medtech");
+    expect(to.searchParams.get("inquire")).toBe("1");
+    expect(to.searchParams.get("utm_source")).toBe("email");
+    expect(to.searchParams.get("utm_campaign")).toBe("drip");
+    expect(to.searchParams.get("email")).toBeNull();
+  },
+);
+
+test(
+  "inquire is carried only as the value that opens the pop-up",
+  { tag: "@smoke" },
+  async ({ request }) => {
+    // The modal opens on "1" alone, so anything else stays behind rather than
+    // reaching the landing page as a parameter nothing reads.
+    const padded = await locationOf(request, `/inquiry?funnel=medtech&inquire=%201%20`);
+    expect(padded.searchParams.get("inquire")).toBe("1");
+    for (const other of ["true", "0", "", "x".repeat(2048)]) {
+      const to = await locationOf(request, `/inquiry?funnel=medtech&inquire=${other}`);
+      expect(to.searchParams.has("inquire")).toBe(false);
+    }
+  },
+);
+
+test(
+  "the drip link opens the pop-up on the industry page it names",
+  { tag: "@smoke" },
+  async ({ page }) => {
+    // The whole path Tim's readers take, redirect and mount together, against
+    // the published page his drip links to. Not medtech: that is also the
+    // fallback, so it would pass with the funnel ignored.
+    await page.route("**/challenges.cloudflare.com/**", (route) => route.abort());
+    await page.goto(`/inquiry?funnel=brand-friction-audit&inquire=1&utm_source=email`);
+
+    await expect(page).toHaveURL(/\/brand-friction-audit/);
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toBeVisible({ timeout: 30_000 });
+    await expect(dialog.locator("#inquiry-email")).toHaveValue("");
+    await expect.poll(() => new URL(page.url()).search).toBe("?utm_source=email");
+  },
+);
+
+test(
   "an explicit funnel is honoured when it names a live industry",
   { tag: "@smoke" },
   async ({ request }) => {
