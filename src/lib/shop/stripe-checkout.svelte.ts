@@ -177,6 +177,10 @@ export async function startStripeCheckout(
     if (details) await sendStripeDetails(details);
   } catch (err) {
     if (mine !== generation) return;
+    // A throw after the session was kept (a mount failing) must not leave
+    // Place Order live against a half-mounted session (review round 3).
+    stopStripeCheckout(false);
+    stripeCheckout.canConfirm = false;
     stripeCheckout.status = "failed";
     stripeCheckout.error = err instanceof Error && err.message ? err.message : FAILED;
   }
