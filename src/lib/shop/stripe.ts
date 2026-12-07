@@ -70,17 +70,18 @@ export function createStripeClient(config: StripeConfig) {
       body: method === "POST" ? form.toString() : undefined,
       signal: config.signal ?? AbortSignal.timeout(8000),
     });
-    const body: Json = await res.json().catch(() => null);
-    if (!res.ok) {
-      // Stripe's message never carries the key; the request id helps support.
-      const err = body?.error ?? {};
-      throw new StripeError(
-        `Stripe ${method} ${path} answered ${res.status}: ${err.message ?? "no message"}`,
-        res.status,
-        err.code,
-      );
+    if (res.ok) {
+      // A body cut off (the deadline firing mid-read) or unreadable is a
+      // failed call, never an empty answer (review round 9).
+      return (await res.json()) as Json;
     }
-    return body;
+    // Stripe's message never carries the key; the request id helps support.
+    const err = (await res.json().catch(() => null))?.error ?? {};
+    throw new StripeError(
+      `Stripe ${method} ${path} answered ${res.status}: ${err.message ?? "no message"}`,
+      res.status,
+      err.code,
+    );
   };
 }
 
@@ -205,6 +206,10 @@ export function checkoutSessionParams(cart: Cart, opts: SessionOptions): Params 
     ["shipping_options[0][shipping_rate]", opts.shippingRate],
     ["shipping_address_collection[allowed_countries][0]", "US"],
     ["automatic_tax[enabled]", opts.automaticTax],
+    // Every session in USD: the thank-you page shows dollars and refuses any
+    // other currency, so Stripe's local-currency conversion stays off
+    // (review round 9).
+    ["adaptive_pricing[enabled]", false],
   ];
   lines.forEach((line, i) => {
     params.push([`line_items[${i}][price]`, line.variantId]);

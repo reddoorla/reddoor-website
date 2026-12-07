@@ -90,6 +90,14 @@ describe("the Stripe catalogue", () => {
     expect(calls[0].headers["stripe-version"]).toBe(STRIPE_API_VERSION);
   });
 
+  it("fails a call whose answer can't be read, never treating it as empty", async () => {
+    const request = createStripeClient({
+      secretKey: KEY,
+      fetch: async () => new Response('{"object": "li', { status: 200 }),
+    });
+    await expect(request("GET", "/v1/products")).rejects.toThrow();
+  });
+
   it("lists a product marked sold out, but not as buyable", async () => {
     const { fetch } = fakeStripe();
     const door = (await loadStripeProducts(createStripeClient({ secretKey: KEY, fetch }))).find(
@@ -211,6 +219,11 @@ describe("the Checkout Session", () => {
     expect(off.get("automatic_tax[enabled]")).toBe(false);
     const on = new Map(checkoutSessionParams(cart, { ...opts, automaticTax: true }));
     expect(on.get("automatic_tax[enabled]")).toBe(true);
+  });
+
+  it("keeps every session in dollars: Stripe's local-currency conversion is off", async () => {
+    const cart = await cartOf([[PRICE_CARDS, 1]]);
+    expect(new Map(checkoutSessionParams(cart, opts)).get("adaptive_pricing[enabled]")).toBe(false);
   });
 
   it("carries the order note, and refuses an empty cart", async () => {

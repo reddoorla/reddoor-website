@@ -14,16 +14,17 @@ export const prerender = false;
 // (P1-139, review round 8).
 const NEEDS_NO_CATALOGUE = "/shop/checkout/thank-you";
 
-export const load: LayoutServerLoad = async ({ fetch, url, untrack }) => {
+export const load: LayoutServerLoad = async ({ fetch, url }) => {
   const shop = pickCommerce(env, { fetch });
   let products;
   try {
     products = await shop.listProducts();
   } catch (err) {
     console.error("[shop] product list failed:", err);
-    // Read only here, untracked, so the layout doesn't rerun on every
-    // navigation within the shop.
-    if (untrack(() => url.pathname) === NEEDS_NO_CATALOGUE) {
+    // Read only on a failed run, and tracked: a normal run tracks nothing,
+    // and a failed one runs again on the next navigation, so leaving the
+    // thank-you page never keeps its empty catalogue (review round 9).
+    if (url.pathname === NEEDS_NO_CATALOGUE) {
       return { products: [], shopChrome: true, meta_robots: "noindex, nofollow" };
     }
     throw error(503, "The shop is temporarily unavailable. Please try again.");

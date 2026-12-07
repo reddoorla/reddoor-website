@@ -16,7 +16,11 @@ function event(pathname: string) {
       throw new TypeError("fetch failed");
     }),
     url: new URL(`https://reddoorla.com${pathname}`),
-    untrack: <T>(fn: () => T) => fn(),
+    // The path must be read tracked: untracked, SvelteKit would keep the
+    // thank-you page's empty catalogue for the rest of the shop (round 9).
+    untrack: () => {
+      throw new Error("the layout must not untrack the path");
+    },
   } as unknown as Parameters<typeof load>[0];
 }
 

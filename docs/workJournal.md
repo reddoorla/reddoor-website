@@ -2441,7 +2441,7 @@ The operator, at about 11:25am PT in the P1-139 research session: "saving the mo
 - No rate limit on creating sessions.
 - A chunked webhook body is not bounded, beyond Netlify's request cap.
 
-**Go-live is the operator's:**
+**Go-live is the operator's, after the test-mode pass in reddoorla/reddoor-website#432:**
 
 1. open Stripe;
 2. create the products and a shipping rate;
@@ -2454,13 +2454,18 @@ The operator, at about 11:25am PT in the P1-139 research session: "saving the mo
 
 The PR body has each step.
 
-**Rounds and gates.** Rounds 1, 2, 4, 5 and 6 were dirty, round 3 was minors only, and round 7 was clean. Every round ran on Opus.
+**Rounds and gates.** Nine rounds ran, all on Opus. Rounds 1, 2, 4, 5, 6, 8 and 9 were dirty, round 3 was minors only, and round 7 was clean.
 
 - Round 4 found a cancelled redirect payment showing the sample thank-you.
 - Round 5 found that round 4's fix told a buyer who may have paid that the order failed, whenever Stripe couldn't be read. That case now has its own "couldn't confirm" state, with no retry.
 - Round 6 found that round 5's "redundant" cut removed a real guard.
 - Round 7 was the one extra round the rule allows unasked, on round 6's one-line fix. A 🟡 PR does not land after it without the operator, so the landing waits on the decision file `decisions/2026-12-07-2025-p1-139-stripe-shop-land.md`.
 - reddoorla/reddoor-website#431 (a failed lookup still offers the cart from the header) was filed from round 6.
-- The reviewers cost about $8.56 at list price, measured with the usage ledger.
-- All six of the brief's mutations went red.
-- Unit tests: 92 files, 1,993 tests. Shop smoke: 48. svelte-check and lint are clean.
+- The operator chose a full eighth round. Its wiring and defensive lenses found that a paid buyer returning while Stripe was slow or down still got an error page, so round 5's "couldn't confirm" state was unreachable for the case it was written for. Two causes:
+  - the shop layout 503s every `/shop` page when the catalogue fails, the thank-you page included;
+  - the lookup had no shared deadline, and could outrun Netlify's 10s.
+- He chose to fix both and review the fix alone. Round 9 found my fix's own defect: I had wrapped the path read in `untrack` "so the layout doesn't rerun", but the read sat only in the failure branch, where tracking cost nothing. So SvelteKit kept the thank-you page's empty catalogue for the rest of the shop. Round 9 also found that the round-8 currency check would refuse a paid Adaptive Pricing order.
+- He chose to make those two one-line fixes and land without another round (`decisions/2026-12-07-2039-p1-139-stripe-shop-round-9.md`). The case made for it: every round since 4 had found something in the previous fix, always on paths that exist only with keys, and only a Stripe test-mode pass can check those against the real thing. That pass is the go-live checklist, reddoorla/reddoor-website#432.
+- The reviewers cost about $12.54 at list price over nine rounds, measured with the usage ledger.
+- All six of the brief's mutations went red, and so did each fix from rounds 8 and 9 when removed.
+- Unit tests: 93 files, 1,998 tests. Shop smoke: 48. svelte-check and lint are clean.
