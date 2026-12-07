@@ -323,9 +323,9 @@ export class CartClient {
   }
 
   /**
-   * Forgets the saved cart once its order is paid (P1-139): the thank-you
-   * page calls it after Stripe has said the order went through, so the next
-   * visit starts with an empty cart. Waits for any change still saving.
+   * Forgets the saved cart once its order exists (P1-139), paid or still
+   * processing: the thank-you page calls it, once per order, after Stripe
+   * has said so. Waits for any change still saving.
    */
   async forget(): Promise<void> {
     await this.queue;

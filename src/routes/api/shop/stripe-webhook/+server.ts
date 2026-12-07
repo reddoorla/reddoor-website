@@ -8,8 +8,8 @@ import type { RequestHandler } from "./$types";
 // browser's say-so; this is the record that does not depend on the buyer
 // coming back to that page. Stripe's dashboard keeps the order itself, and
 // sends the buyer's receipt: what this adds is one line per paid order in the
-// site's function log, which names the session and its total and never the
-// buyer. Kept that small on purpose: the shop sells a few things.
+// site's function log, which names the order by its confirmation number and
+// its total, and never the buyer. Kept that small on purpose: the shop sells a few things.
 //
 // Set up in Stripe as a webhook endpoint at /api/shop/stripe-webhook, with a
 // snapshot payload, for checkout.session.completed,
@@ -45,6 +45,11 @@ export const POST: RequestHandler = async ({ request }) => {
     amount_total?: unknown;
     currency?: unknown;
   };
+  // The session id reads the buyer's details back from the thank-you page,
+  // so the log names the order by its confirmation number only (round 2).
+  const order = `#${String(session.id ?? "")
+    .slice(-8)
+    .toUpperCase()}`;
   const total =
     typeof session.amount_total === "number"
       ? `${(session.amount_total / 100).toFixed(2)} ${String(session.currency ?? "").toUpperCase()}`
@@ -52,14 +57,12 @@ export const POST: RequestHandler = async ({ request }) => {
   if (PAID.has(event.type)) {
     // `completed` comes before the money for a delayed method: only "paid" is paid.
     if (session.payment_status === "paid") {
-      console.info(`[shop] order paid: ${String(session.id)} ${total} (${event.id})`);
+      console.info(`[shop] order paid: ${order} ${total} (${event.id})`);
     } else {
-      console.info(
-        `[shop] order placed, payment pending: ${String(session.id)} ${total} (${event.id})`,
-      );
+      console.info(`[shop] order placed, payment pending: ${order} ${total} (${event.id})`);
     }
   } else if (event.type === "checkout.session.async_payment_failed") {
-    console.warn(`[shop] order payment failed: ${String(session.id)} ${total} (${event.id})`);
+    console.warn(`[shop] order payment failed: ${order} ${total} (${event.id})`);
   }
   // Every signed event is acknowledged, so Stripe does not retry one we ignore.
   return json({ received: true });

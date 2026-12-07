@@ -10,7 +10,7 @@
 // Stripe's names are from its Stripe.js reference for `ui_mode: "elements"`
 // (docs.stripe.com/js/custom_checkout, read 2026-12-07). Nothing here runs
 // unless the shop is on Stripe: without keys the payment page never imports
-// a byte of Stripe and draws Nicole's greyed-out fields instead.
+// anything from Stripe and draws Nicole's greyed-out fields instead.
 
 import { STRIPE_JS_URL } from "./stripe-js";
 import type { Address } from "./address";
@@ -95,8 +95,12 @@ const FAILED = "Payment couldn't be started. Please try again.";
 export async function startStripeCheckout(
   cartId: string,
   mounts: { payment: HTMLElement; express: HTMLElement },
-  /** Details to hand the new session at once: a restart on the review step. */
-  details: CheckoutDetails | null = null,
+  /**
+   * Asked once the session is ready: the details to hand it when the review
+   * step is showing by then (a restart, or Review Order pressed while it
+   * loaded), or null on the payment step (review rounds 1 and 2).
+   */
+  detailsNow: () => CheckoutDetails | null = () => null,
   fetchImpl: typeof fetch = fetch,
 ): Promise<void> {
   const mine = ++generation;
@@ -134,7 +138,10 @@ export async function startStripeCheckout(
       instance.destroy?.();
       return;
     }
-    if (loaded?.type !== "success") throw new Error(loaded?.error?.message || FAILED);
+    if (loaded?.type !== "success") {
+      instance.destroy?.();
+      throw new Error(loaded?.error?.message || FAILED);
+    }
     checkout = instance;
     actions = loaded.actions;
     checkout.on("change", (session: Any) => {
@@ -150,7 +157,11 @@ export async function startStripeCheckout(
     const express = checkout.createExpressCheckoutElement();
     // A wallet collects its own email and addresses, and confirms here.
     express.on("confirm", async (event: Any) => {
-      if (stripeCheckout.confirming) return;
+      // A wallet sheet must be settled one way or the other, or it spins.
+      if (stripeCheckout.confirming) {
+        event.paymentFailed?.({ reason: "fail" });
+        return;
+      }
       stripeCheckout.confirming = true;
       stripeCheckout.error = "";
       try {
@@ -162,6 +173,7 @@ export async function startStripeCheckout(
     });
     express.mount(mounts.express);
     stripeCheckout.status = "ready";
+    const details = detailsNow();
     if (details) await sendStripeDetails(details);
   } catch (err) {
     if (mine !== generation) return;
@@ -214,20 +226,27 @@ export interface CheckoutDetails {
  * an email, and Link needs the email to recognise a returning buyer.
  */
 export async function sendStripeDetails(details: CheckoutDetails): Promise<void> {
-  if (!actions) return;
+  // The session these are for: a restart between the calls leaves them to
+  // the new session's own start (review round 2).
+  const a = actions;
+  const mine = generation;
+  if (!a) return;
   const shippingAddress = stripeAddress(details.shipping);
+  const steps = [
+    () => a.updateEmail(details.email.trim()),
+    () => a.updateShippingAddress(shippingAddress),
+    () =>
+      a.updateBillingAddress(details.billing ? stripeAddress(details.billing) : shippingAddress),
+  ];
   try {
-    for (const result of [
-      await actions.updateEmail(details.email.trim()),
-      await actions.updateShippingAddress(shippingAddress),
-      await actions.updateBillingAddress(
-        details.billing ? stripeAddress(details.billing) : shippingAddress,
-      ),
-    ]) {
+    for (const step of steps) {
+      const result = await step();
+      if (mine !== generation) return;
       // Stripe's reference doesn't show what these return; an error is shown if one says so.
       if (result?.type === "error") stripeCheckout.error = result.error?.message || FAILED;
     }
   } catch (err) {
+    if (mine !== generation) return;
     stripeCheckout.error = err instanceof Error && err.message ? err.message : FAILED;
   }
 }

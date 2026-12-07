@@ -85,6 +85,11 @@ describe("POST /api/shop/stripe-webhook", () => {
     expect(line).toContain("order paid");
     expect(line).toContain("70.00 USD");
     expect(line).not.toContain("buyer@example.com");
+    // The session id reads the buyer's details back; the log has the short number only.
+    expect(line).not.toContain("cs_test_");
+    expect(line).toContain(
+      "#" + "cs_test_a1B2c3D4e5F6g7H8i9J0kLmNoPqRsTuVwXyZ".slice(-8).toUpperCase(),
+    );
   });
 
   it("refuses a delivery with a bad signature, and logs no order", async () => {

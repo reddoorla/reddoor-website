@@ -25,10 +25,10 @@
     stripeCheckout,
   } from "$lib/shop/stripe-checkout.svelte";
 
-  // Nicole's frame Shop 6: billing address and payment. Payment would reach a
-  // processor, and none is connected: the methods and the card fields are
-  // drawn as she drew them, disabled, with no value and no name to submit.
-  // They sit outside the billing form, and the page sends nothing anywhere.
+  // Nicole's frame Shop 6: billing address and payment. Without Stripe's keys
+  // no processor is connected: the methods and the card fields are drawn as
+  // she drew them, disabled, with no value and no name to submit. They sit
+  // outside the billing form, and the page sends nothing anywhere.
   // The billing form is checked like Shop 5's before Review Order moves on
   // (review round 1): a billing address the visitor chose to type is required.
   const paymentNote = "checkout-payment-closed";
@@ -57,8 +57,9 @@
   // details at once, or Place Order could never be confirmed (review round 1).
   $effect(() => {
     if (!live || detailsMissing || !cartId || !paymentMount || !expressMount) return;
-    const now = untrack(() => (reviewing ? details() : null));
-    void startStripeCheckout(cartId, { payment: paymentMount, express: expressMount }, now);
+    void startStripeCheckout(cartId, { payment: paymentMount, express: expressMount }, () =>
+      untrack(() => (reviewing ? details() : null)),
+    );
     return () => stopStripeCheckout();
   });
 
@@ -143,9 +144,7 @@
             paymentMount &&
             expressMount &&
             cartId &&
-            startStripeCheckout(
-              cartId,
-              { payment: paymentMount, express: expressMount },
+            startStripeCheckout(cartId, { payment: paymentMount, express: expressMount }, () =>
               reviewing ? details() : null,
             )}
         >

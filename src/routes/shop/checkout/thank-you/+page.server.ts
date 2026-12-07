@@ -8,6 +8,10 @@ import type { PageServerLoad } from "./$types";
 // server by that id, never taken from the browser. With no id, or no Stripe,
 // the page is Nicole's frame Shop 8 as a design preview, as before.
 export const load: PageServerLoad = async ({ url, fetch, setHeaders }) => {
+  // Its address can carry the session id, which reads the buyer's details
+  // back: no page it leads to is told it (review round 2), as /reschedule
+  // and /cancel do for their links.
+  setHeaders({ "referrer-policy": "no-referrer" });
   const sessionId = url.searchParams.get("session_id");
   const settings = stripeSettings(env);
   let order: PaidOrder | null = null;
