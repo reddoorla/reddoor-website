@@ -74,6 +74,7 @@ function loadStripeJs(): Promise<NonNullable<Window["Stripe"]>> {
 
 function readTotals(session: Any): StripeTotals | null {
   const t = session?.total;
+  if (!t) return null;
   // Stripe requires the page to show the total it computed (confirm throws
   // otherwise), so these strings are Stripe's own, formatted by Stripe.
   // A figure Stripe hasn't worked out yet (no address yet) stays null, and
