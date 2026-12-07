@@ -32,9 +32,14 @@ export const load: PageServerLoad = async ({ url, fetch, setHeaders }) => {
       console.error(`[shop] order lookup failed: ${status}`);
     }
   }
+  const title = order
+    ? "Thank You | Reddoor Shop"
+    : lookedUp
+      ? "Order Not Placed | Reddoor Shop"
+      : "Order Preview: Thank You | Reddoor Shop";
   return {
-    title: order ? "Thank You | Reddoor Shop" : "Order Preview: Thank You | Reddoor Shop",
-    meta_title: order ? "Thank You | Reddoor Shop" : "Order Preview: Thank You | Reddoor Shop",
+    title,
+    meta_title: title,
     order,
     lookedUp,
   };

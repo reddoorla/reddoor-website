@@ -25,9 +25,8 @@ declare global {
 }
 
 export interface StripeTotals {
-  subtotal: string;
-  shipping: string;
-  tax: string;
+  shipping: string | null;
+  tax: string | null;
   total: string;
 }
 
@@ -78,11 +77,15 @@ function readTotals(session: Any): StripeTotals | null {
   if (!t?.total) return null;
   // Stripe requires the page to show the total it computed (confirm throws
   // otherwise), so these strings are Stripe's own, formatted by Stripe.
+  // A figure Stripe hasn't worked out yet (no address yet) stays null, and
+  // the summary shows its "—" for it rather than a blank (review round 4).
+  const amount = (a: Any) => (typeof a?.amount === "string" && a.amount ? a.amount : null);
+  const total = amount(t.total);
+  if (!total) return null;
   return {
-    subtotal: String(t.subtotal?.amount ?? ""),
-    shipping: String(t.shippingRate?.amount ?? ""),
-    tax: String(t.taxExclusive?.amount ?? ""),
-    total: String(t.total.amount ?? ""),
+    shipping: amount(t.shippingRate),
+    tax: amount(t.taxExclusive),
+    total,
   };
 }
 
@@ -100,14 +103,13 @@ export async function startStripeCheckout(
    * step is showing by then (a restart, or Review Order pressed while it
    * loaded), or null on the payment step (review rounds 1 and 2).
    */
-  detailsNow: () => CheckoutDetails | null = () => null,
-  fetchImpl: typeof fetch = fetch,
+  detailsNow: () => CheckoutDetails | null,
 ): Promise<void> {
   const mine = ++generation;
   stopStripeCheckout(false);
   Object.assign(stripeCheckout, { status: "loading", error: "", totals: null, canConfirm: false });
   try {
-    const res = await fetchImpl("/api/shop/checkout", {
+    const res = await fetch("/api/shop/checkout", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ cartId }),
@@ -156,17 +158,25 @@ export async function startStripeCheckout(
     checkout.createPaymentElement().mount(mounts.payment);
     const express = checkout.createExpressCheckoutElement();
     // A wallet collects its own email and addresses, and confirms here.
+    // Stripe.js doesn't await this handler, so it settles every path itself:
+    // a wallet sheet left unsettled spins, and a throw would go unseen
+    // (review round 4). It confirms only the session it was mounted for.
+    const sessionActions = actions;
     express.on("confirm", async (event: Any) => {
-      // A wallet sheet must be settled one way or the other, or it spins.
-      if (stripeCheckout.confirming) {
+      if (stripeCheckout.confirming || mine !== generation) {
         event.paymentFailed?.({ reason: "fail" });
         return;
       }
       stripeCheckout.confirming = true;
       stripeCheckout.error = "";
       try {
-        const result = await actions.confirm({ expressCheckoutConfirmEvent: event });
+        const result = await sessionActions.confirm({ expressCheckoutConfirmEvent: event });
         if (result?.type === "error") stripeCheckout.error = result.error?.message || FAILED;
+      } catch (err) {
+        event.paymentFailed?.({ reason: "fail" });
+        if (mine === generation) {
+          stripeCheckout.error = err instanceof Error && err.message ? err.message : FAILED;
+        }
       } finally {
         stripeCheckout.confirming = false;
       }

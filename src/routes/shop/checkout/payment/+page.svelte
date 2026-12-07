@@ -74,10 +74,6 @@
     window.scrollTo({ top: 0 });
     await sendStripeDetails(details());
   }
-
-  async function placeOrder() {
-    await placeStripeOrder(details());
-  }
 </script>
 
 <CheckoutShell>
@@ -230,7 +226,7 @@
             type="button"
             class={redButton}
             disabled={!stripeCheckout.canConfirm || stripeCheckout.confirming}
-            onclick={placeOrder}
+            onclick={() => placeStripeOrder(details())}
             data-place-order
           >
             {stripeCheckout.confirming ? "Placing order…" : "Place Order"}

@@ -72,7 +72,7 @@
     </div>
     <div class="flex justify-between">
       <span>Shipping</span>
-      {#if totals}
+      {#if totals?.shipping}
         <span data-stripe-shipping>{totals.shipping}</span>
       {:else}
         <span data-not-connected>
@@ -82,7 +82,7 @@
     </div>
     <div class="flex justify-between">
       <span>Tax</span>
-      {#if totals}
+      {#if totals?.tax}
         <span data-stripe-tax>{totals.tax}</span>
       {:else}
         <span data-not-connected>

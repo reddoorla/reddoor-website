@@ -117,14 +117,32 @@
       </aside>
     {/snippet}
   </CheckoutShell>
+{:else if data.lookedUp}
+  <!-- Stripe sent the buyer back with no finished order: a redirect payment
+       (Klarna, Cash App Pay) cancelled or declined, an expired session, or an
+       unknown id. Never the sample thank-you (review round 4). The cart is
+       kept, and checkout is a full load so its policy admits Stripe. -->
+  <CheckoutShell standalone>
+    <h1
+      class="font-serif text-[40px] leading-[1.25] font-normal text-primary md:text-[60px]"
+      data-order-missing
+    >
+      Your order didn't go through
+    </h1>
+    <p class="text-[16px] leading-[1.5] font-light text-[#545454]">
+      No finished payment was found for it, and your cart is still here to try again. If you were
+      charged, your receipt email has the details; please
+      <a href="/contact" class="text-primary underline">contact us</a>.
+    </p>
+    <div class="flex flex-wrap gap-5">
+      <a href="/shop/checkout/payment" class={redButton} data-sveltekit-reload data-retry-payment>
+        Back to Payment
+      </a>
+      <a href="/shop" class={redButton}>Return to Shopping</a>
+    </div>
+  </CheckoutShell>
 {:else}
   <CheckoutShell>
-    {#if data.lookedUp}
-      <p role="alert" class="text-[16px] leading-[1.5] font-light text-primary" data-order-missing>
-        We couldn't find that order. If you were charged, your receipt email has the details; please
-        <a href="/contact" class="underline">contact us</a>.
-      </p>
-    {/if}
     <PreviewBanner />
     <h1
       class="font-serif text-[40px] leading-[1.25] font-normal text-primary md:text-[60px]"

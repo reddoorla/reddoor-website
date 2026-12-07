@@ -19,7 +19,6 @@ import type { Cart, CommerceAdapter, Product, ShopImage } from "./types";
 // Every call is made from our server with the secret key; the browser only
 // ever sees a session's client secret and the publishable key.
 
-export { STRIPE_API_VERSION, STRIPE_JS_URL } from "./stripe-js";
 import { STRIPE_API_VERSION } from "./stripe-js";
 
 const API = "https://api.stripe.com";
@@ -247,6 +246,8 @@ const usd = (cents: unknown) => fromCents(Number.isInteger(cents) ? (cents as nu
 export function mapPaidOrder(session: Json): PaidOrder | null {
   if (!session || session.object !== "checkout.session") return null;
   if (session.status !== "complete") return null;
+  // No total from Stripe is no order to show, never a "$0.00" (review round 4).
+  if (!Number.isInteger(session.amount_total)) return null;
   const details =
     session.collected_information?.shipping_details ?? session.shipping_details ?? null;
   const a = details?.address ?? {};

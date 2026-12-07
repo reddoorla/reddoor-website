@@ -19,10 +19,11 @@
     /** Shop 9's column to the left: Return to Shopping. */
     lead?: Snippet;
     children: Snippet;
-    summary: Snippet;
+    /** Required on the cart's own pages; a standalone page may have none. */
+    summary?: Snippet;
     /**
-     * A paid order's thank-you page (P1-139): it shows Stripe's record of the
-     * order, not the cart, which is emptied once the order is paid.
+     * A thank-you page with Stripe's answer (P1-139): Stripe's record of the
+     * order, not the cart, or word that no order was placed.
      */
     standalone?: boolean;
   }
@@ -89,7 +90,7 @@
     <div class="flex w-full min-w-0 flex-col gap-5 lg:w-125 lg:shrink-0">
       {@render children()}
     </div>
-    {@render summary()}
+    {@render summary?.()}
   {:else if shopCart.loadFailed && (!shopCart.loaded || retrying)}
     <!-- Stays up through a retry, so Try again keeps focus; aria-disabled,
          not disabled, for the same reason (review rounds 2 and 3). -->
@@ -131,6 +132,6 @@
     <div class="flex w-full min-w-0 flex-col gap-5 lg:w-125 lg:shrink-0">
       {@render children()}
     </div>
-    {@render summary()}
+    {@render summary?.()}
   {/if}
 </section>

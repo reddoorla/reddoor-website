@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
+import { STRIPE_API_VERSION } from "./stripe-js";
 import {
-  STRIPE_API_VERSION,
   checkoutSessionParams,
   createCheckoutSession,
   createStripeAdapter,
   createStripeClient,
   getPaidOrder,
   loadStripeProducts,
+  mapPaidOrder,
   mapStripeProduct,
 } from "./stripe";
 import {
@@ -267,6 +268,11 @@ describe("the paid order", () => {
       expect(await getPaidOrder(request, id)).toBeNull();
     }
     expect(calls).toHaveLength(0);
+  });
+
+  it("is no order, never a $0.00 one, when Stripe's session carries no total", () => {
+    expect(mapPaidOrder({ ...SESSION_COMPLETE, amount_total: null })).toBeNull();
+    expect(mapPaidOrder(SESSION_COMPLETE)?.total).toBe("70.00");
   });
 
   it("is null for a session Stripe doesn't know", async () => {
