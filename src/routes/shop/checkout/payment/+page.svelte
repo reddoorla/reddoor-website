@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import { goto, pushState } from "$app/navigation";
   import { page } from "$app/state";
   import AddressFields from "$lib/components/shop/checkout/AddressFields.svelte";
@@ -51,9 +52,13 @@
   let expressMount: HTMLElement | undefined = $state();
   const cartId = $derived(shopCart.cart?.id ?? null);
 
+  // A new session for each cart (a change made in the drawer gives the cart a
+  // new id). One that starts while the review step is showing is handed the
+  // details at once, or Place Order could never be confirmed (review round 1).
   $effect(() => {
-    if (!live || !cartId || !paymentMount || !expressMount) return;
-    void startStripeCheckout(cartId, { payment: paymentMount, express: expressMount });
+    if (!live || detailsMissing || !cartId || !paymentMount || !expressMount) return;
+    const now = untrack(() => (reviewing ? details() : null));
+    void startStripeCheckout(cartId, { payment: paymentMount, express: expressMount }, now);
     return () => stopStripeCheckout();
   });
 
@@ -138,7 +143,11 @@
             paymentMount &&
             expressMount &&
             cartId &&
-            startStripeCheckout(cartId, { payment: paymentMount, express: expressMount })}
+            startStripeCheckout(
+              cartId,
+              { payment: paymentMount, express: expressMount },
+              reviewing ? details() : null,
+            )}
         >
           Try again
         </button>

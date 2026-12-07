@@ -24,6 +24,8 @@ const PAID = new Set(["checkout.session.completed", "checkout.session.async_paym
 const MAX_BODY = 512 * 1024;
 
 export const POST: RequestHandler = async ({ request }) => {
+  const declared = Number(request.headers.get("content-length") ?? 0);
+  if (declared > MAX_BODY) return json({ error: "too large" }, { status: 413 });
   const raw = await request.text();
   if (raw.length > MAX_BODY) return json({ error: "too large" }, { status: 413 });
   const check = verifyStripeSignature(
@@ -37,7 +39,7 @@ export const POST: RequestHandler = async ({ request }) => {
     return json({ error: "signature" }, { status: check.reason === "no-secret" ? 503 : 400 });
   }
   const { event } = check;
-  const session = event.data.object as {
+  const session = (event.data.object ?? {}) as {
     id?: unknown;
     payment_status?: unknown;
     amount_total?: unknown;

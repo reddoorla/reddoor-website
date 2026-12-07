@@ -1,7 +1,7 @@
 import { json } from "@sveltejs/kit";
 import * as env from "$app/env/private";
 import { pickCommerce } from "$lib/server/shop";
-import { MAX_CART_ID } from "$lib/shop/fixture";
+import { MAX_CART_ID } from "$lib/shop/carried-cart";
 import { CartError, type Cart } from "$lib/shop/types";
 import type { RequestHandler } from "./$types";
 

@@ -52,9 +52,3 @@ export function verifyStripeSignature(
     return { ok: false, reason: "bad-body" };
   }
 }
-
-/** A header Stripe would send for this body, for tests and local replays. */
-export function signStripePayload(rawBody: string, secret: string, t: number): string {
-  const sig = createHmac("sha256", secret).update(`${t}.${rawBody}`, "utf8").digest("hex");
-  return `t=${t},v1=${sig}`;
-}

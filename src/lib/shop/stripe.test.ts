@@ -43,7 +43,15 @@ function fakeStripe(products: object = PRODUCTS_PAGE) {
     const ok = (body: object) => new Response(JSON.stringify(body), { status: 200 });
     if (url.pathname === "/v1/products") return ok(products);
     if (url.pathname === "/v1/checkout/sessions") return ok(SESSION_CREATED);
-    if (url.pathname === `/v1/checkout/sessions/${SESSION_ID}`) return ok(SESSION_COMPLETE);
+    if (url.pathname === `/v1/checkout/sessions/${SESSION_ID}`)
+      return ok({ ...SESSION_COMPLETE, line_items: undefined });
+    if (url.pathname === `/v1/checkout/sessions/${SESSION_ID}/line_items`) {
+      // Stripe pages line items; the second page proves they are all read.
+      const all = SESSION_COMPLETE.line_items.data;
+      const after = url.searchParams.get("starting_after");
+      const data = after ? all.slice(1) : all.slice(0, 1);
+      return ok({ object: "list", has_more: !after, data });
+    }
     return new Response(
       JSON.stringify({ error: { message: "No such thing", code: "resource_missing" } }),
       {
@@ -230,7 +238,12 @@ describe("the paid order", () => {
   it("is read from Stripe by session id, with its lines and shipping address", async () => {
     const { fetch, calls } = fakeStripe();
     const order = await getPaidOrder(createStripeClient({ secretKey: KEY, fetch }), SESSION_ID);
-    expect(calls[0].url.searchParams.getAll("expand[]")).toEqual(["line_items"]);
+    // The session, then both pages of its line items.
+    expect(calls.map((c) => c.url.pathname)).toEqual([
+      `/v1/checkout/sessions/${SESSION_ID}`,
+      `/v1/checkout/sessions/${SESSION_ID}/line_items`,
+      `/v1/checkout/sessions/${SESSION_ID}/line_items`,
+    ]);
     expect(order).toMatchObject({
       paid: true,
       email: "buyer@example.com",

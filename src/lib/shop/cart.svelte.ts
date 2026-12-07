@@ -1,5 +1,4 @@
 import { tick } from "svelte";
-import { goto } from "$app/navigation";
 import { CartClient, type CartState } from "./cart-client";
 
 // The one cart every shop component reads. Module-level $state, the same shape
@@ -129,9 +128,14 @@ export const cartActions = {
   },
   /** The paid order's cart is done with: the next visit starts afresh. */
   forget: () => get().forget(),
-  /** Our checkout pages are this site's; Shopify's checkout (unused since P1-139) was another. */
-  checkout: () =>
-    get().checkout((url) => (url.startsWith("/") ? void goto(url) : window.location.assign(url))),
+  /**
+   * Checkout is always a full page load, never a client-side one (P1-139,
+   * review round 1): the checkout pages' security headers, which let
+   * Stripe's payment fields load and allow Apple Pay and Google Pay, belong
+   * to the document, so a document first loaded at /shop or /shop/cart would
+   * keep its own policy and refuse Stripe.js on the payment step.
+   */
+  checkout: () => get().checkout((url) => window.location.assign(url)),
   /** Closes the drawer; its message stays behind with it. */
   closeDrawer() {
     closes += 1;

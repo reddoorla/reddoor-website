@@ -589,6 +589,32 @@ test.describe("shop", { tag: "@smoke" }, () => {
     await gone();
   });
 
+  // The checkout pages' policy lets Stripe's fields load; a policy belongs to
+  // the document, so Checkout must load a new one rather than navigate inside
+  // the /shop document, whose policy refuses Stripe (P1-139, review round 1).
+  test("Checkout loads the checkout as a new page, under the policy that admits Stripe", async ({
+    page,
+  }) => {
+    await addCards(page);
+    await page.goto("/shop/cart");
+    await hydrated(page);
+    await page.evaluate(
+      () => ((window as unknown as { __sameDocument: boolean }).__sameDocument = true),
+    );
+    const doc = page.waitForResponse(
+      (r) => r.request().isNavigationRequest() && new URL(r.url()).pathname === "/shop/checkout",
+    );
+    await page.locator("[data-order-summary] [data-checkout]").click();
+    const response = await doc;
+    await expect(page).toHaveURL(/\/shop\/checkout$/);
+    expect(await response.headerValue("content-security-policy")).toMatch(
+      /script-src[^;]*https:\/\/js\.stripe\.com/,
+    );
+    expect(
+      await page.evaluate(() => (window as unknown as { __sameDocument?: boolean }).__sameDocument),
+    ).toBeUndefined();
+  });
+
   // Without Stripe's keys (as in CI and on staging until the operator opens
   // the shop), the payment step draws Nicole's greyed-out fields and loads
   // nothing of Stripe's: no script, no frame, no request (P1-139).

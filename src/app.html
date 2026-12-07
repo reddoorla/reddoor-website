@@ -64,7 +64,11 @@
         //
         // A prefix list, not an exact match — /audit/{token} and
         // /audit/{token}/print both qualify.
-        var CREDENTIAL_PATHS = ["/audit/"];
+        //
+        // A paid shop order's thank-you page (P1-139) is the same case: its
+        // `?session_id=cs_…` reads the buyer's name, email and address back
+        // from our server, and Stripe sends the buyer there with a full load.
+        var CREDENTIAL_PATHS = ["/audit/", "/shop/checkout/thank-you"];
         function urlIsSecret() {
           return CREDENTIAL_PATHS.some(function (p) {
             return location.pathname.indexOf(p) === 0;

@@ -1,8 +1,15 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { signStripePayload, verifyStripeSignature } from "$lib/server/stripe-webhook";
+import { createHmac } from "node:crypto";
+import { verifyStripeSignature } from "$lib/server/stripe-webhook";
 import { completedEvent } from "$lib/shop/stripe-recorded";
 
 const SECRET = "whsec_recorded_test_secret";
+
+/** A header Stripe would send for this body, built as its webhooks page describes. */
+function signStripePayload(rawBody: string, secret: string, t: number): string {
+  const sig = createHmac("sha256", secret).update(`${t}.${rawBody}`, "utf8").digest("hex");
+  return `t=${t},v1=${sig}`;
+}
 const envMock = vi.hoisted(() => ({
   STRIPE_WEBHOOK_SECRET: "whsec_recorded_test_secret" as string | undefined,
 }));
@@ -96,6 +103,12 @@ describe("POST /api/shop/stripe-webhook", () => {
     envMock.STRIPE_WEBHOOK_SECRET = undefined;
     const body = JSON.stringify(completedEvent());
     expect((await deliver(body, signStripePayload(body, SECRET, now()))).status).toBe(503);
+  });
+
+  it("acknowledges a signed event with no object instead of failing it", async () => {
+    vi.spyOn(console, "info").mockImplementation(() => {});
+    const body = JSON.stringify({ ...completedEvent(), data: { object: null } });
+    expect((await deliver(body, signStripePayload(body, SECRET, now()))).status).toBe(200);
   });
 
   it("does not call a completed but unpaid session paid", async () => {

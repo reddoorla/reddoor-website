@@ -46,22 +46,31 @@ let actions: Any = null;
 /** Bumped on every start and stop, so a slow start that was abandoned does nothing. */
 let generation = 0;
 
-/** Loads Stripe.js once; it must come from js.stripe.com, never a bundle. */
+let stripeJs: Promise<NonNullable<Window["Stripe"]>> | null = null;
+
+/**
+ * Loads Stripe.js once; it must come from js.stripe.com, never a bundle. A
+ * failed load (a blocker, a dropped connection) removes its script, so Try
+ * again loads it afresh rather than waiting on events that already fired.
+ */
 function loadStripeJs(): Promise<NonNullable<Window["Stripe"]>> {
   if (window.Stripe) return Promise.resolve(window.Stripe);
-  return new Promise((resolve, reject) => {
-    const existing = document.querySelector<HTMLScriptElement>(`script[src="${STRIPE_JS_URL}"]`);
-    const script = existing ?? document.createElement("script");
+  stripeJs ??= new Promise<NonNullable<Window["Stripe"]>>((resolve, reject) => {
+    const script = document.createElement("script");
+    const fail = (message: string) => {
+      script.remove();
+      stripeJs = null;
+      reject(new Error(message));
+    };
     script.addEventListener("load", () =>
-      window.Stripe ? resolve(window.Stripe) : reject(new Error("Stripe.js did not load")),
+      window.Stripe ? resolve(window.Stripe) : fail("Stripe.js did not load"),
     );
-    script.addEventListener("error", () => reject(new Error("Stripe.js could not be loaded")));
-    if (!existing) {
-      script.src = STRIPE_JS_URL;
-      script.async = true;
-      document.head.append(script);
-    }
+    script.addEventListener("error", () => fail("Stripe.js could not be loaded"));
+    script.src = STRIPE_JS_URL;
+    script.async = true;
+    document.head.append(script);
   });
+  return stripeJs;
 }
 
 function readTotals(session: Any): StripeTotals | null {
@@ -86,6 +95,8 @@ const FAILED = "Payment couldn't be started. Please try again.";
 export async function startStripeCheckout(
   cartId: string,
   mounts: { payment: HTMLElement; express: HTMLElement },
+  /** Details to hand the new session at once: a restart on the review step. */
+  details: CheckoutDetails | null = null,
   fetchImpl: typeof fetch = fetch,
 ): Promise<void> {
   const mine = ++generation;
@@ -119,7 +130,10 @@ export async function startStripeCheckout(
       },
     });
     const loaded = await instance.loadActions();
-    if (mine !== generation) return;
+    if (mine !== generation) {
+      instance.destroy?.();
+      return;
+    }
     if (loaded?.type !== "success") throw new Error(loaded?.error?.message || FAILED);
     checkout = instance;
     actions = loaded.actions;
@@ -136,11 +150,19 @@ export async function startStripeCheckout(
     const express = checkout.createExpressCheckoutElement();
     // A wallet collects its own email and addresses, and confirms here.
     express.on("confirm", async (event: Any) => {
-      const result = await actions.confirm({ expressCheckoutConfirmEvent: event });
-      if (result?.type === "error") stripeCheckout.error = result.error?.message || FAILED;
+      if (stripeCheckout.confirming) return;
+      stripeCheckout.confirming = true;
+      stripeCheckout.error = "";
+      try {
+        const result = await actions.confirm({ expressCheckoutConfirmEvent: event });
+        if (result?.type === "error") stripeCheckout.error = result.error?.message || FAILED;
+      } finally {
+        stripeCheckout.confirming = false;
+      }
     });
     express.mount(mounts.express);
     stripeCheckout.status = "ready";
+    if (details) await sendStripeDetails(details);
   } catch (err) {
     if (mine !== generation) return;
     stripeCheckout.status = "failed";

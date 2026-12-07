@@ -20,8 +20,29 @@
   const order = $derived(data.order);
   const usd = (amount: string) => formatAmount({ amount, currencyCode: "USD" });
 
+  // The cart is done with once its order exists, paid or still processing
+  // (review round 1), but only on the first arrival for that order: an old
+  // thank-you link opened later must not empty a newer cart.
+  const HANDLED = "reddoor-shop-orders-handled";
   $effect(() => {
-    if (order?.paid) void cartActions.forget();
+    if (!order) return;
+    let handled: unknown;
+    try {
+      handled = JSON.parse(localStorage.getItem(HANDLED) ?? "[]");
+    } catch {
+      handled = [];
+    }
+    if (!Array.isArray(handled)) handled = [];
+    if ((handled as string[]).includes(order.number)) return;
+    try {
+      localStorage.setItem(
+        HANDLED,
+        JSON.stringify([...(handled as string[]), order.number].slice(-20)),
+      );
+    } catch {
+      // Storage refused (a private window): the cart is still forgotten below.
+    }
+    void cartActions.forget();
   });
 </script>
 

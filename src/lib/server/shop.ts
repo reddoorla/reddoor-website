@@ -6,7 +6,6 @@ export interface ShopEnv {
   STRIPE_SECRET_KEY?: string;
   STRIPE_PUBLISHABLE_KEY?: string;
   STRIPE_SHIPPING_RATE?: string;
-  STRIPE_WEBHOOK_SECRET?: string;
   STRIPE_AUTOMATIC_TAX?: string;
 }
 

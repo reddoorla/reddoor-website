@@ -280,10 +280,22 @@ export async function getPaidOrder(
 ): Promise<PaidOrder | null> {
   if (!/^cs_(test|live)_[A-Za-z0-9]{10,200}$/.test(sessionId)) return null;
   try {
-    const session = await request("GET", `/v1/checkout/sessions/${encodeURIComponent(sessionId)}`, [
-      ["expand[]", "line_items"],
-    ]);
-    return mapPaidOrder(session);
+    const path = `/v1/checkout/sessions/${encodeURIComponent(sessionId)}`;
+    const session = await request("GET", path);
+    if (!session || session.status !== "complete") return mapPaidOrder(session);
+    // Expanding line_items gives Stripe's first ten; read them all instead.
+    const data: Json[] = [];
+    let after: string | undefined;
+    for (let page = 0; page < MAX_PAGES; page++) {
+      const params: Params = [["limit", PAGE]];
+      if (after) params.push(["starting_after", after]);
+      const list = await request("GET", `${path}/line_items`, params);
+      const items: Json[] = Array.isArray(list?.data) ? list.data : [];
+      data.push(...items);
+      if (!list?.has_more || !items.length) break;
+      after = String(items[items.length - 1].id);
+    }
+    return mapPaidOrder({ ...session, line_items: { data } });
   } catch (err) {
     if (err instanceof StripeError && err.status === 404) return null;
     throw err;

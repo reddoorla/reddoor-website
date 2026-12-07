@@ -1,6 +1,6 @@
 import * as env from "$app/env/private";
 import { stripeSettings } from "$lib/server/shop";
-import { createStripeClient, getPaidOrder, type PaidOrder } from "$lib/shop/stripe";
+import { StripeError, createStripeClient, getPaidOrder, type PaidOrder } from "$lib/shop/stripe";
 import type { PageServerLoad } from "./$types";
 
 // Stripe sends the buyer here after paying, with `?session_id=cs_…` (the
@@ -22,7 +22,10 @@ export const load: PageServerLoad = async ({ url, fetch, setHeaders }) => {
         sessionId,
       );
     } catch (err) {
-      console.error("[shop] order lookup failed:", err instanceof Error ? err.message : err);
+      // Stripe's message names the session path, and the id unlocks the
+      // buyer's details: log only what kind of failure it was.
+      const status = err instanceof StripeError ? `${err.status} ${err.code ?? ""}` : "network";
+      console.error(`[shop] order lookup failed: ${status}`);
     }
   }
   return {

@@ -1,7 +1,7 @@
 import { json } from "@sveltejs/kit";
 import * as env from "$app/env/private";
 import { stripeSettings } from "$lib/server/shop";
-import { MAX_CART_ID } from "$lib/shop/fixture";
+import { MAX_CART_ID } from "$lib/shop/carried-cart";
 import {
   createCheckoutSession,
   createStripeAdapter,
