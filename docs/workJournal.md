@@ -2459,7 +2459,7 @@ The PR body has each step.
 - Round 4 found a cancelled redirect payment showing the sample thank-you.
 - Round 5 found that round 4's fix told a buyer who may have paid that the order failed, whenever Stripe couldn't be read. That case now has its own "couldn't confirm" state, with no retry.
 - Round 6 found that round 5's "redundant" cut removed a real guard.
-- Round 7 was the one extra round the rule allows unasked, on round 6's one-line fix. A 🟡 PR does not land after it without the operator, so the landing waits on the decision file `decisions/2026-12-07-2030-p1-139-stripe-shop-land.md`.
+- Round 7 was the one extra round the rule allows unasked, on round 6's one-line fix. A 🟡 PR does not land after it without the operator, so the landing waits on the decision file `decisions/2026-12-07-2025-p1-139-stripe-shop-land.md`.
 - reddoorla/reddoor-website#431 (a failed lookup still offers the cart from the header) was filed from round 6.
 - The reviewers cost about $8.56 at list price, measured with the usage ledger.
 - All six of the brief's mutations went red.
