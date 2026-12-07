@@ -1,0 +1,291 @@
+import { createCarriedCartAdapter } from "./carried-cart";
+import { fromCents } from "./money";
+import type { Cart, CommerceAdapter, Product, ShopImage } from "./types";
+
+// Stripe as the shop's back end (P1-139, the operator 12-07: "convert to
+// stripe-only for now, especially since we can control the ui"). Stripe has
+// Products and Prices but no cart and no stock count, so:
+//
+//  - The catalogue is the account's active Products, each with its default
+//    Price (one-time, USD). A Product's `active` flag takes it out of the shop;
+//    `metadata.sold_out = "true"` keeps it listed but unbuyable, as the fixture
+//    shop's Red Door is.
+//  - The cart is ours, carried in its own id (carried-cart.ts). It holds Price
+//    ids and quantities only; every read re-prices it from Stripe.
+//  - Paying is a Checkout Session in `ui_mode: "elements"`, whose line items
+//    name Stripe Price ids, so the amount charged is Stripe's own Price and
+//    never a figure the browser sent.
+//
+// Every call is made from our server with the secret key; the browser only
+// ever sees a session's client secret and the publishable key.
+
+export { STRIPE_API_VERSION, STRIPE_JS_URL } from "./stripe-js";
+import { STRIPE_API_VERSION } from "./stripe-js";
+
+const API = "https://api.stripe.com";
+/** Stripe lists at most 100 per page; the shop sells a handful of things. */
+const PAGE = 100;
+const MAX_PAGES = 5;
+
+export interface StripeConfig {
+  /** The secret key (sk_live_… or sk_test_…), server-side only. */
+  secretKey: string;
+  fetch?: typeof globalThis.fetch;
+  /** One deadline for every call this client makes; else 8s per call. */
+  signal?: AbortSignal;
+}
+
+/** A Stripe API error, with Stripe's own code when it sent one. */
+export class StripeError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly code?: string,
+  ) {
+    super(message);
+    this.name = "StripeError";
+  }
+}
+
+type Params = [key: string, value: string | number | boolean][];
+
+/* eslint-disable @typescript-eslint/no-explicit-any -- Stripe's JSON, checked field by field below */
+type Json = any;
+
+export function createStripeClient(config: StripeConfig) {
+  const doFetch = config.fetch ?? globalThis.fetch;
+  return async function request(
+    method: "GET" | "POST",
+    path: string,
+    params: Params = [],
+  ): Promise<Json> {
+    const form = new URLSearchParams(params.map(([k, v]) => [k, String(v)]));
+    const url = method === "GET" && params.length ? `${API}${path}?${form}` : `${API}${path}`;
+    const res = await doFetch(url, {
+      method,
+      headers: {
+        authorization: `Bearer ${config.secretKey}`,
+        "stripe-version": STRIPE_API_VERSION,
+        ...(method === "POST" ? { "content-type": "application/x-www-form-urlencoded" } : {}),
+      },
+      body: method === "POST" ? form.toString() : undefined,
+      signal: config.signal ?? AbortSignal.timeout(8000),
+    });
+    const body: Json = await res.json().catch(() => null);
+    if (!res.ok) {
+      // Stripe's message never carries the key; the request id helps support.
+      const err = body?.error ?? {};
+      throw new StripeError(
+        `Stripe ${method} ${path} answered ${res.status}: ${err.message ?? "no message"}`,
+        res.status,
+        err.code,
+      );
+    }
+    return body;
+  };
+}
+
+export type StripeRequest = ReturnType<typeof createStripeClient>;
+
+function image(url: unknown, title: string): ShopImage | null {
+  if (typeof url !== "string" || !url.startsWith("https://")) return null;
+  // Stripe keeps only the URL; the tiles size images by CSS, as Shopify's
+  // images with no recorded size already are.
+  return { url, altText: title, width: 0, height: 0 };
+}
+
+/**
+ * A Stripe Product, with its default Price expanded, as one of the shop's
+ * products; null when it can't be sold here at all (inactive, no usable
+ * price), so it never reaches a page or a cart.
+ */
+export function mapStripeProduct(node: Json): Product | null {
+  if (!node || node.object !== "product" || node.active !== true) return null;
+  const price = node.default_price;
+  if (!price || typeof price !== "object" || price.active !== true) return null;
+  if (price.type !== "one_time" || !Number.isInteger(price.unit_amount)) return null;
+  // The cart totals in USD (carried-cart.ts); a price in another currency
+  // would be added to dollars as if it were dollars.
+  if (String(price.currency).toLowerCase() !== "usd") return null;
+  const title = String(node.name ?? "");
+  const metadata = (node.metadata ?? {}) as Record<string, string>;
+  const handle = metadata.handle?.trim() || String(node.id);
+  const available = metadata.sold_out !== "true";
+  const money = fromCents(price.unit_amount, "USD");
+  return {
+    handle,
+    title,
+    description: String(node.description ?? ""),
+    images: ((node.images ?? []) as unknown[])
+      .map((url) => image(url, title))
+      .filter((i): i is ShopImage => !!i),
+    price: money,
+    availableForSale: available,
+    variants: [
+      { id: String(price.id), title: "Default Title", availableForSale: available, price: money },
+    ],
+  };
+}
+
+/** Every active Product with a usable default Price, oldest first. */
+export async function loadStripeProducts(request: StripeRequest): Promise<Product[]> {
+  const products: Product[] = [];
+  let after: string | undefined;
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const params: Params = [
+      ["active", "true"],
+      ["limit", PAGE],
+      ["expand[]", "data.default_price"],
+    ];
+    if (after) params.push(["starting_after", after]);
+    const list = await request("GET", "/v1/products", params);
+    const data: Json[] = Array.isArray(list?.data) ? list.data : [];
+    for (const node of data) {
+      const product = mapStripeProduct(node);
+      if (product) products.push(product);
+    }
+    if (!list?.has_more || !data.length) break;
+    after = String(data[data.length - 1].id);
+  }
+  // Stripe lists newest first; the shop shows them in the order they were made.
+  products.reverse();
+  // Two products given one handle: the first keeps it, the other its id.
+  const seen = new Set<string>();
+  for (const p of products) {
+    if (seen.has(p.handle)) p.handle = p.variants[0].id;
+    seen.add(p.handle);
+  }
+  return products;
+}
+
+export function createStripeAdapter(config: StripeConfig): CommerceAdapter {
+  const request = createStripeClient(config);
+  // One catalogue read per adapter, which lives for one request: a cart change
+  // reads the cart and then changes it, and both see the same prices.
+  let catalogue: Promise<Product[]> | undefined;
+  return createCarriedCartAdapter({
+    kind: "stripe",
+    checkoutOpen: true,
+    checkoutUrl: "/shop/checkout",
+    prefix: "stripe:",
+    linePrefix: "stripe-line:",
+    loadProducts: () => {
+      catalogue ??= loadStripeProducts(request).catch((err) => {
+        catalogue = undefined;
+        throw err;
+      });
+      return catalogue;
+    },
+  });
+}
+
+export interface SessionOptions {
+  /** The thank-you page; Stripe puts the session id where `{CHECKOUT_SESSION_ID}` is. */
+  returnUrl: string;
+  /** The flat per-order rate, a Shipping Rate id (shr_…). */
+  shippingRate: string;
+  /** Stripe Tax; off until the operator decides on it (0.5% a sale). */
+  automaticTax: boolean;
+}
+
+/**
+ * The Checkout Session for a cart the server has just rebuilt from Stripe.
+ * Line items are Price ids and quantities only: Stripe prices the order from
+ * its own Prices, so nothing the browser holds can change what is charged.
+ * Throws when the cart holds nothing that can be bought.
+ */
+export function checkoutSessionParams(cart: Cart, opts: SessionOptions): Params {
+  const lines = cart.lines.filter((l) => l.availableForSale && l.quantity > 0);
+  if (!lines.length || lines.length !== cart.lines.length) {
+    throw new Error("The cart has nothing that can be bought, or holds a sold-out line.");
+  }
+  const params: Params = [
+    ["mode", "payment"],
+    ["ui_mode", "elements"],
+    ["return_url", opts.returnUrl],
+    ["shipping_options[0][shipping_rate]", opts.shippingRate],
+    ["shipping_address_collection[allowed_countries][0]", "US"],
+    ["automatic_tax[enabled]", opts.automaticTax],
+  ];
+  lines.forEach((line, i) => {
+    params.push([`line_items[${i}][price]`, line.variantId]);
+    params.push([`line_items[${i}][quantity]`, line.quantity]);
+  });
+  // The order note, for whoever packs the order; Stripe caps a value at 500.
+  if (cart.note.trim()) params.push(["metadata[note]", cart.note.trim().slice(0, 500)]);
+  return params;
+}
+
+export async function createCheckoutSession(
+  request: StripeRequest,
+  cart: Cart,
+  opts: SessionOptions,
+): Promise<{ id: string; clientSecret: string }> {
+  const session = await request("POST", "/v1/checkout/sessions", checkoutSessionParams(cart, opts));
+  if (typeof session?.client_secret !== "string" || typeof session?.id !== "string") {
+    throw new StripeError("Stripe returned a session with no client secret.", 502);
+  }
+  return { id: session.id, clientSecret: session.client_secret };
+}
+
+/** What the thank-you page shows: the order as Stripe recorded it. */
+export interface PaidOrder {
+  /** A short number to quote: the session id's last eight characters. */
+  number: string;
+  paid: boolean;
+  email: string;
+  lines: { description: string; quantity: number; total: string }[];
+  subtotal: string;
+  shipping: string;
+  tax: string;
+  total: string;
+  shippingAddress: string[];
+}
+
+const usd = (cents: unknown) => fromCents(Number.isInteger(cents) ? (cents as number) : 0, "USD");
+
+export function mapPaidOrder(session: Json): PaidOrder | null {
+  if (!session || session.object !== "checkout.session") return null;
+  if (session.status !== "complete") return null;
+  const details =
+    session.collected_information?.shipping_details ?? session.shipping_details ?? null;
+  const a = details?.address ?? {};
+  const cityLine = [a.city, [a.state, a.postal_code].filter(Boolean).join(" ")]
+    .filter(Boolean)
+    .join(", ");
+  return {
+    number: String(session.id).slice(-8).toUpperCase(),
+    paid: session.payment_status === "paid",
+    email: String(session.customer_details?.email ?? session.customer_email ?? ""),
+    lines: ((session.line_items?.data ?? []) as Json[]).map((l) => ({
+      description: String(l.description ?? ""),
+      quantity: Number(l.quantity ?? 0),
+      total: usd(l.amount_total).amount,
+    })),
+    subtotal: usd(session.amount_subtotal).amount,
+    shipping: usd(session.total_details?.amount_shipping ?? session.shipping_cost?.amount_total)
+      .amount,
+    tax: usd(session.total_details?.amount_tax).amount,
+    total: usd(session.amount_total).amount,
+    shippingAddress: [details?.name, a.line1, a.line2, cityLine, a.country].filter(
+      (s): s is string => typeof s === "string" && s.trim() !== "",
+    ),
+  };
+}
+
+/** The session behind a thank-you page, or null when it isn't a finished one. */
+export async function getPaidOrder(
+  request: StripeRequest,
+  sessionId: string,
+): Promise<PaidOrder | null> {
+  if (!/^cs_(test|live)_[A-Za-z0-9]{10,200}$/.test(sessionId)) return null;
+  try {
+    const session = await request("GET", `/v1/checkout/sessions/${encodeURIComponent(sessionId)}`, [
+      ["expand[]", "line_items"],
+    ]);
+    return mapPaidOrder(session);
+  } catch (err) {
+    if (err instanceof StripeError && err.status === 404) return null;
+    throw err;
+  }
+}

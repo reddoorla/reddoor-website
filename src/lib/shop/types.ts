@@ -1,5 +1,6 @@
-// The shop's own shapes. Both back ends (the fixture file and Shopify's
-// Storefront API) are mapped into these, so a page or the cart never sees which
+// The shop's own shapes. Every back end (the fixture file, Stripe's Products
+// and Prices, and Shopify's Storefront API, kept unused since P1-139) is mapped
+// into these, so a page or the cart never sees which
 // one answered.
 
 /** A price as Shopify sends it: a decimal string in major units ("20.0" is twenty dollars). */
@@ -56,7 +57,11 @@ export interface Cart {
   totalQuantity: number;
   subtotal: Money;
   note: string;
-  /** Where Shopify takes the buyer to pay; null while no store is connected. */
+  /**
+   * Where Checkout goes: Shopify's checkout (an https URL), our own checkout
+   * pages for the Stripe shop ("/shop/checkout"), or null while no back end
+   * takes payment.
+   */
   checkoutUrl: string | null;
   /**
    * Set when a change went through but Shopify took another line out or
@@ -89,8 +94,8 @@ export class CartError extends Error {
 }
 
 export interface CommerceAdapter {
-  /** "shopify" or "fixture": which back end answered. */
-  readonly kind: "shopify" | "fixture";
+  /** "stripe", "shopify" or "fixture": which back end answered. */
+  readonly kind: "stripe" | "shopify" | "fixture";
   /** False until a store is connected: checkout shows its "not open yet" state. */
   readonly checkoutOpen: boolean;
   listProducts(): Promise<Product[]>;

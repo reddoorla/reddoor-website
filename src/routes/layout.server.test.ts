@@ -54,6 +54,17 @@ describe("root layout — durable CDN caching", () => {
     expect(headers["Netlify-CDN-Cache-Control"]).toBeUndefined();
     expect(headers["Netlify-Vary"]).toBeUndefined();
   });
+
+  // A paid order's thank-you page names the buyer (P1-139); its URL is unique
+  // per order, but a shared, durable copy of it is still a copy too many.
+  it("never puts a shop order's thank-you page in the durable CDN", async () => {
+    const { promise, setHeaders } = run("/shop/checkout/thank-you");
+    await promise;
+    expect(headersFrom(setHeaders)["Netlify-CDN-Cache-Control"]).toBeUndefined();
+    const other = run("/shop/checkout/payment");
+    await other.promise;
+    expect(headersFrom(other.setHeaders)["Netlify-CDN-Cache-Control"]).toContain("durable");
+  });
 });
 
 // The build's R2 renditions reach the page's `videos`, through the same client

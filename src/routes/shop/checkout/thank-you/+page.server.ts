@@ -1,6 +1,34 @@
+import * as env from "$app/env/private";
+import { stripeSettings } from "$lib/server/shop";
+import { createStripeClient, getPaidOrder, type PaidOrder } from "$lib/shop/stripe";
 import type { PageServerLoad } from "./$types";
 
-export const load: PageServerLoad = async () => ({
-  title: "Order Preview: Thank You | Reddoor Shop",
-  meta_title: "Order Preview: Thank You | Reddoor Shop",
-});
+// Stripe sends the buyer here after paying, with `?session_id=cs_…` (the
+// session's return_url, P1-139). The order shown is read from Stripe on this
+// server by that id, never taken from the browser. With no id, or no Stripe,
+// the page is Nicole's frame Shop 8 as a design preview, as before.
+export const load: PageServerLoad = async ({ url, fetch, setHeaders }) => {
+  const sessionId = url.searchParams.get("session_id");
+  const settings = stripeSettings(env);
+  let order: PaidOrder | null = null;
+  let lookedUp = false;
+  if (sessionId && settings) {
+    lookedUp = true;
+    // An order page is the buyer's alone: never cached, never indexed.
+    setHeaders({ "cache-control": "private, no-store" });
+    try {
+      order = await getPaidOrder(
+        createStripeClient({ secretKey: settings.secretKey, fetch }),
+        sessionId,
+      );
+    } catch (err) {
+      console.error("[shop] order lookup failed:", err instanceof Error ? err.message : err);
+    }
+  }
+  return {
+    title: order ? "Thank You | Reddoor Shop" : "Order Preview: Thank You | Reddoor Shop",
+    meta_title: order ? "Thank You | Reddoor Shop" : "Order Preview: Thank You | Reddoor Shop",
+    order,
+    lookedUp,
+  };
+};

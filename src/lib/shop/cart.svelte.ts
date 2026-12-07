@@ -127,9 +127,9 @@ export const cartActions = {
     if (!ok && !shopCart.drawerOpen) get().dismissError();
     return ok;
   },
-  /** Follows Shop Pay once pending changes have saved, as Checkout does. */
-  shopPay: () => get().shopPay((url) => window.location.assign(url)),
-  /** Shopify's checkout is another site; the checkout design pages are this one's. */
+  /** The paid order's cart is done with: the next visit starts afresh. */
+  forget: () => get().forget(),
+  /** Our checkout pages are this site's; Shopify's checkout (unused since P1-139) was another. */
   checkout: () =>
     get().checkout((url) => (url.startsWith("/") ? void goto(url) : window.location.assign(url))),
   /** Closes the drawer; its message stays behind with it. */

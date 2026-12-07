@@ -1,0 +1,242 @@
+// The browser's side of paying with Stripe (P1-139), on our own payment page.
+// It asks our server for a Checkout Session (POST /api/shop/checkout, which
+// prices the cart from Stripe), loads Stripe.js from Stripe (it can't be
+// bundled), and mounts Stripe's payment fields into Nicole's payment frame:
+// the Express Checkout Element (Apple Pay, Google Pay, Link) and the Payment
+// Element (cards, and Link for a returning buyer). The email and addresses
+// come from her own fields and are handed to the session; Place Order is
+// `actions.confirm()`, which sends the buyer to our thank-you page.
+//
+// Stripe's names are from its Stripe.js reference for `ui_mode: "elements"`
+// (docs.stripe.com/js/custom_checkout, read 2026-12-07). Nothing here runs
+// unless the shop is on Stripe: without keys the payment page never imports
+// a byte of Stripe and draws Nicole's greyed-out fields instead.
+
+import { STRIPE_JS_URL } from "./stripe-js";
+import type { Address } from "./address";
+
+/* eslint-disable @typescript-eslint/no-explicit-any -- Stripe.js has no types in this repo */
+type Any = any;
+
+declare global {
+  interface Window {
+    Stripe?: (publishableKey: string) => Any;
+  }
+}
+
+export interface StripeTotals {
+  subtotal: string;
+  shipping: string;
+  tax: string;
+  total: string;
+}
+
+export const stripeCheckout: {
+  status: "idle" | "loading" | "ready" | "failed";
+  /** Something the visitor should read: a failure to start, or a declined card. */
+  error: string;
+  totals: StripeTotals | null;
+  /** Stripe's own word that the order can be placed now. */
+  canConfirm: boolean;
+  confirming: boolean;
+} = $state({ status: "idle", error: "", totals: null, canConfirm: false, confirming: false });
+
+let checkout: Any = null;
+let actions: Any = null;
+/** Bumped on every start and stop, so a slow start that was abandoned does nothing. */
+let generation = 0;
+
+/** Loads Stripe.js once; it must come from js.stripe.com, never a bundle. */
+function loadStripeJs(): Promise<NonNullable<Window["Stripe"]>> {
+  if (window.Stripe) return Promise.resolve(window.Stripe);
+  return new Promise((resolve, reject) => {
+    const existing = document.querySelector<HTMLScriptElement>(`script[src="${STRIPE_JS_URL}"]`);
+    const script = existing ?? document.createElement("script");
+    script.addEventListener("load", () =>
+      window.Stripe ? resolve(window.Stripe) : reject(new Error("Stripe.js did not load")),
+    );
+    script.addEventListener("error", () => reject(new Error("Stripe.js could not be loaded")));
+    if (!existing) {
+      script.src = STRIPE_JS_URL;
+      script.async = true;
+      document.head.append(script);
+    }
+  });
+}
+
+function readTotals(session: Any): StripeTotals | null {
+  const t = session?.total;
+  if (!t?.total) return null;
+  // Stripe requires the page to show the total it computed (confirm throws
+  // otherwise), so these strings are Stripe's own, formatted by Stripe.
+  return {
+    subtotal: String(t.subtotal?.amount ?? ""),
+    shipping: String(t.shippingRate?.amount ?? ""),
+    tax: String(t.taxExclusive?.amount ?? ""),
+    total: String(t.total.amount ?? ""),
+  };
+}
+
+const FAILED = "Payment couldn't be started. Please try again.";
+
+/**
+ * Starts a session for this cart and mounts Stripe's fields into the two
+ * elements given. Safe to call again (a retry): the last call wins.
+ */
+export async function startStripeCheckout(
+  cartId: string,
+  mounts: { payment: HTMLElement; express: HTMLElement },
+  fetchImpl: typeof fetch = fetch,
+): Promise<void> {
+  const mine = ++generation;
+  stopStripeCheckout(false);
+  Object.assign(stripeCheckout, { status: "loading", error: "", totals: null, canConfirm: false });
+  try {
+    const res = await fetchImpl("/api/shop/checkout", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ cartId }),
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok || typeof data?.clientSecret !== "string") {
+      throw new Error(data?.error?.message || FAILED);
+    }
+    const Stripe = await loadStripeJs();
+    if (mine !== generation) return;
+    const stripe = Stripe(data.publishableKey);
+    const instance = stripe.initCheckoutElementsSdk({
+      clientSecret: data.clientSecret,
+      elementsOptions: {
+        appearance: {
+          theme: "flat",
+          variables: {
+            colorPrimary: "#545454",
+            colorText: "#545454",
+            fontFamily: "system-ui, sans-serif",
+            borderRadius: "4px",
+          },
+        },
+      },
+    });
+    const loaded = await instance.loadActions();
+    if (mine !== generation) return;
+    if (loaded?.type !== "success") throw new Error(loaded?.error?.message || FAILED);
+    checkout = instance;
+    actions = loaded.actions;
+    checkout.on("change", (session: Any) => {
+      if (mine !== generation) return;
+      stripeCheckout.totals = readTotals(session);
+      stripeCheckout.canConfirm = !!session?.canConfirm;
+    });
+    const session = actions.getSession();
+    stripeCheckout.totals = readTotals(session);
+    stripeCheckout.canConfirm = !!session?.canConfirm;
+
+    checkout.createPaymentElement().mount(mounts.payment);
+    const express = checkout.createExpressCheckoutElement();
+    // A wallet collects its own email and addresses, and confirms here.
+    express.on("confirm", async (event: Any) => {
+      const result = await actions.confirm({ expressCheckoutConfirmEvent: event });
+      if (result?.type === "error") stripeCheckout.error = result.error?.message || FAILED;
+    });
+    express.mount(mounts.express);
+    stripeCheckout.status = "ready";
+  } catch (err) {
+    if (mine !== generation) return;
+    stripeCheckout.status = "failed";
+    stripeCheckout.error = err instanceof Error && err.message ? err.message : FAILED;
+  }
+}
+
+/** Unmounts on leaving the payment page; a later visit starts afresh. */
+export function stopStripeCheckout(bump = true) {
+  if (bump) generation += 1;
+  try {
+    checkout?.destroy?.();
+  } catch {
+    // Already gone with the page.
+  }
+  checkout = null;
+  actions = null;
+}
+
+function stripeAddress(a: Address) {
+  return {
+    name: [a.firstName, a.lastName]
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .join(" "),
+    address: {
+      line1: a.address1.trim(),
+      line2: a.address2.trim() || null,
+      city: a.city.trim(),
+      state: a.province.trim(),
+      postal_code: a.zip.trim(),
+      // The shop ships to the United States only (the session says so too).
+      country: "US",
+    },
+  };
+}
+
+export interface CheckoutDetails {
+  email: string;
+  shipping: Address;
+  /** Null when billing is the shipping address. */
+  billing: Address | null;
+}
+
+/**
+ * Hands Nicole's fields to the session when the visitor moves on to review,
+ * as Stripe advises for "a distinct address collection step before
+ * confirmation": the session can't be confirmed (`canConfirm`) until it has
+ * an email, and Link needs the email to recognise a returning buyer.
+ */
+export async function sendStripeDetails(details: CheckoutDetails): Promise<void> {
+  if (!actions) return;
+  const shippingAddress = stripeAddress(details.shipping);
+  try {
+    for (const result of [
+      await actions.updateEmail(details.email.trim()),
+      await actions.updateShippingAddress(shippingAddress),
+      await actions.updateBillingAddress(
+        details.billing ? stripeAddress(details.billing) : shippingAddress,
+      ),
+    ]) {
+      // Stripe's reference doesn't show what these return; an error is shown if one says so.
+      if (result?.type === "error") stripeCheckout.error = result.error?.message || FAILED;
+    }
+  } catch (err) {
+    stripeCheckout.error = err instanceof Error && err.message ? err.message : FAILED;
+  }
+}
+
+/**
+ * Places the order with what the visitor typed on Nicole's pages. Stripe
+ * sends the buyer to the thank-you page when it works; a message comes back
+ * when it doesn't (a declined card, a missing field).
+ */
+export async function placeStripeOrder(details: CheckoutDetails): Promise<boolean> {
+  if (!actions || stripeCheckout.confirming) return false;
+  stripeCheckout.confirming = true;
+  stripeCheckout.error = "";
+  try {
+    const shippingAddress = stripeAddress(details.shipping);
+    const result = await actions.confirm({
+      email: details.email.trim(),
+      shippingAddress,
+      billingAddress: details.billing ? stripeAddress(details.billing) : shippingAddress,
+    });
+    // Reached only when confirming failed at once; success leaves the page.
+    if (result?.type === "error") {
+      stripeCheckout.error = result.error?.message || "Your payment couldn't be completed.";
+      return false;
+    }
+    return true;
+  } catch (err) {
+    stripeCheckout.error =
+      err instanceof Error && err.message ? err.message : "Your payment couldn't be completed.";
+    return false;
+  } finally {
+    stripeCheckout.confirming = false;
+  }
+}

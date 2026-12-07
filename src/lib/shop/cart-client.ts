@@ -1,4 +1,3 @@
-import { shopPayUrl } from "./shop-pay";
 import type { Cart } from "./types";
 
 // The browser's side of the cart, in plain TypeScript so it can be tested
@@ -43,13 +42,16 @@ export function itemCount(cart: Cart | null): number {
 export const CHECKOUT_PREVIEW_PATH = "/shop/checkout";
 
 /**
- * Where Checkout goes: Shopify's checkout URL once a store is connected, the
- * checkout design pages until then, or null when checkout must not be entered.
+ * Where Checkout goes: our checkout pages, live, for the Stripe shop (its
+ * carts name "/shop/checkout"); Shopify's checkout URL for a Shopify store,
+ * kept unused since P1-139; the checkout design pages while no back end takes
+ * payment; or null when checkout must not be entered.
  */
 export function checkoutTarget(cart: Cart | null, checkoutOpen: boolean): string | null {
   if (!cart || cart.lines.length === 0) return null;
   if (!checkoutOpen) return CHECKOUT_PREVIEW_PATH;
   if (!cart.checkoutUrl) return null;
+  if (cart.checkoutUrl === CHECKOUT_PREVIEW_PATH) return CHECKOUT_PREVIEW_PATH;
   return cart.checkoutUrl.startsWith("https://") ? cart.checkoutUrl : null;
 }
 
@@ -308,9 +310,9 @@ export class CartClient {
   }
 
   /**
-   * Hands off to Shopify once every pending change has saved (a note typed a
-   * moment ago goes with the order), or, with no store connected, opens the
-   * checkout design pages.
+   * Opens checkout once every pending change has saved (a note typed a moment
+   * ago goes with the order): our checkout pages, live with Stripe connected
+   * or as the design walk-through without it.
    */
   async checkout(navigate: (url: string) => void): Promise<boolean> {
     if (!(await this.settleBeforeLeaving())) return false;
@@ -321,17 +323,14 @@ export class CartClient {
   }
 
   /**
-   * Opens Shop Pay with the cart as the shop has it once every pending change
-   * has saved, held like Checkout by a failure the visitor has yet to see.
-   * The link on the page is built from the last confirmed cart, so following
-   * it straight away would leave out a change still saving (review round 2).
+   * Forgets the saved cart once its order is paid (P1-139): the thank-you
+   * page calls it after Stripe has said the order went through, so the next
+   * visit starts with an empty cart. Waits for any change still saving.
    */
-  async shopPay(navigate: (url: string) => void): Promise<boolean> {
-    if (!(await this.settleBeforeLeaving())) return false;
-    const url = shopPayUrl(this.state.cart, this.state.checkoutOpen);
-    if (!url) return false;
-    navigate(url);
-    return true;
+  async forget(): Promise<void> {
+    await this.queue;
+    this.save(null);
+    this.set({ cart: null });
   }
 
   /** Waits for every pending change; false when one failed after the press. */

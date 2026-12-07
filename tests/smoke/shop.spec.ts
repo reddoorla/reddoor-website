@@ -561,26 +561,51 @@ test.describe("shop", { tag: "@smoke" }, () => {
     await expect(note).toHaveValue("");
   });
 
-  // The operator, 12-01: with no store connected, Checkout opens Nicole's
-  // checkout pages (frames Shop 5 to 9), and Shop Pay sits beside it, greyed
-  // out. This replaced "with no store connected, checkout stays put and says
-  // the shop is not open".
-  test("with no store connected, Shop Pay is greyed out in the drawer and on the cart page", async ({
+  // P1-139 (the operator, 12-07): the shop moved to Stripe, so Shop Pay and
+  // PayPal, which only Shopify's checkout offers, are gone from what a visitor
+  // sees: the drawer, the cart page and the payment step. This replaced "with
+  // no store connected, Shop Pay is greyed out in the drawer and on the cart
+  // page" (#414).
+  test("Shop Pay and PayPal are nowhere: not in the drawer, the cart or the payment step", async ({
     page,
   }) => {
     await addCards(page);
     const drawer = page.getByRole("dialog", { name: /your cart/i });
-    for (const scope of [drawer, page.locator("[data-order-summary]")]) {
-      if (scope !== drawer) {
-        await page.goto("/shop/cart");
-        await hydrated(page);
-      }
-      const shopPay = scope.getByRole("button", { name: "Buy with Shop Pay" });
-      await expect(shopPay).toBeDisabled();
-      await expect(shopPay).toHaveAccessibleDescription(/opens when the shop does/);
-      await expect(scope.locator("a[data-shop-pay]")).toHaveCount(0);
-      await expect(scope.locator('a[href*="payment=shop_pay"]')).toHaveCount(0);
-    }
+    await expect(drawer.locator("[data-checkout]")).toBeVisible();
+    const gone = async () => {
+      await expect(page.getByRole("button", { name: /shop pay/i })).toHaveCount(0);
+      await expect(page.getByRole("link", { name: /shop pay/i })).toHaveCount(0);
+      await expect(page.getByRole("radio", { name: /paypal/i })).toHaveCount(0);
+      await expect(page.getByText(/shop pay|paypal/i)).toHaveCount(0);
+    };
+    await gone();
+    await page.goto("/shop/cart");
+    await hydrated(page);
+    await expect(page.locator("[data-order-summary] [data-checkout]")).toBeVisible();
+    await gone();
+    await page.goto("/shop/checkout/payment");
+    await settled(page, "[data-payment-methods]");
+    await expect(page.getByRole("radio", { name: /credit card/i })).toBeVisible();
+    await gone();
+  });
+
+  // Without Stripe's keys (as in CI and on staging until the operator opens
+  // the shop), the payment step draws Nicole's greyed-out fields and loads
+  // nothing of Stripe's: no script, no frame, no request (P1-139).
+  test("with no Stripe keys, the payment step loads nothing from Stripe", async ({ page }) => {
+    const stripeRequests: string[] = [];
+    page.on("request", (r) => {
+      if (/stripe\.com|link\.com/.test(new URL(r.url()).host)) stripeRequests.push(r.url());
+    });
+    await addCards(page);
+    await page.goto("/shop/checkout/payment");
+    await settled(page, "[data-payment-methods]");
+    await expect(page.locator("[data-payment-methods]").getByRole("radio").first()).toBeDisabled();
+    await expect(page.locator("[data-stripe-payment], [data-stripe-express]")).toHaveCount(0);
+    await expect(page.locator('iframe[src*="stripe.com"], script[src*="stripe.com"]')).toHaveCount(
+      0,
+    );
+    expect(stripeRequests).toEqual([]);
   });
 
   test("with no store connected, Checkout opens the checkout pages, not Shopify", async ({

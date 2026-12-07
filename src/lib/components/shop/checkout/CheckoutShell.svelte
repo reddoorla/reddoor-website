@@ -10,20 +10,24 @@
    * beside it, centred; stacked on a phone, order column last, as on the cart
    * page. An empty cart has nothing to check out, so it says so instead.
    *
-   * Two states the frames do not draw (review round 1): a cart the shop could
+   * A state the frames do not draw (review round 1): a cart the shop could
    * not read says so, with a way to try again, rather than "Loading…" for
-   * good; and once a store is connected, checkout is Shopify's, so these
-   * pages (then only Nicole's design reference) send the visitor back to the
-   * cart instead of saying the shop is not open.
+   * good. With Stripe connected these pages are the real checkout (P1-139);
+   * without it they are the design walk-through, every integration greyed.
    */
   interface Props {
     /** Shop 9's column to the left: Return to Shopping. */
     lead?: Snippet;
     children: Snippet;
     summary: Snippet;
+    /**
+     * A paid order's thank-you page (P1-139): it shows Stripe's record of the
+     * order, not the cart, which is emptied once the order is paid.
+     */
+    standalone?: boolean;
   }
 
-  let { lead, children, summary }: Props = $props();
+  let { lead, children, summary, standalone = false }: Props = $props();
 
   const lines = $derived(shopCart.cart?.lines ?? []);
 
@@ -81,7 +85,12 @@
   {#if lead}
     <div class="flex lg:w-59.5 lg:shrink-0">{@render lead()}</div>
   {/if}
-  {#if shopCart.loadFailed && (!shopCart.loaded || retrying)}
+  {#if standalone}
+    <div class="flex w-full min-w-0 flex-col gap-5 lg:w-125 lg:shrink-0">
+      {@render children()}
+    </div>
+    {@render summary()}
+  {:else if shopCart.loadFailed && (!shopCart.loaded || retrying)}
     <!-- Stays up through a retry, so Try again keeps focus; aria-disabled,
          not disabled, for the same reason (review rounds 2 and 3). -->
     <div class="flex w-full flex-col items-start gap-4 lg:w-125" data-checkout-unreachable>
@@ -100,14 +109,6 @@
       >
         {retrying ? "Trying again…" : "Try again"}
       </button>
-    </div>
-  {:else if shopCart.loaded && shopCart.checkoutOpen}
-    <div class="flex w-full flex-col items-start gap-4 lg:w-125" data-checkout-moved>
-      <h1 class="font-serif text-[30px] leading-[1.25] font-normal text-primary">Order Details</h1>
-      <p class="text-[16px] leading-[1.5] font-light text-[#545454]">
-        Checkout now happens on Shopify's secure checkout, from your cart.
-      </p>
-      <a href="/shop/cart" class="{redButton} self-start">Back to your cart</a>
     </div>
   {:else if !shopCart.loaded || (shopCart.busy && !shopCart.cart)}
     <div class="flex w-full flex-col gap-5 lg:w-125">

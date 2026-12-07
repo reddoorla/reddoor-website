@@ -3,13 +3,16 @@
   import CartLineItem from "$lib/components/shop/CartLineItem.svelte";
   import { shopCart } from "$lib/shop/cart.svelte";
   import { formatAmount } from "$lib/shop/money";
+  import type { StripeTotals } from "$lib/shop/stripe-checkout.svelte";
 
   /**
    * The order column on the right of every checkout frame (Shop 5 to 9): the
    * cart's lines, then Subtotal, Shipping, Tax and Total. The lines and the
-   * subtotal are the visitor's real cart. Shipping and tax come from a carrier
-   * and from Shopify, which are not connected, so those rows and the total
-   * say so instead of showing Nicole's sample $5.00, $2.00 and $27.00.
+   * subtotal are the visitor's real cart. Shipping, tax and the total come
+   * from Stripe's session on the payment step once Stripe is connected
+   * (P1-139; Stripe requires the page to show its total); elsewhere, and
+   * without Stripe, those rows say so instead of showing Nicole's sample
+   * $5.00, $2.00 and $27.00.
    */
   interface Props {
     /** "Your order (2 items)" in Shop 5 to 7 and 9; "Order details" in Shop 8. */
@@ -20,14 +23,18 @@
     paymentLabel?: string;
     /** The button and its small print under the summary. */
     children?: Snippet;
+    /** Stripe's own figures, formatted by Stripe, on the live payment step. */
+    totals?: StripeTotals | null;
   }
 
-  let { heading, middle, paymentLabel, children }: Props = $props();
+  let { heading, middle, paymentLabel, children, totals = null }: Props = $props();
 
   const lines = $derived(shopCart.cart?.lines ?? []);
   const count = $derived(shopCart.cart?.totalQuantity ?? 0);
   const title = $derived(heading ?? `Your order (${count} ${count === 1 ? "item" : "items"})`);
-  const notYet = "Not available until the shop opens";
+  const notYet = $derived(
+    shopCart.checkoutOpen ? "Worked out at payment" : "Not available until the shop opens",
+  );
 </script>
 
 <aside
@@ -65,26 +72,42 @@
     </div>
     <div class="flex justify-between">
       <span>Shipping</span>
-      <span data-not-connected>
-        <span aria-hidden="true">—</span><span class="sr-only">{notYet}</span>
-      </span>
+      {#if totals}
+        <span data-stripe-shipping>{totals.shipping}</span>
+      {:else}
+        <span data-not-connected>
+          <span aria-hidden="true">—</span><span class="sr-only">{notYet}</span>
+        </span>
+      {/if}
     </div>
     <div class="flex justify-between">
       <span>Tax</span>
-      <span data-not-connected>
-        <span aria-hidden="true">—</span><span class="sr-only">{notYet}</span>
-      </span>
+      {#if totals}
+        <span data-stripe-tax>{totals.tax}</span>
+      {:else}
+        <span data-not-connected>
+          <span aria-hidden="true">—</span><span class="sr-only">{notYet}</span>
+        </span>
+      {/if}
     </div>
     <hr class="border-t border-[#545454]/40" />
     <div class="flex justify-between">
       <span>Total</span>
-      <span data-not-connected>
-        <span aria-hidden="true">—</span><span class="sr-only">{notYet}</span>
-      </span>
+      {#if totals}
+        <span data-stripe-total>{totals.total}</span>
+      {:else}
+        <span data-not-connected>
+          <span aria-hidden="true">—</span><span class="sr-only">{notYet}</span>
+        </span>
+      {/if}
     </div>
-    <p class="text-[11px] leading-[1.5] font-light" data-rates-note>
-      Shipping and tax are worked out once the shop opens.
-    </p>
+    {#if !totals}
+      <p class="text-[11px] leading-[1.5] font-light" data-rates-note>
+        {shopCart.checkoutOpen
+          ? "Shipping is worked out at payment."
+          : "Shipping and tax are worked out once the shop opens."}
+      </p>
+    {/if}
   </div>
   {@render children?.()}
 </aside>
