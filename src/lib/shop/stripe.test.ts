@@ -273,6 +273,8 @@ describe("the paid order", () => {
   it("is no order, never a $0.00 one, when Stripe's session carries no total", () => {
     expect(mapPaidOrder({ ...SESSION_COMPLETE, amount_total: null })).toBeNull();
     expect(mapPaidOrder(SESSION_COMPLETE)?.total).toBe("70.00");
+    // Nor is a session settled in another currency shown as dollars (round 8).
+    expect(mapPaidOrder({ ...SESSION_COMPLETE, currency: "eur" })).toBeNull();
   });
 
   it("is null for a session Stripe doesn't know", async () => {

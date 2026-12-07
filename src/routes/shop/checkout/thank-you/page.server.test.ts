@@ -81,4 +81,27 @@ describe("the thank-you page's load", () => {
     expect(error.mock.calls.flat().join(" ")).not.toContain("cs_test_");
     error.mockRestore();
   });
+
+  it("reads the order inside one deadline, and a session in another currency is never shown as dollars", async () => {
+    keys.on = true;
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const signals: (AbortSignal | null | undefined)[] = [];
+    const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      signals.push(init?.signal);
+      return String(input).includes("/line_items")
+        ? Response.json({ object: "list", has_more: false, data: [] })
+        : Response.json({ ...SESSION_COMPLETE, line_items: undefined, currency: "eur" });
+    });
+    const data = await load({
+      url: new URL(`https://reddoorla.com/shop/checkout/thank-you?session_id=${SESSION_ID}`),
+      fetch,
+      setHeaders: vi.fn(),
+    } as unknown as Parameters<typeof load>[0]);
+    // The session and its line items, both under the one budget.
+    expect(signals).toHaveLength(2);
+    expect(signals[0]).toBeInstanceOf(AbortSignal);
+    expect(signals[1]).toBe(signals[0]);
+    expect(data).toMatchObject({ order: null, lookedUp: true, lookupFailed: true });
+    error.mockRestore();
+  });
 });

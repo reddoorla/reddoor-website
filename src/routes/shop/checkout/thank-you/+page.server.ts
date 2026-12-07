@@ -7,6 +7,8 @@ import type { PageServerLoad } from "./$types";
 // session's return_url, P1-139). The order shown is read from Stripe on this
 // server by that id, never taken from the browser. With no id, or no Stripe,
 // the page is Nicole's frame Shop 8 as a design preview, as before.
+const LOOKUP_BUDGET_MS = 8000;
+
 export const load: PageServerLoad = async ({ url, fetch, setHeaders }) => {
   // Its address can carry the session id, which reads the buyer's details
   // back: no page it leads to is told it (review round 2), as /reschedule
@@ -25,7 +27,13 @@ export const load: PageServerLoad = async ({ url, fetch, setHeaders }) => {
     setHeaders({ "cache-control": "private, no-store" });
     try {
       order = await getPaidOrder(
-        createStripeClient({ secretKey: settings.secretKey, fetch }),
+        // One deadline for the whole lookup, inside Netlify's 10s, so a slow
+        // Stripe ends in "couldn't confirm", not a platform timeout (round 8).
+        createStripeClient({
+          secretKey: settings.secretKey,
+          fetch,
+          signal: AbortSignal.timeout(LOOKUP_BUDGET_MS),
+        }),
         sessionId,
       );
     } catch (err) {

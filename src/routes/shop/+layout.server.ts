@@ -8,13 +8,24 @@ import type { LayoutServerLoad } from "./$types";
 // setting two variables.
 export const prerender = false;
 
-export const load: LayoutServerLoad = async ({ fetch }) => {
+// The thank-you page needs no catalogue (its order comes from Stripe's
+// session), and a buyer who has just paid must reach it while the catalogue
+// can't be read: it says it couldn't confirm the order, never "unavailable"
+// (P1-139, review round 8).
+const NEEDS_NO_CATALOGUE = "/shop/checkout/thank-you";
+
+export const load: LayoutServerLoad = async ({ fetch, url, untrack }) => {
   const shop = pickCommerce(env, { fetch });
   let products;
   try {
     products = await shop.listProducts();
   } catch (err) {
     console.error("[shop] product list failed:", err);
+    // Read only here, untracked, so the layout doesn't rerun on every
+    // navigation within the shop.
+    if (untrack(() => url.pathname) === NEEDS_NO_CATALOGUE) {
+      return { products: [], shopChrome: true, meta_robots: "noindex, nofollow" };
+    }
     throw error(503, "The shop is temporarily unavailable. Please try again.");
   }
   return {
