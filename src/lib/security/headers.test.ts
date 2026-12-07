@@ -154,3 +154,42 @@ describe("the slice simulator is frameable by the CMS", () => {
     }
   });
 });
+
+describe("the checkout pages may load Stripe, and no other page may (P1-139)", () => {
+  const html = () => new Response("<p>x</p>", { headers: { "content-type": "text/html" } });
+  const csp = (path: string) =>
+    applySecurityHeaders(html(), path).headers.get("Content-Security-Policy") ?? "";
+  const directive = (policy: string, name: string) =>
+    (new RegExp(`(?:^|; )${name} ([^;]*)`).exec(policy)?.[1] ?? "").split(" ");
+
+  it("lets the payment step load Stripe.js, its frames and Link, and call Stripe's API", () => {
+    for (const path of ["/shop/checkout", "/shop/checkout/payment", "/shop/checkout/thank-you"]) {
+      const policy = csp(path);
+      expect(directive(policy, "script-src")).toContain("https://js.stripe.com");
+      expect(directive(policy, "frame-src")).toEqual(
+        expect.arrayContaining([
+          "https://js.stripe.com",
+          "https://hooks.stripe.com",
+          "https://*.link.com",
+        ]),
+      );
+      expect(directive(policy, "connect-src")).toContain("https://api.stripe.com");
+      // Everything the rest of the site needs is still there.
+      for (const d of CONTENT_SECURITY_POLICY.split("; ")) {
+        const [name, ...sources] = d.split(" ");
+        expect(directive(policy, name)).toEqual(expect.arrayContaining(sources));
+      }
+      const permissions = applySecurityHeaders(html(), path).headers.get("Permissions-Policy");
+      expect(permissions).toContain('payment=(self "https://js.stripe.com"');
+    }
+  });
+
+  it("keeps Stripe out of every other page's policy, the shop and cart included", () => {
+    for (const path of ["/", "/shop", "/shop/cart", "/shop/checkoutx", "/contact"]) {
+      expect(csp(path)).not.toContain("stripe.com");
+      expect(applySecurityHeaders(html(), path).headers.get("Permissions-Policy")).toContain(
+        "payment=()",
+      );
+    }
+  });
+});

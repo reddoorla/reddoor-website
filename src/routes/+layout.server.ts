@@ -27,7 +27,9 @@ export const load: LayoutServerLoad = async ({ url, fetch, cookies, setHeaders }
   // Excluded here rather than overridden in the route, because setHeaders
   // refuses to set the same header twice in one request — and because the
   // caching policy belongs where the rest of it is.
-  const isPrivateReport = pathname.startsWith("/audit/");
+  // A paid order's thank-you page (P1-139) names the buyer and their address,
+  // and sets `private, no-store` itself, for the same reason.
+  const isPrivateReport = pathname.startsWith("/audit/") || pathname === "/shop/checkout/thank-you";
 
   // ISR-style edge caching: these pages can't prerender (every load reads the
   // Prismic preview cookie), so they SSR per request. Cache the rendered HTML

@@ -1,7 +1,7 @@
 import { json } from "@sveltejs/kit";
 import * as env from "$app/env/private";
 import { pickCommerce } from "$lib/server/shop";
-import { MAX_CART_ID } from "$lib/shop/fixture";
+import { MAX_CART_ID } from "$lib/shop/carried-cart";
 import { CartError, type Cart } from "$lib/shop/types";
 import type { RequestHandler } from "./$types";
 
@@ -62,7 +62,7 @@ function parse(raw: unknown): Action | null {
   }
 }
 
-export const POST: RequestHandler = async ({ request, fetch, getClientAddress }) => {
+export const POST: RequestHandler = async ({ request, fetch }) => {
   let raw: unknown;
   try {
     raw = await request.json();
@@ -79,15 +79,8 @@ export const POST: RequestHandler = async ({ request, fetch, getClientAddress })
   if (!action)
     return json({ error: { code: "BAD_REQUEST", message: "Bad request." } }, { status: 400 });
 
-  let buyerIp: string | undefined;
-  try {
-    buyerIp = getClientAddress();
-  } catch {
-    buyerIp = undefined;
-  }
   const shop = pickCommerce(env, {
     fetch,
-    buyerIp,
     signal: AbortSignal.timeout(REQUEST_BUDGET_MS),
   });
   const reply = (cart: Cart | null, extra: Record<string, unknown> = {}) =>

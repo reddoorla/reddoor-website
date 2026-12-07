@@ -68,6 +68,41 @@ export const CMS_FRAMED_CONTENT_SECURITY_POLICY = CONTENT_SECURITY_POLICY.replac
   CMS_FRAME_ANCESTORS,
 );
 
+/**
+ * The checkout pages (P1-139), where Stripe's payment fields load. Stripe.js
+ * and its frames come from Stripe, so these pages, and only these, add the
+ * hosts Stripe's security guide lists for Stripe.js and Link
+ * (docs.stripe.com/security/guide, "Content Security Policy", read
+ * 2026-12-07). `hooks.stripe.com` is for 3D Secure. No other page loads
+ * Stripe, so no other page's policy names it. Netlify's static copy is
+ * unaffected: every /shop page is rendered per request (shop/+layout.server.ts).
+ */
+export const CHECKOUT_ROUTE_PREFIX = "/shop/checkout";
+const STRIPE_SOURCES: Record<string, string> = {
+  "script-src": "https://js.stripe.com https://*.js.stripe.com",
+  "frame-src":
+    "https://js.stripe.com https://*.js.stripe.com https://hooks.stripe.com https://link.com https://*.link.com",
+  "connect-src": "https://api.stripe.com https://link.com https://*.link.com",
+};
+export const CHECKOUT_CONTENT_SECURITY_POLICY = CONTENT_SECURITY_POLICY.split("; ")
+  .map((d) => {
+    const name = d.split(" ")[0];
+    return STRIPE_SOURCES[name] ? `${d} ${STRIPE_SOURCES[name]}` : d;
+  })
+  .join("; ");
+/**
+ * Apple Pay and Google Pay run through the Payment Request API inside Stripe's
+ * frames, which the site-wide `payment=()` forbids. The checkout pages allow
+ * it for this origin and Stripe's frames only. Stripe's pages state the iframe
+ * `allow="payment *"` rule, not this header; the wallets are first tried on a
+ * live domain once one is registered with Stripe (the go-live steps).
+ */
+export const CHECKOUT_PERMISSIONS_POLICY =
+  'geolocation=(), camera=(), microphone=(), payment=(self "https://js.stripe.com" "https://*.js.stripe.com")';
+
+const isCheckout = (pathname: string) =>
+  pathname === CHECKOUT_ROUTE_PREFIX || pathname.startsWith(`${CHECKOUT_ROUTE_PREFIX}/`);
+
 /** Applied to every SSR response, HTML or not. */
 export const BASE_SECURITY_HEADERS: Record<string, string> = {
   "X-Frame-Options": "SAMEORIGIN",
@@ -92,15 +127,21 @@ export const BASE_SECURITY_HEADERS: Record<string, string> = {
  */
 export function applySecurityHeaders(response: Response, pathname = ""): Response {
   const cmsFramed = CMS_FRAMED_ROUTES.has(pathname);
+  const checkout = isCheckout(pathname);
   for (const [name, value] of Object.entries(BASE_SECURITY_HEADERS)) {
     if (cmsFramed && name === "X-Frame-Options") continue;
-    if (!response.headers.has(name)) response.headers.set(name, value);
+    const v = checkout && name === "Permissions-Policy" ? CHECKOUT_PERMISSIONS_POLICY : value;
+    if (!response.headers.has(name)) response.headers.set(name, v);
   }
   const type = response.headers.get("content-type") ?? "";
   if (type.includes("text/html") && !response.headers.has("Content-Security-Policy")) {
     response.headers.set(
       "Content-Security-Policy",
-      cmsFramed ? CMS_FRAMED_CONTENT_SECURITY_POLICY : CONTENT_SECURITY_POLICY,
+      cmsFramed
+        ? CMS_FRAMED_CONTENT_SECURITY_POLICY
+        : checkout
+          ? CHECKOUT_CONTENT_SECURITY_POLICY
+          : CONTENT_SECURITY_POLICY,
     );
   }
   return response;

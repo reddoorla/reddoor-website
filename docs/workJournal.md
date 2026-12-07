@@ -2412,3 +2412,60 @@ Tests: five new `@smoke` cases on the fixture, plus three on the redirect. One o
 Gates: `pnpm lint`, `pnpm check`, `pnpm test:unit` (1973 tests) and the full `@smoke` tier (380 passed, 6 skipped) were all green on the round-1 code. Both inquiry specs (51 tests) were green after the fold. There is no `pnpm verify` script here, though the brief named one.
 
 Review round 1 (three lenses, Opus) found only minors and nits, so it is clean. The folded items are the redirect/modal value agreement, the funnel in the end-to-end test, and a focus assertion tightened to `#inquiry-email`. Two were filed: reddoorla/reddoor-website#421 is a race in `stripQueryParams`, where an internal click inside the ~420 ms strip window leaves the params in the history entry, so Back would pop the dialog again; it is pre-existing and was not reproduced. reddoorla/reddoor-website#422 covers the synchronous "nothing posted on open" guards.
+
+## 2026-12-07 — The shop moves from Shopify to Stripe, paid on our own checkout pages (#429, `claude/p1-139-stripe-shop`, P1-139)
+
+The operator, at about 11:25am PT in the P1-139 research session: "saving the money is worth it right now, convert to stripe-only for now, especially since we can control the ui. We're not running a real store so the shopify losses are small". The decision is the workspace's `decisions/2026-12-07-1903-p1-139-link-checkout.md`.
+
+**No Stripe account exists, test mode included.** Everything Stripe-side was written from Stripe's reference pages, read 12-07. The recorded responses in `stripe-recorded.ts` each say which page they were shaped from. With no keys set (CI, staging, the preview) the shop is today's design walk-through, minus Shop Pay and PayPal. On the deploy preview at both 390 and 1280px, no step requests anything from Stripe, Link or Shopify.
+
+**Why Checkout Sessions in elements mode, not PaymentIntents.** Stripe's own guide says "Don't use the Payment Intent API unless the user explicitly asks". The deciding reason is that a session carries the order: its line items are Price ids, the shipping rate and tax apply on Stripe's side, and the address and receipt hang off it. That lets the thank-you page and the webhook read the real order with no database of ours. The browser never names a figure that is charged. Mutation 1 (send `price_data` from the cart) turns three tests red.
+
+**The cart is carried in its own id**, as the fixture's already was. That code was extracted into `carried-cart.ts` for both adapters. Netlify functions keep nothing between cold starts, and the brief allowed no store. **Availability** is Stripe's `active` flag (off leaves the shop) plus `metadata.sold_out`.
+
+**Defects the reviews caught, in the order found.**
+
+- Round 1:
+  - Checkout entered by client navigation keeps the previous document's CSP, so `/shop`'s policy would have blocked Stripe on the payment page. Checkout is now a full page load, and a smoke test checks the navigation response's own CSP.
+  - The thank-you `session_id`, which reads the buyer's details back, reached GA4.
+- Round 2: Review Order pressed while the session loaded left Place Order disabled for good, because the details had gone to a session that didn't exist yet.
+- Round 4: back from a cancelled redirect payment (Klarna, Cash App Pay), Stripe returns the buyer to `return_url` with an `open` session. The page showed Nicole's sample "Thank you for your order!" with `#0000562 (sample)`. It now says the order didn't go through.
+
+**Belief corrected on contact.**
+
+- Round 3's reviewer reported clean but could not spawn its lenses. A clean round with no lenses isn't the 3-lens review AUTONOMY.md asks for. The lenses, spawned directly as round 4, found a should-fix in each of two lenses.
+
+**Left by choice.**
+
+- reddoorla/reddoor-website#430: re-pricing a product in Stripe drops it from saved carts.
+- No rate limit on creating sessions.
+- A chunked webhook body is not bounded, beyond Netlify's request cap.
+
+**Go-live is the operator's, after the test-mode pass in reddoorla/reddoor-website#432:**
+
+1. open Stripe;
+2. create the products and a shipping rate;
+3. set the three keys in Netlify;
+4. create the webhook endpoint and set its secret;
+5. turn on receipts;
+6. register the payment-method domains for Apple Pay;
+7. decide on Stripe Tax;
+8. lift #424's hold.
+
+The PR body has each step.
+
+**Rounds and gates.** Nine rounds ran, all on Opus. Rounds 1, 2, 4, 5, 6, 8 and 9 were dirty, round 3 was minors only, and round 7 was clean.
+
+- Round 4 found a cancelled redirect payment showing the sample thank-you.
+- Round 5 found that round 4's fix told a buyer who may have paid that the order failed, whenever Stripe couldn't be read. That case now has its own "couldn't confirm" state, with no retry.
+- Round 6 found that round 5's "redundant" cut removed a real guard.
+- Round 7 was the one extra round the rule allows unasked, on round 6's one-line fix. A 🟡 PR does not land after it without the operator, so the landing waits on the decision file `decisions/2026-12-07-2025-p1-139-stripe-shop-land.md`.
+- reddoorla/reddoor-website#431 (a failed lookup still offers the cart from the header) was filed from round 6.
+- The operator chose a full eighth round. Its wiring and defensive lenses found that a paid buyer returning while Stripe was slow or down still got an error page, so round 5's "couldn't confirm" state was unreachable for the case it was written for. Two causes:
+  - the shop layout 503s every `/shop` page when the catalogue fails, the thank-you page included;
+  - the lookup had no shared deadline, and could outrun Netlify's 10s.
+- He chose to fix both and review the fix alone. Round 9 found my fix's own defect: I had wrapped the path read in `untrack` "so the layout doesn't rerun", but the read sat only in the failure branch, where tracking cost nothing. So SvelteKit kept the thank-you page's empty catalogue for the rest of the shop. Round 9 also found that the round-8 currency check would refuse a paid Adaptive Pricing order.
+- He chose to make those two one-line fixes and land without another round (`decisions/2026-12-07-2039-p1-139-stripe-shop-round-9.md`). The case made for it: every round since 4 had found something in the previous fix, always on paths that exist only with keys, and only a Stripe test-mode pass can check those against the real thing. That pass is the go-live checklist, reddoorla/reddoor-website#432.
+- The reviewers cost about $12.54 at list price over nine rounds, measured with the usage ledger.
+- All six of the brief's mutations went red, and so did each fix from rounds 8 and 9 when removed.
+- Unit tests: 93 files, 1,998 tests. Shop smoke: 48. svelte-check and lint are clean.

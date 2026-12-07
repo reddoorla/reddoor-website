@@ -1,8 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("$app/env/private", () => ({
-  SHOPIFY_STORE_DOMAIN: undefined,
-  SHOPIFY_STOREFRONT_TOKEN: undefined,
+  STRIPE_SECRET_KEY: undefined,
+  STRIPE_PUBLISHABLE_KEY: undefined,
+  STRIPE_SHIPPING_RATE: undefined,
+  STRIPE_WEBHOOK_SECRET: undefined,
+  STRIPE_AUTOMATIC_TAX: undefined,
 }));
 
 const { POST } = await import("./+server");

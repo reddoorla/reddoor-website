@@ -8,6 +8,10 @@ declare global {
         previewData: { ref: string } | null;
       };
     }
+    interface PageState {
+      /** The live payment page's review step (P1-139): shallow, so Stripe's fields stay mounted. */
+      checkoutStep?: "review";
+    }
   }
 }
 

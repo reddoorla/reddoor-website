@@ -3,56 +3,33 @@
   import CheckoutSummary from "$lib/components/shop/checkout/CheckoutSummary.svelte";
   import DraftLines from "$lib/components/shop/checkout/DraftLines.svelte";
   import NotOpen from "$lib/components/shop/checkout/NotOpen.svelte";
+  import ReviewDetails from "$lib/components/shop/checkout/ReviewDetails.svelte";
   import ReviewSection from "$lib/components/shop/checkout/ReviewSection.svelte";
-  import { h3Class, redButton } from "$lib/components/shop/checkout/styles";
-  import { addressLines, fullName } from "$lib/shop/address";
-  import { checkoutDraft } from "$lib/shop/checkout-draft.svelte";
+  import { goto } from "$app/navigation";
+  import { redButton } from "$lib/components/shop/checkout/styles";
+  import { shopCart } from "$lib/shop/cart.svelte";
 
   // Nicole's frame Shop 7, the review: contact, shipping, billing and payment,
   // each as the visitor entered it, and Place Order. Placing an order needs
   // Shopify and a payment processor, neither connected: Place Order is
   // disabled and has no handler, and the page has no form to submit. The
   // next frame can still be seen, as a preview the page names as one.
-  const s = $derived(checkoutDraft.shipping);
-  const contact = $derived(
-    [fullName(s), checkoutDraft.email.trim(), s.phone.trim()].filter(Boolean),
-  );
+  //
+  // With Stripe connected (P1-139) the live review is a step of the payment
+  // page, because Stripe's card fields must stay mounted until Place Order;
+  // this address is then only the one that step shows, and a visit here
+  // (a reload, a bookmark) goes to the payment step, where the card is.
+  $effect(() => {
+    if (shopCart.loaded && shopCart.checkoutOpen) {
+      void goto("/shop/checkout/payment", { replaceState: true });
+    }
+  });
   const orderNote = "checkout-order-closed";
 </script>
 
 <CheckoutShell>
   <h1 class="font-serif text-[30px] leading-[1.25] font-normal text-primary">Order Details</h1>
-  <ReviewSection title="Contact Info" editHref="/shop/checkout">
-    <DraftLines lines={checkoutDraft.email.trim() ? [checkoutDraft.email.trim()] : []} />
-  </ReviewSection>
-  <hr class="border-t border-[#545454]/60" />
-  <ReviewSection title="Shipping" editHref="/shop/checkout">
-    <DraftLines lines={contact} />
-    {#if addressLines(s).length}<DraftLines lines={addressLines(s)} />{/if}
-  </ReviewSection>
-  <hr class="border-t border-[#545454]/60" />
-  <ReviewSection title="Billing address">
-    {#if checkoutDraft.billingSameAsShipping}
-      <p class="flex items-center gap-1.25 {h3Class}">
-        <!-- Frame Shop 7's ticked square: drawn, not a control, since nothing here changes. -->
-        <span
-          class="flex size-4 shrink-0 items-center justify-center border-[0.571px] border-[#BBBDBF]"
-          aria-hidden="true"
-        >
-          <span class="size-[11.464px] bg-[#545454]"></span>
-        </span>
-        <span aria-hidden="true">Use my shipping address</span>
-        <span class="sr-only">Same as the shipping address</span>
-      </p>
-    {:else}
-      <DraftLines
-        lines={[fullName(checkoutDraft.billing), ...addressLines(checkoutDraft.billing)].filter(
-          Boolean,
-        )}
-      />
-    {/if}
-  </ReviewSection>
-  <hr class="border-t border-[#545454]/60" />
+  <ReviewDetails />
   <ReviewSection title="Payment">
     <DraftLines lines={[]} empty="No card can be entered until the shop opens." />
   </ReviewSection>
