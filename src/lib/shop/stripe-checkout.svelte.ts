@@ -74,7 +74,6 @@ function loadStripeJs(): Promise<NonNullable<Window["Stripe"]>> {
 
 function readTotals(session: Any): StripeTotals | null {
   const t = session?.total;
-  if (!t?.total) return null;
   // Stripe requires the page to show the total it computed (confirm throws
   // otherwise), so these strings are Stripe's own, formatted by Stripe.
   // A figure Stripe hasn't worked out yet (no address yet) stays null, and
@@ -171,7 +170,9 @@ export async function startStripeCheckout(
       stripeCheckout.error = "";
       try {
         const result = await sessionActions.confirm({ expressCheckoutConfirmEvent: event });
-        if (result?.type === "error") stripeCheckout.error = result.error?.message || FAILED;
+        if (result?.type === "error" && mine === generation) {
+          stripeCheckout.error = result.error?.message || FAILED;
+        }
       } catch (err) {
         event.paymentFailed?.({ reason: "fail" });
         if (mine === generation) {

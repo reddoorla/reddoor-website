@@ -296,7 +296,11 @@ export async function getPaidOrder(
       if (!list?.has_more || !items.length) break;
       after = String(items[items.length - 1].id);
     }
-    return mapPaidOrder({ ...session, line_items: { data } });
+    const order = mapPaidOrder({ ...session, line_items: { data } });
+    // A finished session we can't read is not "no order": the buyer may have
+    // paid, so it is a failed lookup, never "didn't go through" (review round 5).
+    if (!order) throw new StripeError("A complete session carried no total.", 502);
+    return order;
   } catch (err) {
     if (err instanceof StripeError && err.status === 404) return null;
     throw err;

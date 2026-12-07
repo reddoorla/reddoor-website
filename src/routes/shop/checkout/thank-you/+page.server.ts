@@ -16,6 +16,9 @@ export const load: PageServerLoad = async ({ url, fetch, setHeaders }) => {
   const settings = stripeSettings(env);
   let order: PaidOrder | null = null;
   let lookedUp = false;
+  // Stripe couldn't be asked, or answered with something unreadable: the
+  // buyer may well have paid, so this never offers to pay again.
+  let lookupFailed = false;
   if (sessionId && settings) {
     lookedUp = true;
     // An order page is the buyer's alone: never cached, never indexed.
@@ -30,17 +33,21 @@ export const load: PageServerLoad = async ({ url, fetch, setHeaders }) => {
       // buyer's details: log only what kind of failure it was.
       const status = err instanceof StripeError ? `${err.status} ${err.code ?? ""}` : "network";
       console.error(`[shop] order lookup failed: ${status}`);
+      lookupFailed = true;
     }
   }
   const title = order
     ? "Thank You | Reddoor Shop"
-    : lookedUp
-      ? "Order Not Placed | Reddoor Shop"
-      : "Order Preview: Thank You | Reddoor Shop";
+    : lookupFailed
+      ? "Order Status | Reddoor Shop"
+      : lookedUp
+        ? "Order Not Placed | Reddoor Shop"
+        : "Order Preview: Thank You | Reddoor Shop";
   return {
     title,
     meta_title: title,
     order,
     lookedUp,
+    lookupFailed,
   };
 };

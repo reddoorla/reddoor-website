@@ -117,11 +117,28 @@
       </aside>
     {/snippet}
   </CheckoutShell>
+{:else if data.lookupFailed}
+  <!-- Stripe couldn't be reached, or its answer couldn't be read: the buyer
+       may have paid, so no retry is offered (review round 5). -->
+  <CheckoutShell standalone>
+    <h1
+      class="font-serif text-[40px] leading-[1.25] font-normal text-primary md:text-[60px]"
+      data-order-unconfirmed
+    >
+      We couldn't confirm your order just now
+    </h1>
+    <p class="text-[16px] leading-[1.5] font-light text-[#545454]">
+      If your payment went through, your receipt email is on its way. Reload this page in a moment
+      to see your order, or <a href="/contact" class="text-primary underline">contact us</a>.
+    </p>
+  </CheckoutShell>
 {:else if data.lookedUp}
   <!-- Stripe sent the buyer back with no finished order: a redirect payment
        (Klarna, Cash App Pay) cancelled or declined, an expired session, or an
        unknown id. Never the sample thank-you (review round 4). The cart is
-       kept, and checkout is a full load so its policy admits Stripe. -->
+       kept. The details typed before live in the tab's memory, which the
+       trip to Stripe cleared, so the way back starts at Shop 5; it is a full
+       load so its policy admits Stripe (review round 5). -->
   <CheckoutShell standalone>
     <h1
       class="font-serif text-[40px] leading-[1.25] font-normal text-primary md:text-[60px]"
@@ -135,8 +152,8 @@
       <a href="/contact" class="text-primary underline">contact us</a>.
     </p>
     <div class="flex flex-wrap gap-5">
-      <a href="/shop/checkout/payment" class={redButton} data-sveltekit-reload data-retry-payment>
-        Back to Payment
+      <a href="/shop/checkout" class={redButton} data-sveltekit-reload data-retry-payment>
+        Back to Checkout
       </a>
       <a href="/shop" class={redButton}>Return to Shopping</a>
     </div>

@@ -52,7 +52,33 @@ describe("the thank-you page's load", () => {
     expect(data).toMatchObject({
       order: null,
       lookedUp: true,
+      lookupFailed: false,
       title: "Order Not Placed | Reddoor Shop",
     });
+  });
+
+  it("never says a paid order failed when Stripe can't be read: no retry is offered", async () => {
+    keys.on = true;
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const answers = [
+      // Stripe down or rate-limited.
+      async () => Response.json({ error: { message: "busy" } }, { status: 500 }),
+      // A finished session whose total can't be read.
+      async (u: string) =>
+        u.includes("/line_items")
+          ? Response.json({ object: "list", has_more: false, data: [] })
+          : Response.json({ ...SESSION_COMPLETE, line_items: undefined, amount_total: null }),
+    ];
+    for (const answer of answers) {
+      const data = await load({
+        url: new URL(`https://reddoorla.com/shop/checkout/thank-you?session_id=${SESSION_ID}`),
+        fetch: vi.fn(async (input: RequestInfo | URL) => answer(String(input))),
+        setHeaders: vi.fn(),
+      } as unknown as Parameters<typeof load>[0]);
+      expect(data).toMatchObject({ order: null, lookedUp: true, lookupFailed: true });
+    }
+    // The log names the kind of failure only, never the session.
+    expect(error.mock.calls.flat().join(" ")).not.toContain("cs_test_");
+    error.mockRestore();
   });
 });
