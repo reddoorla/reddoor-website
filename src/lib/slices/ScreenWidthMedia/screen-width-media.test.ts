@@ -1,3 +1,4 @@
+import { mkdirSync, writeFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { render } from "svelte/server";
 import { ssr } from "$lib/report/ssr-test-harness";
@@ -10,7 +11,17 @@ vi.mock("$app/state", () => state);
 // The unit config has no Svelte plugin, so each component the slice imports is
 // compiled by the same harness as the slice. PrismicImage ships uncompiled
 // .svelte files, and only the <source> of the video matters here: a no-op does.
-vi.mock("@prismicio/svelte", () => ({ PrismicImage: () => {} }));
+// PrismicRichText is a folder of components the harness cannot compile, so a
+// stub prints the caption's plain text, which is what the caption tests read.
+vi.mock("@prismicio/svelte", async () => {
+  const stub = ".svelte-kit/report-ssr/rich-text-stub.svelte";
+  mkdirSync(".svelte-kit/report-ssr", { recursive: true });
+  writeFileSync(
+    stub,
+    `<script>import { asText } from "@prismicio/client"; let { field } = $props();</script><p>{asText(field)}</p>`,
+  );
+  return { PrismicImage: () => {}, PrismicRichText: await ssr(stub) };
+});
 vi.mock("$lib/components/VimeoEmbed.svelte", async () => ({
   default: await ssr("src/lib/components/VimeoEmbed.svelte"),
 }));
@@ -19,6 +30,9 @@ vi.mock("$lib/components/Video.svelte", async () => ({
 }));
 vi.mock("$lib/components/SliceSection.svelte", async () => ({
   default: await ssr("src/lib/components/SliceSection.svelte"),
+}));
+vi.mock("$lib/components/ContentWidth/ContentWidth.svelte", async () => ({
+  default: await ssr("src/lib/components/ContentWidth/ContentWidth.svelte"),
 }));
 
 const ScreenWidthMedia = await ssr<{ slice: unknown }>(
@@ -85,5 +99,61 @@ describe("ScreenWidthMedia plays the R2 file its build resolved", () => {
 
     expect(sourceSrcs(html)).toContain(PRISMIC_MP4);
     expect(html).not.toContain("media.reddoorla.com");
+  });
+});
+
+/** The same slice as a plain image: no video of any kind. */
+const imageSlice = {
+  ...slice,
+  primary: { ...slice.primary, video_mp4: null, loopvideo: false, aspect: "free" },
+};
+const CAPTION = [
+  {
+    type: "paragraph",
+    text: "Old Branding: Generic and inconsistent",
+    spans: [{ type: "strong", start: 0, end: 13 }],
+  },
+];
+
+describe("ScreenWidthMedia sets an author's caption on the image", () => {
+  it("shows the caption text", () => {
+    state.page = { data: { videos: {} } };
+    const html = render(ScreenWidthMedia, {
+      props: { slice: { ...imageSlice, primary: { ...imageSlice.primary, caption: CAPTION } } },
+    }).body;
+
+    expect(html).toContain("Old Branding: Generic and inconsistent");
+  });
+
+  it("shows the caption over a video too", () => {
+    state.page = { data: { videos: {} } };
+    const html = render(ScreenWidthMedia, {
+      props: { slice: { ...slice, primary: { ...slice.primary, caption: CAPTION } } },
+    }).body;
+
+    expect(html).toContain("Old Branding: Generic and inconsistent");
+  });
+});
+
+describe("ScreenWidthMedia pins an image for the next slice to slide over", () => {
+  const pinnedOf = (s: typeof slice) =>
+    render(ScreenWidthMedia, {
+      props: { slice: { ...s, primary: { ...s.primary, pinned: true } } },
+    }).body;
+
+  it("pins an image when the author asks", () => {
+    state.page = { data: { videos: {} } };
+    expect(pinnedOf(imageSlice)).toContain("data-pinned");
+  });
+
+  it("does not pin an image the author left unpinned", () => {
+    state.page = { data: { videos: {} } };
+    const html = render(ScreenWidthMedia, { props: { slice: imageSlice } }).body;
+    expect(html).not.toContain("data-pinned");
+  });
+
+  it("does not pin a video, whose player needs the normal flow", () => {
+    state.page = { data: { videos: {} } };
+    expect(pinnedOf(slice)).not.toContain("data-pinned");
   });
 });

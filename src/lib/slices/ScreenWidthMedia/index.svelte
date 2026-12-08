@@ -1,12 +1,13 @@
 <script lang="ts">
   import { MAX_IMAGE_W } from "$lib/images";
-  import { PrismicImage } from "@prismicio/svelte";
+  import { PrismicImage, PrismicRichText } from "@prismicio/svelte";
   import { asImageSrc, isFilled, type Content } from "@prismicio/client";
   import Video from "$lib/components/Video.svelte";
   import { videoFor } from "$lib/video/media";
   import { page } from "$app/state";
   import SliceSection from "$lib/components/SliceSection.svelte";
   import { resolvePadding } from "$lib/utils/slicePadding";
+  import ContentWidth from "$lib/components/ContentWidth/ContentWidth.svelte";
 
   let { slice }: { slice: Content.ScreenWidthImageSlice } = $props();
 
@@ -49,13 +50,53 @@
    * placeholder.
    */
   const videoAspectClass = $derived(aspectClass || "aspect-video");
+
+  /** Height over width of the image as drawn: the author's aspect, else the file's. */
+  const ASPECT_RATIO: Record<string, number> = {
+    square: 1,
+    "4/3": 3 / 4,
+    "3/4": 4 / 3,
+    "16/9": 9 / 16,
+    "9/16": 16 / 9,
+  };
+  const dims = $derived(slice.primary.image?.dimensions);
+  const heightPerWidth = $derived(
+    ASPECT_RATIO[slice.primary.aspect ?? ""] ?? (dims ? dims.height / dims.width : 0),
+  );
+
+  /**
+   * Pinned: the image sticks while the next slice scrolls up over it
+   * (Revogen's old branding under the new, Figma 1190:8432). The section is
+   * one image taller than the image, and gives that height back with a
+   * negative bottom margin, so the next slice starts right under the image
+   * and the image stays stuck for exactly one image height of scroll. The
+   * next slice paints over it because it is later in the page and positioned
+   * (`relative`). An image taller than the screen sticks by its bottom edge.
+   * A pinned video does not pin: its player needs the normal flow.
+   */
+  const pinned = $derived(
+    !!slice.primary.pinned &&
+      heightPerWidth > 0 &&
+      !(slice.primary.vimeoid || video.mp4 || video.mobileMp4),
+  );
 </script>
+
+{#snippet caption(top: string)}
+  {#if isFilled.richText(slice.primary.caption)}
+    <div class="absolute inset-x-0 {top} z-20 text-black [&_p]:text-base [&_strong]:font-bold">
+      <ContentWidth class="relative">
+        <PrismicRichText field={slice.primary.caption} />
+      </ContentWidth>
+    </div>
+  {/if}
+{/snippet}
 
 <SliceSection
   {slice}
-  class="w-full relative overflow-hidden {pad.padTop ? 'pt-12' : ''} {pad.padBottom
-    ? 'pb-12'
-    : ''} {backgroundColorString}"
+  class="w-full relative {pinned ? 'overflow-clip' : 'overflow-hidden'} {pad.padTop
+    ? 'pt-12'
+    : ''} {pad.padBottom ? 'pb-12' : ''} {backgroundColorString}"
+  style={pinned ? `margin-bottom: calc(-100vw * ${heightPerWidth})` : undefined}
 >
   {#if slice.primary.vimeoid || video.mp4 || video.mobileMp4}
     <PrismicImage
@@ -87,15 +128,26 @@
       allow="autoplay; fullscreen;"
       class="{videoAspectClass} relative z-10 mx-auto w-screen object-cover"
     />
+    {@render caption(pad.padTop ? "top-22" : "top-10")}
   {:else}
-    <PrismicImage
-      class="w-screen object-cover {aspectClass}"
-      field={slice.primary.image}
-      imgixParams={{ auto: ["format", "compress"], fit: "max", w: MAX_IMAGE_W }}
-      widths={[640, 960, 1280, 1920, 2560]}
-      sizes="100vw"
-      loading="lazy"
-      decoding="async"
-    />
+    <div
+      class={pinned ? "sticky" : "relative"}
+      style={pinned ? `top: min(0px, calc(100lvh - 100vw * ${heightPerWidth}))` : undefined}
+      data-pinned={pinned || undefined}
+    >
+      <PrismicImage
+        class="w-screen object-cover {aspectClass} {pinned ? 'block' : ''}"
+        field={slice.primary.image}
+        imgixParams={{ auto: ["format", "compress"], fit: "max", w: MAX_IMAGE_W }}
+        widths={[640, 960, 1280, 1920, 2560]}
+        sizes="100vw"
+        loading="lazy"
+        decoding="async"
+      />
+      {@render caption("top-10")}
+    </div>
+    {#if pinned}
+      <div aria-hidden="true" style="height: calc(100vw * {heightPerWidth})"></div>
+    {/if}
   {/if}
 </SliceSection>

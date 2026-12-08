@@ -4029,6 +4029,27 @@ export interface ScreenWidthImageSliceDefaultPrimary {
 	 * - **Documentation**: https://prismic.io/docs/fields/select
 	 */
 	aspect: prismic.SelectField<"free" | "square" | "4/3" | "3/4" | "16/9" | "9/16", "filled">;
+	
+	/**
+	 * caption (on the image) field in *ScreenWidthMedia → Default → Primary*
+	 *
+	 * - **Field Type**: Rich Text
+	 * - **Placeholder**: Optional. Set on the image, top left. Bold the lead-in, e.g. "Old Branding:"
+	 * - **API ID Path**: screen_width_image.default.primary.caption
+	 * - **Documentation**: https://prismic.io/docs/fields/rich-text
+	 */
+	caption: prismic.RichTextField;
+	
+	/**
+	 * pinned field in *ScreenWidthMedia → Default → Primary*
+	 *
+	 * - **Field Type**: Boolean
+	 * - **Placeholder**: *None*
+	 * - **Default Value**: false
+	 * - **API ID Path**: screen_width_image.default.primary.pinned
+	 * - **Documentation**: https://prismic.io/docs/fields/boolean
+	 */
+	pinned: prismic.BooleanField;
 }
 
 /**
