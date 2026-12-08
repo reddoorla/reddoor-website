@@ -26,9 +26,11 @@
      * order, not the cart, or word that no order was placed.
      */
     standalone?: boolean;
+    /** False hides the header's cart (#431); see ShopHeader. */
+    headerCart?: boolean;
   }
 
-  let { lead, children, summary, standalone = false }: Props = $props();
+  let { lead, children, summary, standalone = false, headerCart = true }: Props = $props();
 
   const lines = $derived(shopCart.cart?.lines ?? []);
 
@@ -76,7 +78,7 @@
   }
 </script>
 
-<ShopHeader variant="bar" />
+<ShopHeader variant="bar" cart={headerCart} />
 
 <section
   class="mx-auto flex max-w-[1440px] flex-col gap-10 px-6 pt-6 pb-24 md:px-20 md:pt-8.5 lg:flex-row lg:justify-center lg:gap-5"

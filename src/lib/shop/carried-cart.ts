@@ -29,13 +29,18 @@ const MAX_QUANTITY = 99;
 export const MAX_CART_ID = 4096;
 
 interface State {
-  lines: [variantId: string, quantity: number][];
+  /** Each line's variant key (keyOf), which a re-priced Stripe product keeps. */
+  lines: [key: string, quantity: number][];
   note: string;
 }
 
-function findVariant(products: Product[], variantId: string) {
+/** What a cart stores for a variant: its stable key, else its id (#430). */
+const keyOf = (variant: Product["variants"][number]) => variant.key ?? variant.id;
+
+/** The variant a cart's stored key, or a browser's variant id, names. */
+function findVariant(products: Product[], keyOrId: string) {
   for (const product of products) {
-    const variant = product.variants.find((v) => v.id === variantId);
+    const variant = product.variants.find((v) => keyOf(v) === keyOrId || v.id === keyOrId);
     if (variant) return { product, variant };
   }
   return null;
@@ -94,14 +99,16 @@ export function createCarriedCartAdapter(config: CarriedCartConfig): CommerceAda
 
   function build(products: Product[], state: State): Cart {
     const lines: CartLine[] = [];
-    for (const [variantId, quantity] of state.lines) {
-      const found = findVariant(products, variantId);
+    for (const [key, quantity] of state.lines) {
+      const found = findVariant(products, key);
       if (!found) continue; // a product removed from the file drops out of old carts
       const { product, variant } = found;
       lines.push({
-        id: `${LINE}${variantId}`,
+        id: `${LINE}${key}`,
         quantity,
-        variantId,
+        // The variant's id now (a Stripe line: the Product's default Price
+        // today), which is what checkout charges.
+        variantId: variant.id,
         variantTitle: variant.title,
         productHandle: product.handle,
         productTitle: product.title,
@@ -151,15 +158,16 @@ export function createCarriedCartAdapter(config: CarriedCartConfig): CommerceAda
       if (!found.variant.availableForSale) {
         throw new CartError(`${found.product.title} is sold out.`, "SOLD_OUT");
       }
-      const existing = lines.find(([v]) => v === variantId);
+      const key = keyOf(found.variant);
+      const existing = lines.find(([k]) => findVariant(products, k)?.variant === found.variant);
       if (existing) existing[1] = Math.min(existing[1] + quantity, MAX_QUANTITY);
-      else lines.push([variantId, quantity]);
+      else lines.push([key, quantity]);
     }
     return { ...state, lines };
   }
 
   const load = config.loadProducts;
-  const lineVariant = (lineId: string) =>
+  const lineKey = (lineId: string) =>
     lineId.startsWith(LINE) ? lineId.slice(LINE.length) : lineId;
 
   return {
@@ -190,7 +198,7 @@ export function createCarriedCartAdapter(config: CarriedCartConfig): CommerceAda
       let lines = [...state.lines];
       for (const { lineId, quantity } of updates) {
         checkQuantity(quantity, true);
-        const variantId = lineVariant(lineId);
+        const variantId = lineKey(lineId);
         if (!lines.some(([v]) => v === variantId)) {
           throw new CartError("That item is no longer in your cart.", "LINE_NOT_FOUND");
         }
@@ -203,7 +211,7 @@ export function createCarriedCartAdapter(config: CarriedCartConfig): CommerceAda
     },
     async removeLines(cartId, lineIds) {
       const state = stateOf(cartId);
-      const drop = new Set(lineIds.map(lineVariant));
+      const drop = new Set(lineIds.map(lineKey));
       return build(await load(), { ...state, lines: state.lines.filter(([v]) => !drop.has(v)) });
     },
     async updateNote(cartId, note) {

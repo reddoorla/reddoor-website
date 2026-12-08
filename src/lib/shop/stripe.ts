@@ -122,7 +122,15 @@ export function mapStripeProduct(node: Json): Product | null {
     price: money,
     availableForSale: available,
     variants: [
-      { id: String(price.id), title: "Default Title", availableForSale: available, price: money },
+      {
+        id: String(price.id),
+        // A cart keeps the Product, not the Price: re-pricing gives the
+        // Product a new default Price, and the line follows it (#430).
+        key: String(node.id),
+        title: "Default Title",
+        availableForSale: available,
+        price: money,
+      },
     ],
   };
 }

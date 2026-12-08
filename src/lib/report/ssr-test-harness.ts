@@ -1,6 +1,6 @@
 import { readFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { compile } from "svelte/compiler";
+import { compile, compileModule } from "svelte/compiler";
 import { render } from "svelte/server";
 import type { Component } from "svelte";
 
@@ -46,6 +46,31 @@ export const ssr = async <P extends Record<string, unknown>>(
   );
   const mod = (await import(pathToFileURL(file).href)) as { default: Component<P> };
   return mod.default;
+};
+
+/**
+ * A `.svelte.ts` runes module, loaded for a test the way `ssr` loads a
+ * component: its types stripped by TypeScript (Svelte's `compileModule` reads
+ * JavaScript only), compiled for the server, where `$state` is a plain value,
+ * and written under `.svelte-kit/` so vite resolves `$lib` and its siblings.
+ * Added for the shop's browser-side Stripe code (reddoorla/reddoor-website#432).
+ */
+export const ssrModule = async <M>(path: string): Promise<M> => {
+  const { transpileModule, ModuleKind, ScriptTarget } = await import("typescript");
+  const dir = path.slice(0, path.lastIndexOf("/") + 1);
+  const js = transpileModule(readFileSync(path, "utf-8"), {
+    compilerOptions: { module: ModuleKind.ESNext, target: ScriptTarget.ES2022 },
+  }).outputText;
+  const out = compileModule(js, { generate: "server", filename: path.slice(dir.length) });
+  const outDir = ".svelte-kit/report-ssr";
+  mkdirSync(outDir, { recursive: true });
+  const file = `${process.cwd()}/${outDir}/${path.replace(/[^a-zA-Z0-9]+/g, "-")}.js`;
+  const from = `${process.cwd()}/${dir}`;
+  writeFileSync(
+    file,
+    out.js.code.replace(/(from\s+")\.\//g, (_m, head) => `${head}${from}`),
+  );
+  return (await import(pathToFileURL(file).href)) as M;
 };
 
 /**

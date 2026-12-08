@@ -11,9 +11,15 @@
    */
   interface Props {
     variant: "overlay" | "bar";
+    /**
+     * False on a thank-you page that couldn't confirm the order: the buyer
+     * may have paid, so the header doesn't lead back to the same cart
+     * (reddoorla/reddoor-website#431).
+     */
+    cart?: boolean;
   }
 
-  let { variant }: Props = $props();
+  let { variant, cart = true }: Props = $props();
 
   const LINKS = $derived([
     { label: "Portfolio", href: "/portfolio" },
@@ -39,7 +45,7 @@
             {link.label}
           </a>
         {/each}
-        <CartIndicator tone="light" />
+        {#if cart}<CartIndicator tone="light" />{/if}
       </nav>
       <nav aria-label="Main, small screens" class="flex w-full gap-5 md:hidden">
         {#each LINKS as link (link.href)}
@@ -71,7 +77,7 @@
             {link.label}
           </a>
         {/each}
-        <span class="pt-4 md:pt-0"><CartIndicator /></span>
+        {#if cart}<span class="pt-4 md:pt-0"><CartIndicator /></span>{/if}
       </nav>
       <nav aria-label="Main, small screens" class="flex w-full gap-5 pb-2 md:hidden">
         {#each LINKS as link (link.href)}
