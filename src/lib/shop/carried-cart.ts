@@ -10,7 +10,7 @@ import {
 } from "./types";
 
 // A cart carried entirely in its own id (a prefix + base64url JSON of its
-// variant ids, quantities and note), so it needs no server memory and survives
+// variant keys, quantities and note), so it needs no server memory and survives
 // a Netlify function's cold start; every change returns a cart with a new id,
 // which the browser keeps. The fixture shop and the Stripe shop both use it:
 // Stripe has no cart of its own (P1-139).
@@ -79,7 +79,8 @@ export function createCarriedCartAdapter(config: CarriedCartConfig): CommerceAda
         Buffer.from(cartId.slice(PREFIX.length), "base64url").toString("utf8"),
       );
       if (!raw || !Array.isArray(raw.lines) || typeof raw.note !== "string") return null;
-      // A hand-made id may repeat a variant; it becomes one line, as in a real cart.
+      // A hand-made id may repeat a key; it becomes one line, as in a real cart.
+      // (Two different keys for one variant stay two lines: reddoorla/reddoor-website#436.)
       const merged = new Map<string, number>();
       for (const l of raw.lines) {
         if (!Array.isArray(l) || typeof l[0] !== "string" || !Number.isInteger(l[1])) continue;
@@ -198,14 +199,14 @@ export function createCarriedCartAdapter(config: CarriedCartConfig): CommerceAda
       let lines = [...state.lines];
       for (const { lineId, quantity } of updates) {
         checkQuantity(quantity, true);
-        const variantId = lineKey(lineId);
-        if (!lines.some(([v]) => v === variantId)) {
+        const key = lineKey(lineId);
+        if (!lines.some(([k]) => k === key)) {
           throw new CartError("That item is no longer in your cart.", "LINE_NOT_FOUND");
         }
         lines =
           quantity === 0
-            ? lines.filter(([v]) => v !== variantId)
-            : lines.map(([v, q]) => [v, v === variantId ? quantity : q]);
+            ? lines.filter(([k]) => k !== key)
+            : lines.map(([k, q]) => [k, k === key ? quantity : q]);
       }
       return commit(await load(), state, { ...state, lines });
     },

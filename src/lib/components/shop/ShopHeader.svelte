@@ -6,7 +6,8 @@
    * Nicole's header for the shop pages (the operator, 11-30: decision 4B).
    * `overlay` is the shop page's: white "Reddoor Creative" over the masthead
    * (frame Shop 1). `bar` is the product and cart pages': the script Reddoor
-   * and three black links (frames Shop 2 and Shop 4). Both carry the cart.
+   * and three black links (frames Shop 2 and Shop 4). Both carry the cart,
+   * unless `cart` is false.
    * On a phone the links drop to a second row under the logo and the cart.
    */
   interface Props {
@@ -68,7 +69,12 @@
           class="block h-auto w-full"
         />
       </a>
-      <nav aria-label="Main" class="flex items-center gap-6.5 md:pt-5.75">
+      <!-- With no cart, the phone has nothing in this nav: it stays out of
+           the way rather than an empty landmark (review round 1). -->
+      <nav
+        aria-label="Main"
+        class="{cart ? 'flex' : 'hidden md:flex'} items-center gap-6.5 md:pt-5.75"
+      >
         {#each LINKS as link (link.href)}
           <a
             href={link.href}
