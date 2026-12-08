@@ -27,10 +27,11 @@
 /* No native scrollbar inside the page (the operator, 2026-12-08: "if it hasn't
    been styled it isn't intended"). A box that must still scroll when it can't
    fit (the cart drawer, the inquiry card on a short phone, the cart's note, and
-   the menu overlay itself below 383px of height or at 400% zoom) gets this
-   designed thin bar, which keeps the cue that more is below. The operator
-   picked it over hiding the bar, which left Checkout out of sight with no cue
-   (workspace decisions/2026-12-08-2054-nav-scrollbars-hidden-or-styled.md).
+   the menu overlay itself on a window under 383px tall, such as a laptop at
+   400% zoom) gets this designed thin bar, which keeps the cue that more is
+   below. The operator picked it over hiding the bar, which left Checkout out
+   of sight with no cue (workspace
+   decisions/2026-12-08-2054-nav-scrollbars-hidden-or-styled.md).
    The cue shows at rest only where the system draws classic scrollbars
    (Windows, Linux, macOS set to always show them); phones and default macOS
    overlay the bar while scrolling, as before. The values are proposals, Tim's

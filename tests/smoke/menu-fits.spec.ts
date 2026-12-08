@@ -16,17 +16,21 @@ const SIZES = [
   { width: 1000, height: 520 },
   { width: 390, height: 844 },
   { width: 844, height: 390 },
-  { width: 667, height: 375 },
   { width: 1000, height: 700, rootFontSize: 24 },
 ];
 
-// Below 383px of height the five links can't all show at once, so the overlay
-// itself scrolls. A laptop window at 400% zoom is this short: 1366x650 is about
-// 341x162, where a capped list was once an 8px strip with no link in sight.
-// Each link must still be reachable and wholly seen once focused.
+// Below 383px of height the menu leaves its centred box: the links sit under
+// the header, and when header and links together are taller than the window
+// (below about 300px) the overlay itself scrolls. A laptop window at 400% zoom
+// is this short: 1366x650 is about 341x162, where the capped list was once an
+// 8px strip with no link in sight. A visitor must reach every link by wheel or
+// touch, and see each one whole once focused. 667x375 is in this tier and fits
+// without scrolling; 360x200 is short enough that the old capped box could not
+// hold even one whole link.
 const SHORT_SIZES = [
   { width: 341, height: 162 },
-  { width: 360, height: 225 },
+  { width: 360, height: 200 },
+  { width: 667, height: 375 },
 ];
 
 async function hydrated(page: Page) {
@@ -59,6 +63,14 @@ async function expectEveryLinkReachable(page: Page) {
   await expect(dialog).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
   const links = dialog.getByRole("link").last().locator("xpath=..").getByRole("link");
+  // By wheel (or touch, which scrolls the same box): the last link comes into
+  // view. The overlay slides in, so wheel once it is wholly in place.
+  await expect(dialog).toBeInViewport({ ratio: 1 });
+  const box = (await page.viewportSize())!;
+  await page.mouse.move(box.width / 2, box.height / 2);
+  await page.mouse.wheel(0, 1000);
+  await expect(links.last()).toBeInViewport({ ratio: 1 });
+  // By keyboard: each link, once focused, is wholly seen.
   for (const link of await links.all()) {
     await link.focus();
     await expect(link).toBeInViewport({ ratio: 1 });
