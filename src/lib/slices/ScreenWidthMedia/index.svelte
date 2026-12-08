@@ -68,14 +68,17 @@
     "9/16": 16 / 9,
   };
   type Media = Content.ScreenWidthImageSlice["primary"];
-  const isVideo = (p: Media) =>
-    !!p.vimeoid || isFilled.linkToMedia(p.video_mp4) || isFilled.linkToMedia(p.video_mp4_mobile);
+  /** Drawn as a video: the same test the template's branch makes. */
+  const isVideo = (p: Media) => {
+    const v = videoFor(p.video_mp4, p.video_mp4_mobile, null, page.data.videos);
+    return !!(p.vimeoid || v.mp4 || v.mobileMp4);
+  };
   const ratioOf = (p: Media): number => {
     const set = ASPECT_RATIO[p.aspect ?? ""];
-    if (set) return set;
-    if (isVideo(p)) return 9 / 16;
-    const d = p.image?.dimensions;
-    return d && d.width > 0 ? d.height / d.width : 0;
+    if (isVideo(p)) return set ?? 9 / 16;
+    if (!isFilled.image(p.image)) return 0;
+    const d = p.image.dimensions;
+    return set ?? (d.width > 0 ? d.height / d.width : 0);
   };
   const heightPerWidth = $derived(ratioOf(slice.primary));
 

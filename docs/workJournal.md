@@ -2482,4 +2482,4 @@ Nicole's revised Revogen frame (RD-Portfolio `zlApYefRK3mp8TDedtUGDJ`, frame `11
 
 **What this does not deliver yet.** Prismic gets the two new fields only when `main` moves (maintenance's `prismic-models` workflow, `apply` job). So the captions and the pin are content that can be filled in only after #424 promotes, as a release the operator publishes. The old code ignores both fields, so the order of the two steps carries no risk.
 
-Gates: unit 93 files, 2,003 tests, five of them new (the caption over an image and over a video, a pin when asked, no pin when not asked, no pin on a video). svelte-check and lint are clean. The `@smoke` tier runs in CI.
+Gates: unit 93 files, 2,007 tests, nine of them new. svelte-check and lint are clean. The `@smoke` tier runs in CI.
