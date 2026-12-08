@@ -4034,7 +4034,7 @@ export interface ScreenWidthImageSliceDefaultPrimary {
 	 * caption (on the image) field in *ScreenWidthMedia → Default → Primary*
 	 *
 	 * - **Field Type**: Rich Text
-	 * - **Placeholder**: Optional. Set on the image, top left. Bold the lead-in, e.g. "Old Branding:"
+	 * - **Placeholder**: Optional, images only (not video). Set in black on the image, top left: light images only. Bold the lead-in, e.g. "Old Branding:"
 	 * - **API ID Path**: screen_width_image.default.primary.caption
 	 * - **Documentation**: https://prismic.io/docs/fields/rich-text
 	 */

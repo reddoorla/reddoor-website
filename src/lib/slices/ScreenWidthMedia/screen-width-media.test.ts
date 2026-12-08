@@ -35,7 +35,7 @@ vi.mock("$lib/components/ContentWidth/ContentWidth.svelte", async () => ({
   default: await ssr("src/lib/components/ContentWidth/ContentWidth.svelte"),
 }));
 
-const ScreenWidthMedia = await ssr<{ slice: unknown }>(
+const ScreenWidthMedia = await ssr<{ slice: unknown; slices?: unknown[]; index?: number }>(
   "src/lib/slices/ScreenWidthMedia/index.svelte",
 );
 
@@ -125,21 +125,24 @@ describe("ScreenWidthMedia sets an author's caption on the image", () => {
     expect(html).toContain("Old Branding: Generic and inconsistent");
   });
 
-  it("shows the caption over a video too", () => {
+  it("sets no caption on a video, whose player owns that corner", () => {
     state.page = { data: { videos: {} } };
     const html = render(ScreenWidthMedia, {
       props: { slice: { ...slice, primary: { ...slice.primary, caption: CAPTION } } },
     }).body;
 
-    expect(html).toContain("Old Branding: Generic and inconsistent");
+    expect(html).not.toContain("Old Branding");
   });
 });
 
 describe("ScreenWidthMedia pins an image for the next slice to slide over", () => {
-  const pinnedOf = (s: typeof slice) =>
-    render(ScreenWidthMedia, {
-      props: { slice: { ...s, primary: { ...s.primary, pinned: true } } },
+  /** Render `s` pinned, followed on the page by `next`. */
+  const pinnedOf = (s: { primary: object }, next: { slice_type: string } = imageSlice) => {
+    const pinnedSlice = { ...s, primary: { ...s.primary, pinned: true } };
+    return render(ScreenWidthMedia, {
+      props: { slice: pinnedSlice, slices: [pinnedSlice, next], index: 0 },
     }).body;
+  };
 
   it("pins an image when the author asks", () => {
     state.page = { data: { videos: {} } };
@@ -148,12 +151,34 @@ describe("ScreenWidthMedia pins an image for the next slice to slide over", () =
 
   it("does not pin an image the author left unpinned", () => {
     state.page = { data: { videos: {} } };
-    const html = render(ScreenWidthMedia, { props: { slice: imageSlice } }).body;
+    const html = render(ScreenWidthMedia, {
+      props: { slice: imageSlice, slices: [imageSlice, imageSlice], index: 0 },
+    }).body;
     expect(html).not.toContain("data-pinned");
   });
 
   it("does not pin a video, whose player needs the normal flow", () => {
     state.page = { data: { videos: {} } };
-    expect(pinnedOf(slice)).not.toContain("data-pinned");
+    const html = pinnedOf(slice);
+    expect(html).not.toContain("data-pinned");
+    // The pull-up margin is what would let the next slice cover the video.
+    expect(html).not.toContain("margin-bottom");
+  });
+
+  it("does not pin over a next slice that would slide under the image", () => {
+    state.page = { data: { videos: {} } };
+    const text = { slice_type: "rich_text", variation: "default", primary: { hide: false } };
+    const html = pinnedOf(imageSlice, text);
+    expect(html).not.toContain("data-pinned");
+    expect(html).not.toContain("margin-bottom");
+  });
+
+  it("does not pin as the last slice on the page", () => {
+    state.page = { data: { videos: {} } };
+    const lone = { ...imageSlice, primary: { ...imageSlice.primary, pinned: true } };
+    const html = render(ScreenWidthMedia, {
+      props: { slice: lone, slices: [lone], index: 0 },
+    }).body;
+    expect(html).not.toContain("data-pinned");
   });
 });

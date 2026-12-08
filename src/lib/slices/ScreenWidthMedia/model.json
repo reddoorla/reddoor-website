@@ -112,7 +112,7 @@
           "type": "StructuredText",
           "config": {
             "label": "caption (on the image)",
-            "placeholder": "Optional. Set on the image, top left. Bold the lead-in, e.g. \"Old Branding:\"",
+            "placeholder": "Optional, images only (not video). Set in black on the image, top left: light images only. Bold the lead-in, e.g. \"Old Branding:\"",
             "allowTargetBlank": false,
             "single": "paragraph,strong"
           }
@@ -122,7 +122,7 @@
           "config": {
             "label": "pinned",
             "placeholder_false": "scrolls normally",
-            "placeholder_true": "pinned: the next slice slides up over this image",
+            "placeholder_true": "pinned: the next slice, if it is a screen-width image, slides up over this image",
             "default_value": false
           }
         }

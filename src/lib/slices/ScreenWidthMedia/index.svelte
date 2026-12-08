@@ -9,7 +9,15 @@
   import { resolvePadding } from "$lib/utils/slicePadding";
   import ContentWidth from "$lib/components/ContentWidth/ContentWidth.svelte";
 
-  let { slice }: { slice: Content.ScreenWidthImageSlice } = $props();
+  let {
+    slice,
+    slices = [],
+    index = 0,
+  }: {
+    slice: Content.ScreenWidthImageSlice;
+    slices?: { slice_type: string; primary?: { hide?: boolean | null } }[];
+    index?: number;
+  } = $props();
 
   const backgroundColorString = $derived("bg-" + slice.primary.background);
 
@@ -65,38 +73,30 @@
   );
 
   /**
-   * Pinned: the image sticks while the next slice scrolls up over it
-   * (Revogen's old branding under the new, Figma 1190:8432). The section is
-   * one image taller than the image, and gives that height back with a
-   * negative bottom margin, so the next slice starts right under the image
-   * and the image stays stuck for exactly one image height of scroll. The
-   * next slice paints over it because it is later in the page and positioned
-   * (`relative`). An image taller than the screen sticks by its bottom edge.
-   * A pinned video does not pin: its player needs the normal flow.
+   * Pinned: the image sticks for one image height while the next slice scrolls
+   * over it (spacer plus negative margin). Only a next screen-width image pins
+   * it: that slice is `relative`, so it paints over the sticky image, and a
+   * slice that is not would sit under it. `clip`, not `hidden`: `hidden` makes
+   * the section the scroll container and nothing sticks. A video never pins.
    */
+  const nextVisible = $derived(slices.slice(index + 1).find((s) => !s.primary?.hide));
   const pinned = $derived(
     !!slice.primary.pinned &&
+      nextVisible?.slice_type === "screen_width_image" &&
+      Number.isFinite(heightPerWidth) &&
       heightPerWidth > 0 &&
       !(slice.primary.vimeoid || video.mp4 || video.mobileMp4),
   );
+  /** The pull-up: the spacer, plus the bottom padding the next slice would start below. */
+  const pullUp = $derived(`calc(-100vw * ${heightPerWidth}${pad.padBottom ? " - 3rem" : ""})`);
 </script>
-
-{#snippet caption(top: string)}
-  {#if isFilled.richText(slice.primary.caption)}
-    <div class="absolute inset-x-0 {top} z-20 text-black [&_p]:text-base [&_strong]:font-bold">
-      <ContentWidth class="relative">
-        <PrismicRichText field={slice.primary.caption} />
-      </ContentWidth>
-    </div>
-  {/if}
-{/snippet}
 
 <SliceSection
   {slice}
-  class="w-full relative {pinned ? 'overflow-clip' : 'overflow-hidden'} {pad.padTop
-    ? 'pt-12'
-    : ''} {pad.padBottom ? 'pb-12' : ''} {backgroundColorString}"
-  style={pinned ? `margin-bottom: calc(-100vw * ${heightPerWidth})` : undefined}
+  class="w-full relative overflow-clip {pad.padTop ? 'pt-12' : ''} {pad.padBottom
+    ? 'pb-12'
+    : ''} {backgroundColorString}"
+  style={pinned ? `margin-bottom: ${pullUp}` : undefined}
 >
   {#if slice.primary.vimeoid || video.mp4 || video.mobileMp4}
     <PrismicImage
@@ -128,15 +128,14 @@
       allow="autoplay; fullscreen;"
       class="{videoAspectClass} relative z-10 mx-auto w-screen object-cover"
     />
-    {@render caption(pad.padTop ? "top-22" : "top-10")}
   {:else}
     <div
       class={pinned ? "sticky" : "relative"}
-      style={pinned ? `top: min(0px, calc(100lvh - 100vw * ${heightPerWidth}))` : undefined}
+      style={pinned ? `top: min(0px, calc(100svh - 100vw * ${heightPerWidth}))` : undefined}
       data-pinned={pinned || undefined}
     >
       <PrismicImage
-        class="w-screen object-cover {aspectClass} {pinned ? 'block' : ''}"
+        class="w-screen object-cover {aspectClass}"
         field={slice.primary.image}
         imgixParams={{ auto: ["format", "compress"], fit: "max", w: MAX_IMAGE_W }}
         widths={[640, 960, 1280, 1920, 2560]}
@@ -144,7 +143,15 @@
         loading="lazy"
         decoding="async"
       />
-      {@render caption("top-10")}
+      {#if isFilled.richText(slice.primary.caption)}
+        <div
+          class="pointer-events-none absolute inset-x-0 top-10 z-10 text-black [&_p]:text-base [&_strong]:font-bold"
+        >
+          <ContentWidth class="relative">
+            <PrismicRichText field={slice.primary.caption} />
+          </ContentWidth>
+        </div>
+      {/if}
     </div>
     {#if pinned}
       <div aria-hidden="true" style="height: calc(100vw * {heightPerWidth})"></div>
