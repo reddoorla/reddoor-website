@@ -92,6 +92,19 @@ function readTotals(session: Any): StripeTotals | null {
 const FAILED = "Payment couldn't be started. Please try again.";
 
 /**
+ * The buyer's name, email and billing address come from Nicole's fields and
+ * are passed to `confirm()`, so the Payment Element must not collect them as
+ * well. In test mode on 12-08 Stripe refused the confirm otherwise: "You
+ * passed billingAddress.name to confirm(), but Payment Element may also be
+ * collecting this field. To avoid double collecting billing details, pass
+ * fields.billingDetails.name=never when creating the Payment Element."
+ * (reddoorla/reddoor-website#432).
+ */
+export const PAYMENT_ELEMENT_OPTIONS = {
+  fields: { billingDetails: { name: "never", email: "never", address: "never" } },
+} as const;
+
+/**
  * Starts a session for this cart and mounts Stripe's fields into the two
  * elements given. Safe to call again (a retry): the last call wins.
  */
@@ -155,7 +168,7 @@ export async function startStripeCheckout(
     stripeCheckout.totals = readTotals(session);
     stripeCheckout.canConfirm = !!session?.canConfirm;
 
-    checkout.createPaymentElement().mount(mounts.payment);
+    checkout.createPaymentElement(PAYMENT_ELEMENT_OPTIONS).mount(mounts.payment);
     const express = checkout.createExpressCheckoutElement();
     // A wallet collects its own email and addresses, and confirms here.
     // Stripe.js doesn't await this handler, so it settles every path itself:

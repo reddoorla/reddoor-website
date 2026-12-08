@@ -2470,6 +2470,49 @@ The PR body has each step.
 - All six of the brief's mutations went red, and so did each fix from rounds 8 and 9 when removed.
 - Unit tests: 93 files, 1,998 tests. Shop smoke: 48. svelte-check and lint are clean.
 
+## 2026-12-08 — The shop's first run against Stripe: Place Order was refused on every card (#433)
+
+The shop on Stripe (#429) went through nine review rounds, and nothing in it had ever run against Stripe. The operator put test keys into the cloud environment on Tue 12-08, and this session ran #432's checklist against them on a local build, from 10:12am to 10:35am PT. It made six test Products with `metadata.handle`, an $8.00 flat Shipping Rate (`shr_1UkStoIPED1zDSX8fXwBL5tg`, a placeholder amount), and a test webhook endpoint for staging, `we_1UkT9wIPED1zDSX8TIaaI1VU`. The endpoint is created disabled, because staging has no secret yet.
+
+**The defect no review could have found.** Every card order failed at Place Order with Stripe's own message: "You passed billingAddress.name to confirm(), but Payment Element may also be collecting this field… pass fields.billingDetails.name=never". The page hands `confirm()` the name, email and billing address from Nicole's fields. That design was right, but the Payment Element was still set to collect them too, and Stripe's JS reference never says the two can't overlap. With `name`, `email` and `address` set to `"never"`:
+
+- a 4242 card order completed. Stripe's record reads `complete`/`paid`, $28.00 USD, with "Test Buyer" and ZIP 90012 as the card's billing details;
+- `4000 0025 0000 3155` passed its 3-D Secure challenge;
+- `4000 0000 0000 0002` showed "Your card has been declined." and kept the buyer on the page.
+
+Nine rounds of reasoning about Stripe's reference had all assumed the confirm call was the safe part.
+
+**Measured rather than read.**
+
+- What `update*` returns, which the reference doesn't show: `{type: "success", session}`, or `{type: "error", error: {message, code}}` for a bad value ("Your email address is incomplete.", `incompleteEmail`). An integration mistake throws an `IntegrationError` instead; a Canadian address hit `allowed_countries`. The code handles both, and it only ever sends "US".
+- `session.total` carries `total.amount` "$28.00", `shippingRate.amount` "$8.00" and `taxExclusive.amount` "$0.00", the exact keys `readTotals` reads.
+- Every session came back with `ui_mode: elements`, `usd`, and `adaptive_pricing.enabled: false`. The account's API version is `2026-11-18.endive`.
+- No CSP violation came from our pages. The one logged came from inside Stripe's own 3-D Secure frame (`img-src 'self'` refusing a `data:` image); our policy allows both.
+
+**Two fixes the issues asked for.**
+
+- **#430.** A cart line now keys on the Product id, through a new optional `Variant.key`, and resolves to the Product's current default Price on each read. I checked it against Stripe: re-pricing Signature Shirt to $22 while a cart held it kept the line at $22.00. A later shirt order charged the shirt's third Price id.
+- **#431.** The thank-you page's "couldn't confirm" state hides the header cart. That is the issue's first option, and it is partial: the footer's Shop link and the Back button still reach the same cart.
+
+**What couldn't be done here, and why.**
+
+- The Stripe CLI couldn't be installed: `npm install -g @stripe/cli`, and then a local install, were both refused by the session's permission classifier. So `stripe trigger` and `stripe listen` were never available.
+- The webhook was proven with a real `checkout.session.completed` event, signed locally the way Stripe documents (200 and `order paid: #XXXQ2SSJ 28.00 USD`; a wrong secret gave 400). Stripe's own delivery waits on staging getting a secret.
+- A cancelled Klarna redirect couldn't be scripted, because test mode sends the buyer to Klarna's own playground login. I reproduced the return to the thank-you page with the open session's real id. A lookup failure was reproduced by blocking `api.stripe.com` inside a second dev server's process. Setting `HTTPS_PROXY` to a dead port did not block it, because the container's egress doesn't follow that variable.
+- Apple Pay and Google Pay need HTTPS and a registered domain.
+
+**A belief corrected.** #432's lookup-failure box expected a "Return to Shopping" button. That state has had none since round 5; the footer is the way out.
+
+**Test infrastructure.** `ssrModule` in the SSR harness strips a `.svelte.ts` module's types with TypeScript, then compiles it with Svelte's `compileModule` (which reads JavaScript only). So the browser-side checkout code has a unit test for the first time. Each of the six mutations in #433's table turned a test red.
+
+**Review.** Round 1 (Opus, wiring / defensive / language) was minors only, so clean.
+
+- Folded in: two stale comments, a variable name, and an empty "Main" nav landmark on phones when the cart is hidden.
+- Filed as #436: carts saved with a Price id are never re-keyed, and two keys for one variant stay two lines. Neither can exist outside test runs yet.
+- Also filed, #434: `pushState` is deprecated in SvelteKit.
+
+Unit: 95 files, 2,003 tests. svelte-check and lint are clean.
+
 ## 2026-12-08 — A screen-width image can carry a caption, and can pin while the next slice slides over it (Revogen, branch `claude/revogen-slide-over`)
 
 Nicole's revised Revogen frame (RD-Portfolio `zlApYefRK3mp8TDedtUGDJ`, frame `1190:8432`) sets two captions on full-bleed images. The first is "Old Branding: Generic and inconsistent", and the second is "New Branding: Standing out in a sea of beige and blue." On scroll, the new-branding image slides up over the old one. That morning the case study went out as a content-only Prismic release. The operator saw that the captions and the slide-over were missing, and chose to build them here and ship them with the reddoorla/reddoor-website#424 promotion.

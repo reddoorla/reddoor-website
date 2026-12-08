@@ -119,8 +119,9 @@
   </CheckoutShell>
 {:else if data.lookupFailed}
   <!-- Stripe couldn't be reached, or its answer couldn't be read: the buyer
-       may have paid, so no retry is offered (review round 5). -->
-  <CheckoutShell standalone>
+       may have paid, so no retry is offered (review round 5), and the header
+       carries no cart to pay for again (#431). -->
+  <CheckoutShell standalone headerCart={false}>
     <h1
       class="font-serif text-[40px] leading-[1.25] font-normal text-primary md:text-[60px]"
       data-order-unconfirmed
