@@ -59,7 +59,7 @@
    */
   const videoAspectClass = $derived(aspectClass || "aspect-video");
 
-  /** Height over width of the image as drawn: the author's aspect, else the file's. */
+  /** Height over width as drawn: the author's aspect, else the file's (a video's default is 16/9). */
   const ASPECT_RATIO: Record<string, number> = {
     square: 1,
     "4/3": 3 / 4,
@@ -67,25 +67,33 @@
     "16/9": 9 / 16,
     "9/16": 16 / 9,
   };
-  const dims = $derived(slice.primary.image?.dimensions);
-  const heightPerWidth = $derived(
-    ASPECT_RATIO[slice.primary.aspect ?? ""] ?? (dims ? dims.height / dims.width : 0),
-  );
+  type Media = Content.ScreenWidthImageSlice["primary"];
+  const isVideo = (p: Media) =>
+    !!p.vimeoid || isFilled.linkToMedia(p.video_mp4) || isFilled.linkToMedia(p.video_mp4_mobile);
+  const ratioOf = (p: Media): number => {
+    const set = ASPECT_RATIO[p.aspect ?? ""];
+    if (set) return set;
+    if (isVideo(p)) return 9 / 16;
+    const d = p.image?.dimensions;
+    return d && d.width > 0 ? d.height / d.width : 0;
+  };
+  const heightPerWidth = $derived(ratioOf(slice.primary));
 
   /**
    * Pinned: the image sticks for one image height while the next slice scrolls
-   * over it (spacer plus negative margin). Only a next screen-width image pins
-   * it: that slice is `relative`, so it paints over the sticky image, and a
-   * slice that is not would sit under it. `clip`, not `hidden`: `hidden` makes
-   * the section the scroll container and nothing sticks. A video never pins.
+   * over it (spacer plus negative margin). The next visible slice must be a
+   * screen-width image or video at least as tall: it is `relative`, so it
+   * paints over the sticky image, and it covers all of it. Any other slice
+   * would sit under the image. `clip`, not `hidden`: `hidden` makes the
+   * section the scroll container and nothing sticks. A video never pins.
    */
   const nextVisible = $derived(slices.slice(index + 1).find((s) => !s.primary?.hide));
   const pinned = $derived(
     !!slice.primary.pinned &&
-      nextVisible?.slice_type === "screen_width_image" &&
-      Number.isFinite(heightPerWidth) &&
       heightPerWidth > 0 &&
-      !(slice.primary.vimeoid || video.mp4 || video.mobileMp4),
+      !(slice.primary.vimeoid || video.mp4 || video.mobileMp4) &&
+      nextVisible?.slice_type === "screen_width_image" &&
+      ratioOf(nextVisible.primary as Media) >= heightPerWidth,
   );
   /** The pull-up: the spacer, plus the bottom padding the next slice would start below. */
   const pullUp = $derived(`calc(-100vw * ${heightPerWidth}${pad.padBottom ? " - 3rem" : ""})`);
@@ -93,9 +101,9 @@
 
 <SliceSection
   {slice}
-  class="w-full relative overflow-clip {pad.padTop ? 'pt-12' : ''} {pad.padBottom
-    ? 'pb-12'
-    : ''} {backgroundColorString}"
+  class="w-full relative {pinned ? 'overflow-clip' : 'overflow-hidden'} {pad.padTop
+    ? 'pt-12'
+    : ''} {pad.padBottom ? 'pb-12' : ''} {backgroundColorString}"
   style={pinned ? `margin-bottom: ${pullUp}` : undefined}
 >
   {#if slice.primary.vimeoid || video.mp4 || video.mobileMp4}

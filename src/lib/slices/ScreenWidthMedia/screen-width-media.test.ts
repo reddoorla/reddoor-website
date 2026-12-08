@@ -146,7 +146,10 @@ describe("ScreenWidthMedia pins an image for the next slice to slide over", () =
 
   it("pins an image when the author asks", () => {
     state.page = { data: { videos: {} } };
-    expect(pinnedOf(imageSlice)).toContain("data-pinned");
+    const html = pinnedOf(imageSlice);
+    expect(html).toContain("data-pinned");
+    // The pull-up is what lets the next slice start under the image and slide over it.
+    expect(html).toContain("margin-bottom");
   });
 
   it("does not pin an image the author left unpinned", () => {
@@ -180,5 +183,22 @@ describe("ScreenWidthMedia pins an image for the next slice to slide over", () =
       props: { slice: lone, slices: [lone], index: 0 },
     }).body;
     expect(html).not.toContain("data-pinned");
+  });
+
+  it("looks past a hidden slice to the next one the visitor sees", () => {
+    state.page = { data: { videos: {} } };
+    const pinnedSlice = { ...imageSlice, primary: { ...imageSlice.primary, pinned: true } };
+    const hidden = { slice_type: "rich_text", variation: "default", primary: { hide: true } };
+    const html = render(ScreenWidthMedia, {
+      props: { slice: pinnedSlice, slices: [pinnedSlice, hidden, imageSlice], index: 0 },
+    }).body;
+    expect(html).toContain("data-pinned");
+  });
+
+  it("does not pin over a next image too short to cover it", () => {
+    state.page = { data: { videos: {} } };
+    const short = { ...imageSlice, primary: { ...imageSlice.primary, aspect: "16/9" } };
+    const tall = { ...imageSlice, primary: { ...imageSlice.primary, aspect: "3/4" } };
+    expect(pinnedOf(tall, short)).not.toContain("data-pinned");
   });
 });
