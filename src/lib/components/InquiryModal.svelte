@@ -882,7 +882,7 @@
 
   <div class="inquiry-wrap" transition:scale={{ duration: motionDuration, start: 0.97 }}>
     <div
-      class="inquiry scrollbar-hidden"
+      class="inquiry scrollbar-designed"
       role="dialog"
       aria-modal="true"
       aria-labelledby="inquiry-title"

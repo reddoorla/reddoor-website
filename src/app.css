@@ -25,14 +25,28 @@
 @source inline("h-[40vw]");
 
 /* No native scrollbar inside the page (the operator, 2026-12-08: "if it hasn't
-   been styled it isn't intended"). A box that must still scroll on a short
-   screen (the menu's links, the cart drawer, the inquiry card) hides its bar,
-   as the page itself does below. Wheel and Tab still scroll it (measured); touch
-   scrolling is not changed by hiding a bar, but was not measured. */
-@utility scrollbar-hidden {
-  scrollbar-width: none;
+   been styled it isn't intended"). A box that must still scroll when it can't
+   fit (the cart drawer, the inquiry card on a short phone, the menu's links
+   below ~383px of height or at 400% zoom) gets this designed thin bar, which
+   keeps the cue that more is below. The operator picked it over hiding the
+   bar, which left Checkout out of sight with no cue (workspace
+   decisions/2026-12-08-2054-nav-scrollbars-hidden-or-styled.md). The values
+   are proposals, Tim's to restyle: the site's text grey at 40% on no track.
+   Chromium 121+, Firefox and Safari 18.2+ read the two standard properties;
+   older Safari reads the ::-webkit- rules. */
+@utility scrollbar-designed {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(109 110 113 / 0.4) transparent;
   &::-webkit-scrollbar {
-    display: none;
+    width: 4px;
+    height: 4px;
+  }
+  &::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  &::-webkit-scrollbar-thumb {
+    background: rgb(109 110 113 / 0.4);
+    border-radius: 9999px;
   }
 }
 

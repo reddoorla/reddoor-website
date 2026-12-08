@@ -76,7 +76,7 @@
     aria-hidden="true"
   ></div>
   <div
-    class="fixed top-0 right-0 z-50 flex h-dvh w-full flex-col justify-between overflow-y-auto scrollbar-hidden bg-white px-5 py-17.5 shadow-[0_0_24px_rgba(0,0,0,0.08)] sm:w-85"
+    class="fixed top-0 right-0 z-50 flex h-dvh w-full flex-col justify-between overflow-y-auto scrollbar-designed bg-white px-5 py-17.5 shadow-[0_0_24px_rgba(0,0,0,0.08)] sm:w-85"
     role="dialog"
     aria-modal="true"
     aria-labelledby="cart-drawer-title"

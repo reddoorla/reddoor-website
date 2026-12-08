@@ -246,7 +246,7 @@
     </div>
 
     <div
-      class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 flex max-h-[calc(100dvh-192px)] flex-col items-center gap-[32px] overflow-x-hidden overflow-y-auto scrollbar-hidden px-4 py-[4px] md:gap-[40px] md:[@media(height>820px)]:py-[6px] [@media(660px<height<=820px)]:gap-[32px] [@media(544px<height<=660px)]:gap-[16px] [@media(491px<height<=544px)]:gap-[12px] [@media(height<=491px)]:gap-[0.4615em] [@media(height<=491px)]:text-[clamp(16px,calc((100dvh-204px)/11.173),26px)] opacity-85"
+      class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 flex max-h-[calc(100dvh-192px)] flex-col items-center gap-[32px] overflow-x-hidden overflow-y-auto scrollbar-designed px-4 py-[4px] md:gap-[40px] md:[@media(height>820px)]:py-[6px] [@media(660px<height<=820px)]:gap-[32px] [@media(544px<height<=660px)]:gap-[16px] [@media(491px<height<=544px)]:gap-[12px] [@media(height<=491px)]:gap-[0.4615em] [@media(height<=491px)]:text-[clamp(16px,calc((100dvh-204px)/11.173),26px)] opacity-85"
     >
       {#each NAV_LINKS as item (item.href)}
         {@const isActive =
