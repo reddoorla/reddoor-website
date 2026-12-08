@@ -20,6 +20,12 @@ export interface ShopImage {
 
 export interface Variant {
   id: string;
+  /**
+   * What a carried cart stores for this variant, when `id` can change under
+   * it: a Stripe line is the Product's id, because re-pricing a Product gives
+   * it a new default Price id (reddoorla/reddoor-website#430). Else the id.
+   */
+  key?: string;
   title: string;
   availableForSale: boolean;
   price: Money;

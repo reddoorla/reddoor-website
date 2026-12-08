@@ -10,8 +10,9 @@ import type { Cart, CommerceAdapter, Product, ShopImage } from "./types";
 //    Price (one-time, USD). A Product's `active` flag takes it out of the shop;
 //    `metadata.sold_out = "true"` keeps it listed but unbuyable, as the fixture
 //    shop's Red Door is.
-//  - The cart is ours, carried in its own id (carried-cart.ts). It holds Price
-//    ids and quantities only; every read re-prices it from Stripe.
+//  - The cart is ours, carried in its own id (carried-cart.ts). It holds
+//    Product ids and quantities only (#430); every read re-prices each one
+//    from its Product's current default Price.
 //  - Paying is a Checkout Session in `ui_mode: "elements"`, whose line items
 //    name Stripe Price ids, so the amount charged is Stripe's own Price and
 //    never a figure the browser sent.
@@ -122,7 +123,15 @@ export function mapStripeProduct(node: Json): Product | null {
     price: money,
     availableForSale: available,
     variants: [
-      { id: String(price.id), title: "Default Title", availableForSale: available, price: money },
+      {
+        id: String(price.id),
+        // A cart keeps the Product, not the Price: re-pricing gives the
+        // Product a new default Price, and the line follows it (#430).
+        key: String(node.id),
+        title: "Default Title",
+        availableForSale: available,
+        price: money,
+      },
     ],
   };
 }

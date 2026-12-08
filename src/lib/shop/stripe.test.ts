@@ -77,7 +77,13 @@ describe("the Stripe catalogue", () => {
     const cards = products[0];
     expect(cards.price).toEqual({ amount: "20.00", currencyCode: "USD" });
     expect(cards.variants).toEqual([
-      { id: PRICE_CARDS, title: "Default Title", availableForSale: true, price: cards.price },
+      {
+        id: PRICE_CARDS,
+        key: "prod_PlayingCards",
+        title: "Default Title",
+        availableForSale: true,
+        price: cards.price,
+      },
     ]);
     expect(cards.images[0].url).toBe("https://files.stripe.com/links/MDB8YWNjdF8xcards");
     // The archived price's product is never listed.
@@ -161,6 +167,38 @@ describe("the Stripe shop's cart", () => {
     expect(err).toBeInstanceOf(CartError);
     expect(err.code).toBe("NOT_FOUND");
     expect(await shop.getProduct("mug")).toBeNull();
+  });
+
+  it("keeps a line when its product is re-priced, at the new price (reddoorla/reddoor-website#430)", async () => {
+    const before = createStripeAdapter({ secretKey: KEY, fetch: fakeStripe().fetch });
+    const saved = await before.createCart([{ variantId: PRICE_CARDS, quantity: 2 }]);
+    // Stripe Prices can't be edited: re-pricing is a new default Price on the
+    // same Product, with the old one archived.
+    const NEW_PRICE = "price_1QcArDs2200aBcDeFgHiJkLm";
+    const repriced = {
+      ...PRODUCTS_PAGE,
+      data: PRODUCTS_PAGE.data.map((p) =>
+        p.id === "prod_PlayingCards"
+          ? { ...p, default_price: { ...p.default_price, id: NEW_PRICE, unit_amount: 2200 } }
+          : p,
+      ),
+    };
+    const after = createStripeAdapter({ secretKey: KEY, fetch: fakeStripe(repriced).fetch });
+    const cart = await after.getCart(saved.id);
+    expect(cart?.lines).toHaveLength(1);
+    expect(cart?.lines[0].quantity).toBe(2);
+    // The line names the new Price, which is what checkout sends to Stripe.
+    expect(cart?.lines[0].variantId).toBe(NEW_PRICE);
+    expect(cart?.subtotal).toEqual({ amount: "44.00", currencyCode: "USD" });
+    // The visitor's changes still find the line.
+    const lineId = cart!.lines[0].id;
+    const updated = await after.updateLines(cart!.id, [{ lineId, quantity: 3 }]);
+    expect(updated.lines[0].quantity).toBe(3);
+    const added = await after.addLines(cart!.id, [{ variantId: NEW_PRICE, quantity: 1 }]);
+    expect(added.lines).toHaveLength(1);
+    expect(added.lines[0].quantity).toBe(3);
+    const removed = await after.removeLines(cart!.id, [lineId]);
+    expect(removed.lines).toHaveLength(0);
   });
 
   it("reads the catalogue once per request, however many cart calls it makes", async () => {
