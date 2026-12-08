@@ -9,12 +9,24 @@ import { test, expect, type Page } from "@playwright/test";
 // "Very large" is 24px), which the menu must not overflow under either.
 const SIZES = [
   { width: 1440, height: 900 },
+  { width: 800, height: 1000 },
   { width: 1000, height: 700 },
   { width: 1000, height: 600 },
+  { width: 1000, height: 545 },
   { width: 1000, height: 520 },
   { width: 390, height: 844 },
   { width: 844, height: 390 },
+  { width: 667, height: 375 },
   { width: 1000, height: 700, rootFontSize: 24 },
+];
+
+// Below 383px of height the five links can't all show at once, so the overlay
+// itself scrolls. A laptop window at 400% zoom is this short: 1366x650 is about
+// 341x162, where a capped list was once an 8px strip with no link in sight.
+// Each link must still be reachable and wholly seen once focused.
+const SHORT_SIZES = [
+  { width: 341, height: 162 },
+  { width: 360, height: 225 },
 ];
 
 async function hydrated(page: Page) {
@@ -24,22 +36,31 @@ async function hydrated(page: Page) {
 async function expectEveryLinkInView(page: Page) {
   const dialog = page.getByRole("dialog", { name: "Menu" });
   await expect(dialog).toBeVisible();
-  // The 1px overflow this guards against came from Besley's metrics, so measure
-  // with the web font in place, not its fallback.
+  // The 1px overflow this guards against came from the web font's metrics, so
+  // measure once fonts have settled. If a font fails to load, the fallback is
+  // measured, which must fit too.
   await page.evaluate(() => document.fonts.ready);
-  const besley = await page.evaluate(() =>
-    [...document.fonts].some(
-      (f) => f.family.replace(/"/g, "") === "Besley" && f.status === "loaded",
-    ),
-  );
-  expect(besley, "Besley has loaded").toBe(true);
-  const list = dialog.getByRole("link", { name: "Portfolio" }).locator("xpath=..");
+  // The list is the parent of the menu's last link (the first is the logo).
+  // A red here after a nav link is added or renamed means the list's spacing
+  // needs re-tuning for the new count, not that the link should go.
+  const list = dialog.getByRole("link").last().locator("xpath=..");
   const links = list.getByRole("link");
   // Nothing to scroll: the list's content fits its box.
   const overflow = await list.evaluate((el) => el.scrollHeight - el.clientHeight);
   expect(overflow, "the menu's links fit without scrolling").toBeLessThanOrEqual(0);
   // And each link is wholly visible, not cut off by the box or the viewport.
   for (const link of await links.all()) {
+    await expect(link).toBeInViewport({ ratio: 1 });
+  }
+}
+
+async function expectEveryLinkReachable(page: Page) {
+  const dialog = page.getByRole("dialog", { name: "Menu" });
+  await expect(dialog).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  const links = dialog.getByRole("link").last().locator("xpath=..").getByRole("link");
+  for (const link of await links.all()) {
+    await link.focus();
     await expect(link).toBeInViewport({ ratio: 1 });
   }
 }
@@ -79,5 +100,28 @@ test.describe("menu overlay fits its links", { tag: "@smoke" }, () => {
         await expectEveryLinkInView(page);
       });
     }
+  }
+});
+
+test.describe("menu overlay reaches every link on a very short window", { tag: "@smoke" }, () => {
+  for (const size of SHORT_SIZES) {
+    const label = `${size.width}x${size.height}`;
+
+    test(`home menu at ${label}`, async ({ page }) => {
+      await page.setViewportSize(size);
+      await page.goto("/");
+      await hydrated(page);
+      await page.getByRole("button", { name: "Open menu" }).last().focus();
+      await page.keyboard.press("Enter");
+      await expectEveryLinkReachable(page);
+    });
+
+    test(`site menu at ${label}`, async ({ page }) => {
+      await page.setViewportSize(size);
+      await page.goto("/about");
+      await hydrated(page);
+      await page.getByRole("button", { name: "Open menu" }).locator("visible=true").first().click();
+      await expectEveryLinkReachable(page);
+    });
   }
 });

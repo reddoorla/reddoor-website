@@ -144,7 +144,7 @@
         </label>
         <textarea
           id="cart-note"
-          class="h-15 w-full resize-none border-[0.5px] border-[#545454] p-2 text-[11px] font-light"
+          class="scrollbar-designed h-15 w-full resize-none border-[0.5px] border-[#545454] p-2 text-[11px] font-light"
           maxlength="1000"
           bind:value={note}
           onfocus={() => (editingNote = true)}
