@@ -18,10 +18,11 @@
       primary: { hide?: boolean | null };
     };
     class?: string;
+    style?: string;
     animate?: boolean;
     children?: Snippet;
   }
-  let { slice, class: className = "", animate = false, children }: Props = $props();
+  let { slice, class: className = "", style, animate = false, children }: Props = $props();
 </script>
 
 {#if !slice.primary.hide}
@@ -30,6 +31,7 @@
     data-slice-type={slice.slice_type}
     data-slice-variation={slice.variation}
     class={className}
+    {style}
   >
     {@render children?.()}
   </section>

@@ -1,14 +1,23 @@
 <script lang="ts">
   import { MAX_IMAGE_W } from "$lib/images";
-  import { PrismicImage } from "@prismicio/svelte";
+  import { PrismicImage, PrismicRichText } from "@prismicio/svelte";
   import { asImageSrc, isFilled, type Content } from "@prismicio/client";
   import Video from "$lib/components/Video.svelte";
   import { videoFor } from "$lib/video/media";
   import { page } from "$app/state";
   import SliceSection from "$lib/components/SliceSection.svelte";
   import { resolvePadding } from "$lib/utils/slicePadding";
+  import ContentWidth from "$lib/components/ContentWidth/ContentWidth.svelte";
 
-  let { slice }: { slice: Content.ScreenWidthImageSlice } = $props();
+  let {
+    slice,
+    slices = [],
+    index = 0,
+  }: {
+    slice: Content.ScreenWidthImageSlice;
+    slices?: { slice_type: string; primary?: { hide?: boolean | null } }[];
+    index?: number;
+  } = $props();
 
   const backgroundColorString = $derived("bg-" + slice.primary.background);
 
@@ -49,13 +58,56 @@
    * placeholder.
    */
   const videoAspectClass = $derived(aspectClass || "aspect-video");
+
+  /** Height over width as drawn: the author's aspect, else the file's (a video's default is 16/9). */
+  const ASPECT_RATIO: Record<string, number> = {
+    square: 1,
+    "4/3": 3 / 4,
+    "3/4": 4 / 3,
+    "16/9": 9 / 16,
+    "9/16": 16 / 9,
+  };
+  type Media = Content.ScreenWidthImageSlice["primary"];
+  /** Drawn as a video: the same test the template's branch makes. */
+  const isVideo = (p: Media) => {
+    const v = videoFor(p.video_mp4, p.video_mp4_mobile, null, page.data.videos);
+    return !!(p.vimeoid || v.mp4 || v.mobileMp4);
+  };
+  const ratioOf = (p: Media): number => {
+    const set = ASPECT_RATIO[p.aspect ?? ""];
+    if (isVideo(p)) return set ?? 9 / 16;
+    if (!isFilled.image(p.image)) return 0;
+    const d = p.image.dimensions;
+    return set ?? (d.width > 0 ? d.height / d.width : 0);
+  };
+  const heightPerWidth = $derived(ratioOf(slice.primary));
+
+  /**
+   * Pinned: the image sticks for one image height while the next slice scrolls
+   * over it (spacer plus negative margin). The next visible slice must be a
+   * screen-width image or video at least as tall: it is `relative`, so it
+   * paints over the sticky image, and it covers all of it. Any other slice
+   * would sit under the image. `clip`, not `hidden`: `hidden` makes the
+   * section the scroll container and nothing sticks. A video never pins.
+   */
+  const nextVisible = $derived(slices.slice(index + 1).find((s) => !s.primary?.hide));
+  const pinned = $derived(
+    !!slice.primary.pinned &&
+      heightPerWidth > 0 &&
+      !(slice.primary.vimeoid || video.mp4 || video.mobileMp4) &&
+      nextVisible?.slice_type === "screen_width_image" &&
+      ratioOf(nextVisible.primary as Media) >= heightPerWidth,
+  );
+  /** The pull-up: the spacer, plus the bottom padding the next slice would start below. */
+  const pullUp = $derived(`calc(-100vw * ${heightPerWidth}${pad.padBottom ? " - 3rem" : ""})`);
 </script>
 
 <SliceSection
   {slice}
-  class="w-full relative overflow-hidden {pad.padTop ? 'pt-12' : ''} {pad.padBottom
-    ? 'pb-12'
-    : ''} {backgroundColorString}"
+  class="w-full relative {pinned ? 'overflow-clip' : 'overflow-hidden'} {pad.padTop
+    ? 'pt-12'
+    : ''} {pad.padBottom ? 'pb-12' : ''} {backgroundColorString}"
+  style={pinned ? `margin-bottom: ${pullUp}` : undefined}
 >
   {#if slice.primary.vimeoid || video.mp4 || video.mobileMp4}
     <PrismicImage
@@ -88,14 +140,32 @@
       class="{videoAspectClass} relative z-10 mx-auto w-screen object-cover"
     />
   {:else}
-    <PrismicImage
-      class="w-screen object-cover {aspectClass}"
-      field={slice.primary.image}
-      imgixParams={{ auto: ["format", "compress"], fit: "max", w: MAX_IMAGE_W }}
-      widths={[640, 960, 1280, 1920, 2560]}
-      sizes="100vw"
-      loading="lazy"
-      decoding="async"
-    />
+    <div
+      class={pinned ? "sticky" : "relative"}
+      style={pinned ? `top: min(0px, calc(100svh - 100vw * ${heightPerWidth}))` : undefined}
+      data-pinned={pinned || undefined}
+    >
+      <PrismicImage
+        class="w-screen object-cover {aspectClass}"
+        field={slice.primary.image}
+        imgixParams={{ auto: ["format", "compress"], fit: "max", w: MAX_IMAGE_W }}
+        widths={[640, 960, 1280, 1920, 2560]}
+        sizes="100vw"
+        loading="lazy"
+        decoding="async"
+      />
+      {#if isFilled.richText(slice.primary.caption)}
+        <div
+          class="pointer-events-none absolute inset-x-0 top-10 z-10 text-black [&_p]:text-base [&_strong]:font-bold"
+        >
+          <ContentWidth class="relative">
+            <PrismicRichText field={slice.primary.caption} />
+          </ContentWidth>
+        </div>
+      {/if}
+    </div>
+    {#if pinned}
+      <div aria-hidden="true" style="height: calc(100vw * {heightPerWidth})"></div>
+    {/if}
   {/if}
 </SliceSection>
