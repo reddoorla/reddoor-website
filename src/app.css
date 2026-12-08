@@ -27,7 +27,8 @@
 /* No native scrollbar inside the page (the operator, 2026-12-08: "if it hasn't
    been styled it isn't intended"). A box that must still scroll on a short
    screen (the menu's links, the cart drawer, the inquiry card) hides its bar,
-   as the page itself does below; it still scrolls by wheel, touch and focus. */
+   as the page itself does below. Wheel and Tab still scroll it (measured); touch
+   scrolling is not changed by hiding a bar, but was not measured. */
 @utility scrollbar-hidden {
   scrollbar-width: none;
   &::-webkit-scrollbar {
