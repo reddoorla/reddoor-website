@@ -163,7 +163,7 @@
 
 {#if isOverlayVisible}
   <div
-    class="w-screen h-lvh fixed inset-0 bg-paper z-50 overflow-hidden"
+    class="w-screen h-lvh fixed inset-0 bg-paper z-50 overflow-hidden [@media(height<383px)]:h-dvh [@media(height<383px)]:w-auto [@media(height<383px)]:overflow-y-auto [@media(height<383px)]:scrollbar-designed [@media(height<383px)]:scroll-py-6"
     transition:fly={{ y: "-100%" }}
     role="dialog"
     aria-modal="true"
@@ -190,7 +190,7 @@
     </div>
 
     <div
-      class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 flex max-h-[calc(100dvh-12rem)] flex-col items-center gap-8 overflow-x-hidden overflow-y-auto px-4 py-1 md:gap-10 [@media(660px<height<=820px)]:gap-8 [@media(544px<height<=660px)]:gap-4 [@media(height<=544px)]:gap-3 opacity-85"
+      class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 flex max-h-[calc(100dvh-192px)] flex-col items-center gap-[32px] overflow-x-hidden overflow-y-auto scrollbar-designed [@media(height<383px)]:static [@media(height<383px)]:translate-none [@media(height<383px)]:max-h-none [@media(height<383px)]:pb-6 px-4 py-[4px] md:gap-[40px] md:[@media(height>820px)]:py-[6px] [@media(660px<height<=820px)]:gap-[32px] [@media(544px<height<=660px)]:gap-[16px] [@media(491px<height<=544px)]:gap-[12px] [@media(height<=491px)]:gap-[0.4615em] [@media(height<=491px)]:text-[clamp(16px,calc((100dvh-204px)/11.173),26px)] opacity-85"
     >
       {#each NAV_LINKS as item (item.href)}
         {@const isActive =
@@ -200,7 +200,7 @@
         <a
           href={item.href}
           onclick={() => (isOverlayVisible = false)}
-          class="relative text-primary py-2 whitespace-nowrap font-['Besley'] text-[40px] md:text-[60px] [@media(660px<height<=820px)]:text-[40px] [@media(544px<height<=660px)]:text-[32px] [@media(height<=544px)]:text-[26px] leading-tight after:content-[''] after:absolute after:left-0 after:right-0 after:bottom-0 after:h-[1.5px] after:bg-primary after:origin-left after:transition-transform after:duration-300 after:ease-out {isActive
+          class="relative text-primary py-[8px] [@media(height<=491px)]:py-[0.3077em] whitespace-nowrap font-['Besley'] text-[40px] md:text-[60px] [@media(660px<height<=820px)]:text-[40px] [@media(544px<height<=660px)]:text-[32px] [@media(491px<height<=544px)]:text-[26px] [@media(height<=491px)]:text-[1em] leading-tight after:content-[''] after:absolute after:left-0 after:right-0 after:bottom-0 after:h-[1.5px] after:bg-primary after:origin-left after:transition-transform after:duration-300 after:ease-out {isActive
             ? 'after:scale-x-100'
             : 'after:scale-x-0 hover:after:scale-x-100'}"
         >

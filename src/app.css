@@ -24,6 +24,41 @@
 @source inline("md:w-1/2");
 @source inline("h-[40vw]");
 
+/* No native scrollbar inside the page (the operator, 2026-12-08: "if it hasn't
+   been styled it isn't intended"). A box that must still scroll when it can't
+   fit (the cart drawer, the inquiry card on a short phone, the cart's note, and
+   the menu overlay itself on a window under 383px tall, such as a laptop at
+   400% zoom) gets this designed thin bar, which keeps the cue that more is
+   below. The operator picked it over hiding the bar, which left Checkout out
+   of sight with no cue (workspace
+   decisions/2026-12-08-2054-nav-scrollbars-hidden-or-styled.md).
+   The cue shows at rest only where the system draws classic scrollbars
+   (Windows, Linux, macOS set to always show them); phones and default macOS
+   overlay the bar while scrolling, as before. The values are proposals, Tim's
+   to restyle: the site's text grey at 40% on no track, faint by design.
+   The standard pair sits behind @supports (scrollbar-color): Safari 18.2 to
+   26.1 reads scrollbar-width but not scrollbar-color, and any standard value
+   turns its ::-webkit- rules off, which would leave a system-grey bar. So
+   Chromium 121+, Firefox and Safari 26.2+ read the standard pair, and older
+   Safari and Blink read the ::-webkit- rules. */
+@utility scrollbar-designed {
+  @supports (scrollbar-color: auto) {
+    scrollbar-width: thin;
+    scrollbar-color: rgb(109 110 113 / 0.4) transparent;
+  }
+  &::-webkit-scrollbar {
+    width: 4px;
+    height: 4px;
+  }
+  &::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  &::-webkit-scrollbar-thumb {
+    background: rgb(109 110 113 / 0.4);
+    border-radius: 9999px;
+  }
+}
+
 :root {
   --transition-fast-slow: cubic-bezier(0.5, 0, 0, 1);
 }
