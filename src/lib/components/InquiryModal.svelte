@@ -454,14 +454,23 @@
    * instances mounted a keyed one would otherwise resume from the same params
    * and pop its own dialog alongside the unkeyed instance's. The STRIP is not
    * gated the same way — see below.
+   *
+   * `inquire=1` is the other link this answers: one that opens the pop-up for
+   * a visitor who has given us nothing yet (Tim's email drip, 2026-12-04). It
+   * opens frame one, empty, exactly as clicking an Inquire CTA would. When the
+   * same link also carries a usable address, the resume above wins unchanged;
+   * when its address does not parse (the CRM's literal `{{contact.email}}` in a
+   * test send), it still opens, and the bad address is not shown back to them.
+   * It is stripped with the rest, so a reload does not pop the dialog again.
    */
-  const LINK_PARAMS = ["email", "full_name", "name", "phone"] as const;
+  const LINK_PARAMS = ["email", "full_name", "name", "phone", "inquire"] as const;
 
   onMount(() => {
     const p = page.url.searchParams;
     const linkEmail = (p.get("email") ?? "").trim();
     const linkName = (p.get("full_name") ?? p.get("name") ?? "").trim();
     const linkPhone = (p.get("phone") ?? "").trim();
+    const askedToOpen = (p.get("inquire") ?? "").trim() === "1";
     // Unconditional, so even a malformed link leaves nothing in the URL bar —
     // and unconditional on triggerKey too: a page could someday mount only
     // keyed instances (a future /digital page with its own data-inquire CTAs,
@@ -476,8 +485,12 @@
     if (triggerKey) return;
 
     // An address we cannot use is not a resume — fall through to the normal
-    // page, rather than opening a modal over it for no reason.
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(linkEmail)) return;
+    // page, rather than opening a modal over it for no reason. Unless the link
+    // asked for the pop-up outright: then it opens as a CTA click opens it.
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(linkEmail)) {
+      if (askedToOpen) show();
+      return;
+    }
 
     resetSession();
     openedAt = Date.now();
@@ -869,7 +882,7 @@
 
   <div class="inquiry-wrap" transition:scale={{ duration: motionDuration, start: 0.97 }}>
     <div
-      class="inquiry"
+      class="inquiry scrollbar-designed"
       role="dialog"
       aria-modal="true"
       aria-labelledby="inquiry-title"

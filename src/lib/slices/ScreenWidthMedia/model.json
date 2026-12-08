@@ -107,6 +107,24 @@
             "options": ["free", "square", "4/3", "3/4", "16/9", "9/16"],
             "default_value": "free"
           }
+        },
+        "caption": {
+          "type": "StructuredText",
+          "config": {
+            "label": "caption (on the image)",
+            "placeholder": "Optional, images only (not video). Set in black on the image, top left: light images only. Bold the lead-in, e.g. \"Old Branding:\"",
+            "allowTargetBlank": false,
+            "single": "paragraph,strong"
+          }
+        },
+        "pinned": {
+          "type": "Boolean",
+          "config": {
+            "label": "pinned",
+            "placeholder_false": "scrolls normally",
+            "placeholder_true": "pinned: the next slice, if it is a screen-width image, slides up over this image",
+            "default_value": false
+          }
         }
       },
       "items": {}

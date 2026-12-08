@@ -872,6 +872,106 @@ test("a link with no usable address just shows the page", { tag: "@smoke" }, asy
   await expect.poll(() => new URL(page.url()).search).toBe("");
 });
 
+// ── A link that opens the pop-up with no address (`?inquire=1`) ──────────
+//
+// Tim's email drip (#rd-clients-by-design, 2026-12-04) links to the offer page
+// and needs the questionnaire already up when it lands. Its readers have given
+// us nothing yet, so there is no address to resume from: the link opens the
+// pop-up on frame one, empty, the same as clicking an Inquire CTA would. Its
+// CRM variant appends `&email={{contact.email}}`, which a test send renders as
+// the literal merge tag, so an address that does not parse must still open.
+
+const OPEN_LINK = `${PATH}?inquire=1&utm_source=email&utm_campaign=drip`;
+
+test(
+  "?inquire=1 opens the pop-up on its empty first frame",
+  { tag: "@smoke" },
+  async ({ page }) => {
+    const { calls } = await stubInquiry(page);
+    await gotoHydrated(page, OPEN_LINK);
+
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toBeVisible();
+    // Frame one, empty: where the visitor gives their address. Not the
+    // questions, which are only for someone whose address we already have.
+    await expect(dialog.locator("#inquiry-email")).toBeVisible();
+    await expect(dialog.locator("#inquiry-email")).toHaveValue("");
+    await expect(dialog.getByText("What problems are you experiencing?")).toHaveCount(0);
+    // Keyboard users start in the field it asks for, and Escape gets them out.
+    await expect(dialog.locator("#inquiry-email")).toBeFocused();
+    // Opening is not submitting: nothing reaches ingest until they press Inquire Now.
+    expect(calls).toEqual([]);
+
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  },
+);
+
+test("?inquire=1 opens exactly one pop-up, the page's own", { tag: "@smoke" }, async ({ page }) => {
+  // The fixture mounts three instances, two of them keyed. The link names no
+  // key, so only the unkeyed one answers it, as with a bare `#inquire` CTA.
+  await stubInquiry(page);
+  await gotoHydrated(page, OPEN_LINK);
+
+  await expect(page.getByRole("dialog")).toHaveCount(1);
+  // The A-101 question set is the unkeyed instance's; the keyed two run /digital's.
+  const dialog = page.getByRole("dialog");
+  await dialog.locator("#inquiry-email").fill("buyer@example.com");
+  await dialog.getByRole("button", { name: "Inquire Now" }).click();
+  await expect(
+    dialog.getByRole("heading", { name: /What problems are you experiencing\?/ }),
+  ).toBeVisible();
+});
+
+test(
+  "?inquire=1 leaves the address bar, keeping only the utm params",
+  { tag: "@smoke" },
+  async ({ page }) => {
+    // Stripped like the chase link's params, so a reload or a shared link does
+    // not pop the dialog again; utm_* stay because the CRM's attribution note
+    // is built from the `location.href` the modal posts.
+    await stubInquiry(page);
+    await gotoHydrated(page, OPEN_LINK);
+
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await expect.poll(() => new URL(page.url()).search).toBe("?utm_source=email&utm_campaign=drip");
+  },
+);
+
+test(
+  "?inquire=1 with an unrendered merge tag still opens, empty",
+  { tag: "@smoke" },
+  async ({ page }) => {
+    // The CRM variant of the drip link, as a test send renders it. Without
+    // `inquire` this address opens nothing (the chase-link block above); with
+    // it, the visitor gets frame one and the tag is never shown to them.
+    const { calls } = await stubInquiry(page);
+    await gotoHydrated(page, `${PATH}?inquire=1&email=%7B%7Bcontact.email%7D%7D`);
+
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.locator("#inquiry-email")).toBeVisible();
+    await expect(dialog.locator("#inquiry-email")).toHaveValue("");
+    await expect.poll(() => new URL(page.url()).search).toBe("");
+    expect(calls).toEqual([]);
+  },
+);
+
+test(
+  "?inquire=1 with a real address still resumes into the questions",
+  { tag: "@smoke" },
+  async ({ page }) => {
+    // The CRM variant once the merge tag renders: the chase-link resume wins,
+    // unchanged, so the address is not asked for twice or filed a second time.
+    const { calls } = await stubInquiry(page);
+    await gotoHydrated(page, `${PATH}?inquire=1&email=pat%40example.com`);
+
+    await expect(page.getByRole("dialog")).toHaveCount(1);
+    await expect(page.locator("#inquiry-email")).toHaveCount(0);
+    await expect(page.getByText("What problems are you experiencing?")).toBeVisible();
+    expect(calls).toEqual([]);
+  },
+);
+
 // ── The /digital funnel ─────────────────────────────────────────────────────
 //
 // A second InquiryModal instance on the fixtures page, opened by its own

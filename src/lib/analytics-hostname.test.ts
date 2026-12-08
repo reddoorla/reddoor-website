@@ -102,6 +102,8 @@ describe("analytics must not see a credential-bearing URL", () => {
     for (const href of [
       "https://reddoorla.com/audit/tok",
       "https://reddoorla.com/audit/tok/print",
+      // A paid order's session id unlocks the buyer's details (P1-139).
+      "https://reddoorla.com/shop/checkout/thank-you?session_id=cs_live_abc",
     ]) {
       const page = open(href);
       page.pointerdown();

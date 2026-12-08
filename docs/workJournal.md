@@ -2285,3 +2285,277 @@ Rounds: three. Rounds 1 and 2 were dirty, round 3 clean.
 reddoorla/reddoor-maintenance#2281 (COST-04) stops the paid stages after the analyze stage fails twice: the probes are not run and carry the producer's new skip message, "skipped — the analyze stage failed, so the paid stages were not run". The report's `SKIPPED` set is a hand-copied list of the producer's skip messages, so a message it does not know reads as a stage that ran and failed. Review round 1 of #2281 drove that path through `toReportView` and got "The visibility test ran on this audit and failed before it returned a result", which is false: it never ran. The message is now in the set, and `failed-stages.test.ts` pins that such a payload counts only `analyze` as failed and says the visibility test did not run (red before the line was added).
 
 No stored row changes: the message is new, so no row written before #2281 carries it. The copied list is the fragile part. A shared export would end this class of bug, but `AuditReport` is still untyped here (see `fetch.ts`), so it stays a copy for now.
+
+## 2026-11-30 — The Reddoor shop on a fixture store: shop, product, cart drawer and cart page, checkout closed until a store exists (#403, `claude/p1-135-shop`, P1-135)
+
+Tim called Nicole's shop prototype "good to produce" on 11-30, and the operator had already settled the platform on 11-18: Shopify Basic, headless, with our own SvelteKit pages and Shopify's hosted checkout. No Shopify store exists yet, and opening one is the operator's, so the build stops at the checkout hand-off. A small commerce adapter has two implementations. The Shopify one speaks the Storefront API's GraphQL shapes and is unit-tested against replies recorded from Shopify's documentation (`storefront-recorded.ts`). The fixture one serves placeholder products from a file and is used whenever `SHOPIFY_STORE_DOMAIN` and `SHOPIFY_STOREFRONT_TOKEN` are unset, and with them unset Checkout says "not open yet" and goes nowhere. Connecting a store is two Netlify variables and no rebuild. The shop is reachable only by URL on `staging`, `noindex`, with no link from the live navigation; both of those changes are the operator's.
+
+**Design calls.** The red is the site's `primary`, not Nicole's #E31937. "Remove" uses `muted`, because her #BBBDBF is 1.9:1 on white. The filter icon is left out, because its hidden row would hold the portfolio's categories. Frames Shop 5 to 9 are not built. There are no phone frames, so the 390px layouts are ours and are for Nicole to review, with the darker masthead.
+
+**Measured numbers.** The masthead's white text over the product photo, at its worst pixel, was 1.3:1 for the header and 1.7:1 for the tagline. With the scrim it is 5.05:1 and 3.87:1, checked at 390, 1280 and 1440px. A lighter scrim, tried first, left the header at 3.77:1 and was dropped.
+
+**Beliefs corrected on contact.**
+
+- Shopify reports a sold-out add as a warning (`MERCHANDISE_OUT_OF_STOCK`) with `userErrors` empty and the line kept at quantity 0, not as an error.
+- Shopify re-checks every line on every mutation, so a warning can name a line the change never touched. Round 6 stopped such a warning from refusing the change. Round 7 found that this traded a false refusal for silence, because Shopify zeroes that line and the cart filters zero lines out. The change now comes back with a notice naming the product.
+- The fixture's cart-id limit had to be counted in UTF-8 bytes, not characters: a non-Latin note passed a character count.
+- The first contrast probe measured its own text. The page's fade-in was still running when the probe set `color: transparent`, so it read 1.1:1 where the background was 5:1. Only a negative control (no scrim, 1.27:1) caught it.
+- Checkout's gate took four rounds to get right.
+  - Round 3 used a "last change failed" flag, which rounds 4 and 5 each found wrong in a different direction.
+  - Round 5 judged a press by the message on screen. Every upstream failure says the same thing, so round 6 counts failures instead.
+  - Round 6 read the failed note to retry at the press. The browser fires the field's `blur` before the button's `click`, so the newer note was already queued ahead of it and the older one saved over it. Round 7 reads the note when its turn comes.
+  - A close counter could not tell that a note save started after the drawer closed, because closing blurs the field. Asking whether the drawer is open when the failure lands could tell.
+- Round 8's major was not in any round's fix. It was in the first read of the cart, written in round 1. A 502 on that read left the cart looking empty for the whole visit, because `load` ran once, on mount. It now runs on every navigation until one read succeeds.
+
+**Defects that hid.**
+
+- A smoke test can pass vacuously. Round 4's upsell test counted the drawer's buttons before the drawer had rendered, read 0, and checked nothing; only its control exposed it.
+- Round 8 found the same thing in an absence check. "No alert after Escape" passed under its own control in one full run of three, because it could come true before the closed drawer's message reached the page. It now waits for focus to return to Add to Cart.
+
+**Rounds and accounting.** Eight review rounds, each three Opus lenses (cart correctness; security and robustness; accessibility, UI and conventions), and all eight dirty. Rounds 6, 7 and 8 were each run on the operator's answer at a stop. After round 8 he chose to land with its fix unreviewed (workspace `decisions/2026-12-01-0253-p1-135-shop-round-8-stop.md`). Every finding has a test that fails without its fix, and the PR body's mutation table holds 46 rows, all caught on `588292f`. The mutation script lived in a session scratchpad and was rebuilt from that table three times. Three rows (1c, 2 and 4b) were rebuilt in session 3 as mutations different from the ones first run. R5d was rebuilt wrongly once in round 8: it put the notice above the header, so nothing covered it. Minors are filed as #404 to #410, not fixed. The work took four sessions, at about $77 at list price: $34.36, $17.00, $16.92 and about $9 for round 8.
+
+## 2026-12-01 — A "Back to shop" link on every product page (#411, `feat/shop-back-link`, P1-135)
+
+The operator, on 11-30 at about 7:15pm PT: "we need some way to go back to the reddoor shop page from the product pages". On a product page, the shop header's script logo goes to the home page, not the shop, and its links go to Portfolio, About and Meet with Us. Frame Shop 2 draws no back link either, so a visitor on a product could reach the shop again only with the browser's back button. The fix is one plain `<a href="/shop">` reading "← Back to shop", above the title. It works without JavaScript and is in the tab order. The header's `LINKS` and the live navigation are untouched, because a "Shop" nav link is the operator's call.
+
+**Design call, for Nicole.** It uses the kit's grey `#545454` light link (7.5:1 on white), underlined on hover and on keyboard focus, at 14px rather than "View cart"'s 11px, because it sits beside a 30px serif title. At 390px the page stacks photo first (`flex-col-reverse`), so the link sits under the photo, not at the top of the screen. It is still the first stop after the header in tab order. Screenshots at both widths are in the PR body.
+
+**The instrument.** Three smoke tests: Enter on the focused link on an in-stock and a sold-out product, and a click with JavaScript off at 390px. Four mutations turned them red: the href changed to `/`, the link removed, the link hidden on sold-out products (only that test went red), and `tabindex="-1"`. The last mutation is the review's contribution. Two of the three Opus lenses found on their own that `locator.focus()` focuses a `tabindex="-1"` link too, so the first "by keyboard" test could not tell whether Tab reaches the link. The test now checks `tabIndex >= 0` first.
+
+**Rounds.** One round, minors only, so clean. That minor and two nits (an unused data attribute, a comment that called the 14px link "like View cart") were folded in. The accessibility lens also found that at 390px the gallery's Previous/Next buttons show above the info column but come after it in tab order. That was there before this PR and filed as #412. No fixture product has two photos, so nobody sees it yet. Session cost so far: about $5 at list price.
+
+## 2026-12-01 — Product page Tab order follows the phone layout, and Nicole's mockup photos on the fixture shop (#413, `fix/shop-gallery-order-and-photos`, closes #412, P1-135)
+
+On a phone the product page stacked with `flex-col-reverse`, so the photo showed above Add to Cart while its Previous/Next buttons came after Add to Cart in the DOM. Tab reached them last (#412). No visitor could see it, because every fixture product had one photo and the arrows show only with two. The operator asked for the fix and for more placeholder photos. Those were already in Nicole's file: frame Shop 1 has mockups for the poster, the shirt (worn and hanging) and the Yeti mug, at nodes `1242:59` to `1242:62`. The fixture's own comment said only the cards had a photo. That was true of the frames when #403 was built; the mockups sit in layers numbered after it.
+
+**The layout.** The DOM order is now the phone's: back link and title, photo, then description, price and buttons. On phones the title moves above the photo, our call, since there are no phone frames. At `lg` a grid of `260px minmax(0,1018px)` puts the text beside the photo. The text column's position was measured against live staging, element by element, at 1024, 1280 and 1440px on four products, and is identical. One thing differs on purpose: from 1024 to about 1279px the photo keeps the frame's 1018:573 ratio (604×340) instead of stretching to the text column's height (604×484), which flex had done.
+
+**Beliefs corrected on contact.**
+
+- "Desktop is unchanged" was first measured on the playing cards, the only product with a description. Round 1's accessibility lens found the price 14px higher on every other product: the description's 16px gap had become the column's padding. The column now takes 16px before a description and 30px straight to the price.
+- The arrows' contrast fix was first written down as 3:1 before it was measured. Measured, the first shadow gave 2.23:1, so it was strengthened to two stacked drop-shadows. The first measurement method was also wrong: a 2nd-to-98th percentile spread over the whole crop measures the photo, not what borders the arrow, and it read 18:1 over the worn shirt with or without the shadow. Round 2 measured the stroke against the 1-3px ring around it: 1.8:1 without the shadow and 3.7:1 (median) with it, over the hanging shirt's pale wall.
+- One mutation (the shirt back to one photo) did not apply the first time: a regex missed, and the test went red for some other reason. Only a grep count of 2 where 1 was expected showed it. It was rerun with a mutation that applied.
+
+**Rounds.** Two rounds, three Opus lenses each. Round 1 was dirty (the 14px gap, rated major), and every finding was fixed. Round 2 was clean, and its two comment nits were folded in. The photos were re-encoded at 1200px, q75, after round 1 flagged the worn shirt at 432 KB; it is now 217 KB, the rest 23 to 80 KB.
+
+## 2026-12-01 — Shop Pay beside Checkout, and Nicole's checkout frames Shop 5 to 9 with every integration greyed out (#414, `feat/shop-checkout-frames`, P1-135)
+
+The operator asked, at about 10:18am PT, to "add the shop pay button to the cart and do them all, match the desing to best of ability and just grey out the integrations for now". "Do them all" overrode the 11-30 decision to leave the checkout frames unbuilt. No Shopify store exists, so the shop runs on the fixture store and every part that would reach a store, a processor or a carrier is drawn as Nicole drew it and disabled, saying so in the frames' own type. With no store, Checkout now opens `/shop/checkout` (Shop 5) instead of saying the shop is not open. With a store connected it still goes to Shopify's hosted checkout, and these five pages become only a design reference. Shop 8 and 9, the thank-you and order status pages, are reachable only from "Preview the next step" under the disabled Place Order. They carry a design-preview banner, and since round 4 their headings say "design preview" to a screen reader too.
+
+**Shop Pay.** The button is a link to Shopify's cart permalink (`https://<store>/cart/<variant id>:<qty>,…?payment=shop_pay`). `src/lib/shop/shop-pay.ts` builds it from the cart's lines, turns a variant gid into its number, and refuses a bad id or quantity rather than guess. A permalink starts a new Shopify cart from the lines, so an order note does not carry over. Shopify's Shop Pay artwork zips sit behind a bot check, so the button follows Shopify's own shop-js v2 button: #5433EB, a 12px radius, and 50% opacity when disabled. White on that purple is 6.89:1. Where it sits beside Checkout is ours, for Nicole's review, since no frame draws it.
+
+**Beliefs corrected on contact.**
+
+- Round 2's test that Place Order "has no click handler" passed whether or not it had one. It read `Object.keys` on the element, and Svelte 5.59 keeps delegated handlers under a `Symbol('events')` key that `Object.keys` never lists. Round 3's accessibility lens caught it. The check now reads the Symbol store and is first proved on Checkout's `onclick`, a control that must show `click`. Mutations 4a and 4b (Place Order posts, or navigates) now go red at that check, not on timing. A check that has never been seen to fail is not yet a check.
+- Round 1 removed a fixed 300ms wait from a smoke test. The `@smoke` rules forbid it, and the state it waited for can be awaited directly.
+- A failed cart read once left a checkout page on "Loading…" for good (round 1), and again by a second path when the read failed with no message (round 2). `loadFailed` is now its own state, belonging to the page it failed on, with a Try again that keeps focus and the message through the retry.
+
+**Rounds.** Four rounds, three Opus lenses each (correctness; security and robustness; accessibility, UI and conventions). Rounds 1 to 3 were dirty, and every defect was fixed. Security was clean from round 2 on. Round 4 was clean: minors and nits only. The ones in files the PR touches were folded in, in `aaf8446`. The rest are #416 (a `beforeunload` can clear a failed read; the fix belongs in the shop layout). #415 is pre-existing on `staging`: a Checkout press waiting on a slow save still navigates after the visitor has moved on. Mutations 1 to 10 each turned a test red. The full `tests/smoke/shop.spec.ts` passes 46 of 46, and `pnpm test:unit` passes 1973.
+
+## 2026-12-01 — Shop in the site nav, the home menu and the footer; the menu overlay's type steps down with screen height (#419, `feat/shop-nav-footer`, P1-135)
+
+The operator, at about 12:10pm PT: "add shop to the footer and the nav". Shop (`/shop`) now sits before Meet With Us in `SITE_NAV_LINKS` and in the home page's own menu (`OpeningAnimation.svelte`), and after About in the footer. The industry pages' header nav (`INDUSTRY_NAV_LINKS`, Portfolio and About) gets no Shop link, though they share the footer, which now lists it. `/shop` stays `noindex` and out of the sitemap. The smoke test that held the shop unlinked ("the live site's pages carry no link to the shop") said it held only until the shop opened. It is replaced by "the site's nav and footer link to the shop", which checks the footer link and a non-footer link on `/about`, and the home menu's link.
+
+**Five links at 60px don't fit a laptop-height menu.** That was the whole cost of this PR. At 320×568, Portfolio ran up under the logo. On laptop windows the home menu, which opens at every width, lost its last link off the bottom. Each fix to the overlay drew the next finding:
+
+- Round 2 found that the round-1 cap (`max-h` with scrolling) hid Meet With Us with no sign the list scrolled, and clipped the home menu at heights where four links had fitted.
+- `f8d0b36` stepped the type down by screen height, and its commit message said every size fitted. Round 3 found that the 601–657px band still clipped at 40px. The sample sizes had skipped it, so the claim rested on no measurement of that band.
+- `90059d9` rewrote the tiers as non-overlapping ranges, so fractional heights under zoom (600.8px) land in one of them.
+- `6fb118c` moved the 32px tier's lower edge from 540 to 544px.
+
+The tiers now run: over 820px, 60px at md width (40px on phones); over 660 to 820px, 40px; over 544 to 660px, 32px; 544px and under, 26px. Gaps step 40/32/16/12px. Measured on the deploy preview, nothing scrolls from 540px of height up. Below about 490px, and on an 844×390 landscape phone, the list scrolls.
+
+**The industry menu shares the overlay, so it shrinks too.** Round 5 (accessibility) found this, while the PR body said the industry pages were left alone. That was the fifth dirty round. The operator chose "Let medtech shrink too" (workspace `decisions/2026-12-01-2046-p1-135-shop-nav-industry-menu.md`): no code change, only the body corrected.
+
+**Beliefs corrected on contact.**
+
+- The example that decision rested on was wrong. It said "/medtech at 1366×657, the links drop from 60px to 32px". Round 6, the asked check on the corrected body, found that every site "Open menu" button is `lg:hidden`. At 1024px wide and up, industry pages show inline links and never open the overlay. Measured on the deploy preview:
+  - `/medtech` has no visible Open menu at 1366×657 or 1366×900;
+  - it shrinks 60→40px at 900×700, 60→32px at 800×600, and 40→32px at 360×640;
+  - it stays 60px at 900×900.
+  - Only the home page's menu opens at every width. So the medtech change is narrower than the operator was told. He chose one more body round, then land (`decisions/2026-12-01-2058-p1-135-shop-nav-round-6-medtech-example.md`).
+- Mutation C (remove the home menu's Shop) stayed green until the test opened the home page's own menu. The home page renders the site nav too, so a site-nav link satisfied the check.
+- The home "Open menu" can't be clicked with reduced motion: the opening animation's mask covers it (#417, pre-existing). The test opens it by keyboard. #418: the site nav has no `<nav>` landmark, so the header check is loose.
+
+**Honest accounting.** One `@smoke` run at `f8d0b36` went red in `inquiry-modal.spec.ts` only because files were edited mid-run and the dev server reloaded. Run alone, that spec passed 32 of 32.
+
+**Rounds and gates.** Every round used three Opus lenses (correctness; security and robustness; accessibility, UI and conventions).
+
+- Rounds 1 to 5 were dirty. Round 6, the asked check on the body, was dirty on wording alone. Round 7, on the corrected body, was clean: wording minors only, folded into the body. Its correctness lens re-measured every /medtech example on the preview, with 1023×768 (opens) against 1024×768 (no Open menu) as the control. No code changed after round 5.
+- Security found no defect in any round.
+- Mutations A, B and C (each link removed) each turned the test red.
+- The full `@smoke` tier passes on `6fb118c`, 373 tests, and `pnpm lint` and `pnpm check` pass.
+- The spend was about $24.80 through round 6 (two sessions, read from `get_session`).
+
+## 2026-12-03 — The smoke config passes `--bypass-lock` to vite 8.4+ (reddoorla/reddoor-maintenance#2317)
+
+vite 8.4.0 refuses a second `vite dev` for the same project, whatever the port: "Found another Vite dev process for this project ... Pass --bypass-lock". This site's `playwright.config.ts` replaces the shared base's `webServer` whenever `REDDOOR_SMOKE_PORT` is set. That is the central smoke audit's path, and since reddoorla/reddoor-maintenance#613 also any run on a base new enough to set the port itself. So maintenance's fix (reddoorla/reddoor-maintenance#2315, reddoorla/reddoor-maintenance#2316) never reached it. The config now carries the smoke-suite recipe template's inline `viteHasCommandLock()` and appends ` --bypass-lock` only when the site's own `node_modules/vite` is 8.4 or later. vite 8.3 rejects the flag (`CACError: Unknown option --bypassLock`).
+
+Measured here on vite 8.4.0 with the site's own unflagged `vite dev` running: `reddoor-maint audit --only smoke` (maintenance 0.122.0 from source) failed in 4 s before the change and passed after it (418 s). The audit's summary truncates the error, but the 4-to-5-second failure is the lock's signature: on reddoorla/1836dig#76 the same before-run printed the lock message. That PR also carries the mutations: removing `${lockBypass}`, forcing the check false on 8.4, and forcing it true on 8.3.8 each went red. `reuseExistingServer` is left as it was.
+
+## 2026-12-04 — `?inquire=1` opens the inquiry pop-up with no email, for Tim's drip link (branch `claude/inquiry-popup-link`)
+
+Tim is building an email drip and asked in #rd-clients-by-design (7:16am and 1:39pm PT) for a link that lands on the offer page with the questionnaire already popped up. The modal could already open from a link, but only as the A-102-1 chase resume: `onMount` opened it only when `email` was a valid address, and then went straight to question one. A drip reader has given us nothing, so a link for them opened nothing. Tim's own attempt carried `email={{contact.email}}`, which a test send renders literally. That fails the email check, so it also opened nothing, which is what he saw.
+
+`inquire=1` now opens the unkeyed instance through `show()` with no arguments. That is the same path an Inquire CTA click takes, so the visitor lands on frame one, empty, with focus in the email field. The 2.5 s bot screen counts from the open, and nothing posts until they press Inquire Now. The name was chosen to match the trigger vocabulary already in use (`data-inquire`, `#inquire`). A valid `email` still wins and resumes into the questions unchanged, with or without `inquire`. An unparseable one opens frame one when `inquire=1` is present, and the bad address is never shown back. `inquire` joins the stripped params, so a reload does not pop the dialog again, and `utm_*` still survive into the `sourceUrl` the CRM attributes from. Keyed instances still return before the check, so the fixture's three mounts open one dialog.
+
+`/inquiry` carries `inquire` through its allowlisted redirect, but only as the literal `"1"`, after trimming. Review round 1 found that the redirect forwarded any non-empty value while the modal opened on an exact `"1"`. So `/medtech?inquire=1%20` stayed shut while `/inquiry?…&inquire=1%20` opened, and a 2 KB value was forwarded for nothing to read. Both sides now trim and agree on `"1"`.
+
+Tests: five new `@smoke` cases on the fixture, plus three on the redirect. One of those follows the real redirect to the published `/brand-friction-audit` page and checks the dialog opened. Its first draft used `funnel=medtech`, which is also the redirect's fallback, so it would have passed with the funnel ignored (round 1, tests lens). The brief's five mutations each turned tests red, both on the first cut and again after the round-1 fold:
+
+- ignoring `inquire`: 5 red;
+- opening at the questions: 4 red;
+- letting keyed instances answer: 5 red, with three dialogs on the page;
+- dropping it from the redirect: 3 red;
+- not stripping it: 3 red.
+
+Gates: `pnpm lint`, `pnpm check`, `pnpm test:unit` (1973 tests) and the full `@smoke` tier (380 passed, 6 skipped) were all green on the round-1 code. Both inquiry specs (51 tests) were green after the fold. There is no `pnpm verify` script here, though the brief named one.
+
+Review round 1 (three lenses, Opus) found only minors and nits, so it is clean. The folded items are the redirect/modal value agreement, the funnel in the end-to-end test, and a focus assertion tightened to `#inquiry-email`. Two were filed: reddoorla/reddoor-website#421 is a race in `stripQueryParams`, where an internal click inside the ~420 ms strip window leaves the params in the history entry, so Back would pop the dialog again; it is pre-existing and was not reproduced. reddoorla/reddoor-website#422 covers the synchronous "nothing posted on open" guards.
+
+## 2026-12-07 — The shop moves from Shopify to Stripe, paid on our own checkout pages (#429, `claude/p1-139-stripe-shop`, P1-139)
+
+The operator, at about 11:25am PT in the P1-139 research session: "saving the money is worth it right now, convert to stripe-only for now, especially since we can control the ui. We're not running a real store so the shopify losses are small". The decision is the workspace's `decisions/2026-12-07-1903-p1-139-link-checkout.md`.
+
+**No Stripe account exists, test mode included.** Everything Stripe-side was written from Stripe's reference pages, read 12-07. The recorded responses in `stripe-recorded.ts` each say which page they were shaped from. With no keys set (CI, staging, the preview) the shop is today's design walk-through, minus Shop Pay and PayPal. On the deploy preview at both 390 and 1280px, no step requests anything from Stripe, Link or Shopify.
+
+**Why Checkout Sessions in elements mode, not PaymentIntents.** Stripe's own guide says "Don't use the Payment Intent API unless the user explicitly asks". The deciding reason is that a session carries the order: its line items are Price ids, the shipping rate and tax apply on Stripe's side, and the address and receipt hang off it. That lets the thank-you page and the webhook read the real order with no database of ours. The browser never names a figure that is charged. Mutation 1 (send `price_data` from the cart) turns three tests red.
+
+**The cart is carried in its own id**, as the fixture's already was. That code was extracted into `carried-cart.ts` for both adapters. Netlify functions keep nothing between cold starts, and the brief allowed no store. **Availability** is Stripe's `active` flag (off leaves the shop) plus `metadata.sold_out`.
+
+**Defects the reviews caught, in the order found.**
+
+- Round 1:
+  - Checkout entered by client navigation keeps the previous document's CSP, so `/shop`'s policy would have blocked Stripe on the payment page. Checkout is now a full page load, and a smoke test checks the navigation response's own CSP.
+  - The thank-you `session_id`, which reads the buyer's details back, reached GA4.
+- Round 2: Review Order pressed while the session loaded left Place Order disabled for good, because the details had gone to a session that didn't exist yet.
+- Round 4: back from a cancelled redirect payment (Klarna, Cash App Pay), Stripe returns the buyer to `return_url` with an `open` session. The page showed Nicole's sample "Thank you for your order!" with `#0000562 (sample)`. It now says the order didn't go through.
+
+**Belief corrected on contact.**
+
+- Round 3's reviewer reported clean but could not spawn its lenses. A clean round with no lenses isn't the 3-lens review AUTONOMY.md asks for. The lenses, spawned directly as round 4, found a should-fix in each of two lenses.
+
+**Left by choice.**
+
+- reddoorla/reddoor-website#430: re-pricing a product in Stripe drops it from saved carts.
+- No rate limit on creating sessions.
+- A chunked webhook body is not bounded, beyond Netlify's request cap.
+
+**Go-live is the operator's, after the test-mode pass in reddoorla/reddoor-website#432:**
+
+1. open Stripe;
+2. create the products and a shipping rate;
+3. set the three keys in Netlify;
+4. create the webhook endpoint and set its secret;
+5. turn on receipts;
+6. register the payment-method domains for Apple Pay;
+7. decide on Stripe Tax;
+8. lift #424's hold.
+
+The PR body has each step.
+
+**Rounds and gates.** Nine rounds ran, all on Opus. Rounds 1, 2, 4, 5, 6, 8 and 9 were dirty, round 3 was minors only, and round 7 was clean.
+
+- Round 4 found a cancelled redirect payment showing the sample thank-you.
+- Round 5 found that round 4's fix told a buyer who may have paid that the order failed, whenever Stripe couldn't be read. That case now has its own "couldn't confirm" state, with no retry.
+- Round 6 found that round 5's "redundant" cut removed a real guard.
+- Round 7 was the one extra round the rule allows unasked, on round 6's one-line fix. A 🟡 PR does not land after it without the operator, so the landing waits on the decision file `decisions/2026-12-07-2025-p1-139-stripe-shop-land.md`.
+- reddoorla/reddoor-website#431 (a failed lookup still offers the cart from the header) was filed from round 6.
+- The operator chose a full eighth round. Its wiring and defensive lenses found that a paid buyer returning while Stripe was slow or down still got an error page, so round 5's "couldn't confirm" state was unreachable for the case it was written for. Two causes:
+  - the shop layout 503s every `/shop` page when the catalogue fails, the thank-you page included;
+  - the lookup had no shared deadline, and could outrun Netlify's 10s.
+- He chose to fix both and review the fix alone. Round 9 found my fix's own defect: I had wrapped the path read in `untrack` "so the layout doesn't rerun", but the read sat only in the failure branch, where tracking cost nothing. So SvelteKit kept the thank-you page's empty catalogue for the rest of the shop. Round 9 also found that the round-8 currency check would refuse a paid Adaptive Pricing order.
+- He chose to make those two one-line fixes and land without another round (`decisions/2026-12-07-2039-p1-139-stripe-shop-round-9.md`). The case made for it: every round since 4 had found something in the previous fix, always on paths that exist only with keys, and only a Stripe test-mode pass can check those against the real thing. That pass is the go-live checklist, reddoorla/reddoor-website#432.
+- The reviewers cost about $12.54 at list price over nine rounds, measured with the usage ledger.
+- All six of the brief's mutations went red, and so did each fix from rounds 8 and 9 when removed.
+- Unit tests: 93 files, 1,998 tests. Shop smoke: 48. svelte-check and lint are clean.
+
+## 2026-12-08 — The shop's first run against Stripe: Place Order was refused on every card (#433)
+
+The shop on Stripe (#429) went through nine review rounds, and nothing in it had ever run against Stripe. The operator put test keys into the cloud environment on Tue 12-08, and this session ran #432's checklist against them on a local build, from 10:12am to 10:35am PT. It made six test Products with `metadata.handle`, an $8.00 flat Shipping Rate (`shr_1UkStoIPED1zDSX8fXwBL5tg`, a placeholder amount), and a test webhook endpoint for staging, `we_1UkT9wIPED1zDSX8TIaaI1VU`. The endpoint is created disabled, because staging has no secret yet.
+
+**The defect no review could have found.** Every card order failed at Place Order with Stripe's own message: "You passed billingAddress.name to confirm(), but Payment Element may also be collecting this field… pass fields.billingDetails.name=never". The page hands `confirm()` the name, email and billing address from Nicole's fields. That design was right, but the Payment Element was still set to collect them too, and Stripe's JS reference never says the two can't overlap. With `name`, `email` and `address` set to `"never"`:
+
+- a 4242 card order completed. Stripe's record reads `complete`/`paid`, $28.00 USD, with "Test Buyer" and ZIP 90012 as the card's billing details;
+- `4000 0025 0000 3155` passed its 3-D Secure challenge;
+- `4000 0000 0000 0002` showed "Your card has been declined." and kept the buyer on the page.
+
+Nine rounds of reasoning about Stripe's reference had all assumed the confirm call was the safe part.
+
+**Measured rather than read.**
+
+- What `update*` returns, which the reference doesn't show: `{type: "success", session}`, or `{type: "error", error: {message, code}}` for a bad value ("Your email address is incomplete.", `incompleteEmail`). An integration mistake throws an `IntegrationError` instead; a Canadian address hit `allowed_countries`. The code handles both, and it only ever sends "US".
+- `session.total` carries `total.amount` "$28.00", `shippingRate.amount` "$8.00" and `taxExclusive.amount` "$0.00", the exact keys `readTotals` reads.
+- Every session came back with `ui_mode: elements`, `usd`, and `adaptive_pricing.enabled: false`. The account's API version is `2026-11-18.endive`.
+- No CSP violation came from our pages. The one logged came from inside Stripe's own 3-D Secure frame (`img-src 'self'` refusing a `data:` image); our policy allows both.
+
+**Two fixes the issues asked for.**
+
+- **#430.** A cart line now keys on the Product id, through a new optional `Variant.key`, and resolves to the Product's current default Price on each read. I checked it against Stripe: re-pricing Signature Shirt to $22 while a cart held it kept the line at $22.00. A later shirt order charged the shirt's third Price id.
+- **#431.** The thank-you page's "couldn't confirm" state hides the header cart. That is the issue's first option, and it is partial: the footer's Shop link and the Back button still reach the same cart.
+
+**What couldn't be done here, and why.**
+
+- The Stripe CLI couldn't be installed: `npm install -g @stripe/cli`, and then a local install, were both refused by the session's permission classifier. So `stripe trigger` and `stripe listen` were never available.
+- The webhook was proven with a real `checkout.session.completed` event, signed locally the way Stripe documents (200 and `order paid: #XXXQ2SSJ 28.00 USD`; a wrong secret gave 400). Stripe's own delivery waits on staging getting a secret.
+- A cancelled Klarna redirect couldn't be scripted, because test mode sends the buyer to Klarna's own playground login. I reproduced the return to the thank-you page with the open session's real id. A lookup failure was reproduced by blocking `api.stripe.com` inside a second dev server's process. Setting `HTTPS_PROXY` to a dead port did not block it, because the container's egress doesn't follow that variable.
+- Apple Pay and Google Pay need HTTPS and a registered domain.
+
+**A belief corrected.** #432's lookup-failure box expected a "Return to Shopping" button. That state has had none since round 5; the footer is the way out.
+
+**Test infrastructure.** `ssrModule` in the SSR harness strips a `.svelte.ts` module's types with TypeScript, then compiles it with Svelte's `compileModule` (which reads JavaScript only). So the browser-side checkout code has a unit test for the first time. Each of the six mutations in #433's table turned a test red.
+
+**Review.** Round 1 (Opus, wiring / defensive / language) was minors only, so clean.
+
+- Folded in: two stale comments, a variable name, and an empty "Main" nav landmark on phones when the cart is hidden.
+- Filed as #436: carts saved with a Price id are never re-keyed, and two keys for one variant stay two lines. Neither can exist outside test runs yet.
+- Also filed, #434: `pushState` is deprecated in SvelteKit.
+
+Unit: 95 files, 2,003 tests. svelte-check and lint are clean.
+
+## 2026-12-08 — A screen-width image can carry a caption, and can pin while the next slice slides over it (Revogen, branch `claude/revogen-slide-over`)
+
+Nicole's revised Revogen frame (RD-Portfolio `zlApYefRK3mp8TDedtUGDJ`, frame `1190:8432`) sets two captions on full-bleed images. The first is "Old Branding: Generic and inconsistent", and the second is "New Branding: Standing out in a sea of beige and blue." On scroll, the new-branding image slides up over the old one. That morning the case study went out as a content-only Prismic release. The operator saw that the captions and the slide-over were missing, and chose to build them here and ship them with the reddoorla/reddoor-website#424 promotion.
+
+**Belief corrected on contact.** I read the frame's prototype data (`get_interaction_context`) for the slide-over and found no scroll interaction. Its only motions are the logo's smart animate and the gradient's dissolve. Prototype data was the wrong instrument: the slide-over is a layout behaviour, and the operator had to name it. A full-bleed image in a comp with something stacked under it should be read as a possible pin.
+
+**How the pin works, measured.** A pinned image is `position: sticky` in a section one image height taller than the image, and the section gives that height back with a negative bottom margin, so the next slice starts directly under the image. At 1280×900 the old-branding image is 765px tall. It holds at `top: 0` from scroll 1536 to 2301, exactly 765px of scroll, while the next section's top climbs 765 → 513 → 260 → 0 over it. Then both scroll away together (at 2601 both tops read −300). At 390×844 the hold is 233px, the same arithmetic. Three things must hold for this to work. First, the section must be `overflow: clip`, not `hidden`: `hidden` makes the section the sticky element's scroll container, and it never sticks. Second, the page's own `overflow-x: clip` on `body` must not interfere, and it does not. Third, the next slice must paint over the image. It does because it comes later in the page and is positioned (`relative`). An image taller than the screen sticks by its bottom edge (`top: min(0px, 100svh − height)`), so all of it shows before the next slice covers it. A pinned video does not pin, because its player needs the normal flow.
+
+**The caption** is a one-paragraph rich text field (`paragraph,strong`), on images only. It is set 40px down at the content width in 16px black, with the bold lead-in as in the frame. It sits at `z-10`, under the fixed nav (`z-20`). Known rough edge: the nav is 48px tall at every width, so while the image is pinned at the top the nav covers the caption's top 8px. Tim's MarkUp can move it.
+
+**Three review rounds narrowed the pin.** Round 1 found that a pinned image painted over any next slice that is not positioned (RichText, LeadText, the red CTA band after the SliceZone) and hid that slice's top for good. So the pin now applies only when the next _visible_ slice is a screen-width image. SliceZone hands every slice `slices` and `index`, so a slice can see its neighbour. Round 2 found the same bug one slice further down: a next image _shorter_ than the pinned one leaves the pinned image's last strip over the slice after it. So the next slice must also be at least as tall per width. Round 3 found only minors: "is the next slice a video" now uses the same `videoFor` test the template draws with, and an image slice with no file counts as height 0. Round 1 also moved the caption from `z-20`, where it drew over the nav, and found that the "does not pin a video" test passed with the video rule deleted. Every guard added since then has a test that I watched fail with the guard removed.
+
+**What this does not deliver yet.** Prismic gets the two new fields only when `main` moves (maintenance's `prismic-models` workflow, `apply` job). So the captions and the pin are content that can be filled in only after #424 promotes, as a release the operator publishes. The old code ignores both fields, so the order of the two steps carries no risk.
+
+Gates: unit 93 files, 2,007 tests, nine of them new. svelte-check and lint are clean. The `@smoke` tier runs in CI.
+
+## 2026-12-08 — The menu shows no native scrollbar; boxes that can't fit get a designed thin one (#437, branch `claude/nav-menu-no-scrollbar`)
+
+The operator's rule, 12-08: "no native scrollbars within the page, if it hasn't been styled it isn't intended (this is a style rule) doesn't include the full page scrollbar." His screenshot showed the menu overlay at 1440×900 with a grey browser scrollbar beside Meet With Us. It was staging only: #419 added Shop as a fifth link and capped the list at `max-h-[calc(100dvh-12rem)]` with `overflow-y-auto` as a backstop. Two different things made that box scroll.
+
+**The 1px at 60px type, Chromium only.** Besley's content area is about 1.68em. Under `leading-tight` (1.25), the last link's glyphs hang about 0.215em, 4.9px at 60px, below the anchor's box. That is past the list's 4px padding, and Chrome counts the 1px as scrollable overflow, enough to draw a 15px classic scrollbar. WebKit doesn't count it. Neither the `::after` underline nor the transform was involved: each was ruled out by removing it. Six pixels of list padding at that tier absorbs it, and every link stays exactly where it was. `overflow-y: clip` on the links was tried first and abandoned: where a link's box ended on a fractional pixel, it shaved the lower half-pixel row of the 1.5px active underline, about 20% of its ink at 800×1000.
+
+**Short windows.** Under about 490px of height the five links at 26px didn't fit: 61, 101 and 116px over at 932×430, 844×390 and 667×375, in Chromium and WebKit alike. Below 491px the menu now scales as a whole. The font size is `clamp(16px, (100dvh − 204px) / 11.173, 26px)`, where 11.173em is five links of 1.8654em plus four 0.4615em gaps. Padding and gap are in em, so they keep the 26px tier's 8px and 12px proportions. It fits down to 383px (378.8px is the true edge; 383 keeps 4px of slack), at 20.2px type on 932×430 and 16.6px on 844×390. From 492px up it is pixel-identical to staging. The first cut tightened spacing from 500px down; round 1 caught that it changed a menu that already fit.
+
+**Rem against px.** The cap, gaps and padding were rem while the type is px, so a visitor with a 24px browser text size saw the list overflow by 135 to 162px. They are px now, identical at the default root.
+
+**Below 383px of height the overlay itself scrolls.** Round 2 found the case no one had measured. At 400% zoom on an ordinary laptop window (1366×650 becomes about 341×162 CSS px), `100dvh − 192px` is negative, so the capped list was its 8px of padding. No link was in sight, Tab moved focus into an 8px window, and there was no room for a thumb. Round 1 had measured 400% only at WCAG's 320×256 reference, where the box is 64px and looked merely tight. Below 383px the list now drops into flow under the header and the overlay scrolls, with scroll padding so a focused link lands whole. There the overlay spans the layout viewport rather than `100vw`, because at `100vw` its bar sat under the page's own 15px bar. Every menu link's position and size is identical to the previous head at 28 home/site menu and window-size pairs from 383px up. The first measurement of that said otherwise, because it read geometry mid-way through the overlay's `fly`, which still runs under reduced motion.
+
+**Hidden or designed: the operator's call.** The cart drawer, the inquiry card on a 375×560 phone, and the menu below 383px can't fit, so something must scroll. The first cut hid their bars. Round 1 showed that hiding left the drawer at 1280×530 ending in a gap that looked finished, with Checkout 269px below and no cue. The operator picked a designed thin bar (1:28pm PT): `scrollbar-designed` in `app.css`, the site's text grey at 40% on no track, proposals for Tim to restyle. It is faint, about 1.6 to 1.7:1 against paper and white. The cue shows at rest only with classic scrollbars; phones and default macOS overlay it while scrolling, as before.
+
+**Belief corrected: `scrollbar-width` is not harmless in Safari.** In WebKit, any standard scrollbar value turns the `::-webkit-scrollbar` rules off (`usesStandardScrollbarStyle`). Safari 18.2 to 26.1 reads `scrollbar-width` but not `scrollbar-color`, so the first designed version would have drawn a system-grey thin bar there, unstyled. The standard pair now sits behind `@supports (scrollbar-color: auto)`. That rests on WebKit source and MDN compat data; no macOS Safari was available to see it.
+
+**The sweep** crawled 19 routes at five sizes with real scrollbars (Chromium launched without `--hide-scrollbars`), plus the inquiry pop-up and the drawer with one to three items. It fixed the drawer, the inquiry card and the cart note's textarea. It listed without changing: the audit report's buyer-questions table, a horizontal bar on phones, where fitting it is a layout change to a prospect-facing page; the report's internal edit panel; and the contact and meeting-outcome textareas. The inquiry card's `100vh` cap can put its end below a phone's visible edge (#438).
+
+**The gate** is `tests/smoke/menu-fits.spec.ts`, 23 cases. At one size per height band and at the band edges, the list has nothing to scroll and every link is wholly in view. On very short windows (341×162, 360×200, 667×375) a wheel reaches the last link, and each link once focused is wholly seen. It waits for `document.fonts.ready` but never names Besley, so a font outage or a typeface change doesn't turn it red. Each guard was watched fail:
+
+- the pre-fix code at 1440×900 and 844×390;
+- dropping the 6px padding;
+- 26px instead of the clamp;
+- a rem cap;
+- the previous head's short-window cap (341×162 and 360×200);
+- a short-tier overlay that can't scroll, which only the wheel catches, because `focus()` scrolls an `overflow: hidden` box from code.
+
+Two instruments were wrong on first contact. 360×225 passed on the old code, because its 33px capped box still held one 29.8px link at a time. A synthetic touch swipe moved neither these boxes nor a plain `overflow: auto` control, so it was discarded, and touch scrolling is unmeasured. No gate can see a scrollbar at all, because headless Chromium hides them.
+
+Three Opus review rounds. Round 1 was dirty: the spacing change where the menu already fit, the underline clip, rem spacing, 400% zoom at 320×256, and the drawer's hidden Checkout. Round 2 was dirty: the 8px strip at laptop 400% zoom, and the Safari 18.2–26.1 bar. Round 3 found minors only, all in the test and comments, and they are folded in. On touch phones held sideways, `LandscapeModal` covers the site, so the short tier is mainly desktop zoom and short windows.

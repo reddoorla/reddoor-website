@@ -1,3 +1,4 @@
+import { mkdirSync, writeFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { render } from "svelte/server";
 import { ssr } from "$lib/report/ssr-test-harness";
@@ -10,7 +11,17 @@ vi.mock("$app/state", () => state);
 // The unit config has no Svelte plugin, so each component the slice imports is
 // compiled by the same harness as the slice. PrismicImage ships uncompiled
 // .svelte files, and only the <source> of the video matters here: a no-op does.
-vi.mock("@prismicio/svelte", () => ({ PrismicImage: () => {} }));
+// PrismicRichText is a folder of components the harness cannot compile, so a
+// stub prints the caption's plain text, which is what the caption tests read.
+vi.mock("@prismicio/svelte", async () => {
+  const stub = ".svelte-kit/report-ssr/rich-text-stub.svelte";
+  mkdirSync(".svelte-kit/report-ssr", { recursive: true });
+  writeFileSync(
+    stub,
+    `<script>import { asText } from "@prismicio/client"; let { field } = $props();</script><p>{asText(field)}</p>`,
+  );
+  return { PrismicImage: () => {}, PrismicRichText: await ssr(stub) };
+});
 vi.mock("$lib/components/VimeoEmbed.svelte", async () => ({
   default: await ssr("src/lib/components/VimeoEmbed.svelte"),
 }));
@@ -20,8 +31,11 @@ vi.mock("$lib/components/Video.svelte", async () => ({
 vi.mock("$lib/components/SliceSection.svelte", async () => ({
   default: await ssr("src/lib/components/SliceSection.svelte"),
 }));
+vi.mock("$lib/components/ContentWidth/ContentWidth.svelte", async () => ({
+  default: await ssr("src/lib/components/ContentWidth/ContentWidth.svelte"),
+}));
 
-const ScreenWidthMedia = await ssr<{ slice: unknown }>(
+const ScreenWidthMedia = await ssr<{ slice: unknown; slices?: unknown[]; index?: number }>(
   "src/lib/slices/ScreenWidthMedia/index.svelte",
 );
 
@@ -85,5 +99,106 @@ describe("ScreenWidthMedia plays the R2 file its build resolved", () => {
 
     expect(sourceSrcs(html)).toContain(PRISMIC_MP4);
     expect(html).not.toContain("media.reddoorla.com");
+  });
+});
+
+/** The same slice as a plain image: no video of any kind. */
+const imageSlice = {
+  ...slice,
+  primary: { ...slice.primary, video_mp4: null, loopvideo: false, aspect: "free" },
+};
+const CAPTION = [
+  {
+    type: "paragraph",
+    text: "Old Branding: Generic and inconsistent",
+    spans: [{ type: "strong", start: 0, end: 13 }],
+  },
+];
+
+describe("ScreenWidthMedia sets an author's caption on the image", () => {
+  it("shows the caption text", () => {
+    state.page = { data: { videos: {} } };
+    const html = render(ScreenWidthMedia, {
+      props: { slice: { ...imageSlice, primary: { ...imageSlice.primary, caption: CAPTION } } },
+    }).body;
+
+    expect(html).toContain("Old Branding: Generic and inconsistent");
+  });
+
+  it("sets no caption on a video, whose player owns that corner", () => {
+    state.page = { data: { videos: {} } };
+    const html = render(ScreenWidthMedia, {
+      props: { slice: { ...slice, primary: { ...slice.primary, caption: CAPTION } } },
+    }).body;
+
+    expect(html).not.toContain("Old Branding");
+  });
+});
+
+describe("ScreenWidthMedia pins an image for the next slice to slide over", () => {
+  /** Render `s` pinned, followed on the page by `next`. */
+  const pinnedOf = (s: { primary: object }, next: { slice_type: string } = imageSlice) => {
+    const pinnedSlice = { ...s, primary: { ...s.primary, pinned: true } };
+    return render(ScreenWidthMedia, {
+      props: { slice: pinnedSlice, slices: [pinnedSlice, next], index: 0 },
+    }).body;
+  };
+
+  it("pins an image when the author asks", () => {
+    state.page = { data: { videos: {} } };
+    const html = pinnedOf(imageSlice);
+    expect(html).toContain("data-pinned");
+    // The pull-up is what lets the next slice start under the image and slide over it.
+    expect(html).toContain("margin-bottom");
+  });
+
+  it("does not pin an image the author left unpinned", () => {
+    state.page = { data: { videos: {} } };
+    const html = render(ScreenWidthMedia, {
+      props: { slice: imageSlice, slices: [imageSlice, imageSlice], index: 0 },
+    }).body;
+    expect(html).not.toContain("data-pinned");
+  });
+
+  it("does not pin a video, whose player needs the normal flow", () => {
+    state.page = { data: { videos: {} } };
+    const html = pinnedOf(slice);
+    expect(html).not.toContain("data-pinned");
+    // The pull-up margin is what would let the next slice cover the video.
+    expect(html).not.toContain("margin-bottom");
+  });
+
+  it("does not pin over a next slice that would slide under the image", () => {
+    state.page = { data: { videos: {} } };
+    const text = { slice_type: "rich_text", variation: "default", primary: { hide: false } };
+    const html = pinnedOf(imageSlice, text);
+    expect(html).not.toContain("data-pinned");
+    expect(html).not.toContain("margin-bottom");
+  });
+
+  it("does not pin as the last slice on the page", () => {
+    state.page = { data: { videos: {} } };
+    const lone = { ...imageSlice, primary: { ...imageSlice.primary, pinned: true } };
+    const html = render(ScreenWidthMedia, {
+      props: { slice: lone, slices: [lone], index: 0 },
+    }).body;
+    expect(html).not.toContain("data-pinned");
+  });
+
+  it("looks past a hidden slice to the next one the visitor sees", () => {
+    state.page = { data: { videos: {} } };
+    const pinnedSlice = { ...imageSlice, primary: { ...imageSlice.primary, pinned: true } };
+    const hidden = { slice_type: "rich_text", variation: "default", primary: { hide: true } };
+    const html = render(ScreenWidthMedia, {
+      props: { slice: pinnedSlice, slices: [pinnedSlice, hidden, imageSlice], index: 0 },
+    }).body;
+    expect(html).toContain("data-pinned");
+  });
+
+  it("does not pin over a next image too short to cover it", () => {
+    state.page = { data: { videos: {} } };
+    const short = { ...imageSlice, primary: { ...imageSlice.primary, aspect: "16/9" } };
+    const tall = { ...imageSlice, primary: { ...imageSlice.primary, aspect: "3/4" } };
+    expect(pinnedOf(tall, short)).not.toContain("data-pinned");
   });
 });

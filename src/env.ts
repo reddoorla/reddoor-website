@@ -61,6 +61,41 @@ export const variables = defineEnvVars({
     description:
       "Meta Test Events code; set only while checking server events in Events Manager, then remove.",
   },
+  STRIPE_SECRET_KEY: {
+    schema: optional,
+    description:
+      "The shop's Stripe secret key (sk_live_… or sk_test_…). Server-side only. The shop runs on Stripe once this, STRIPE_PUBLISHABLE_KEY and STRIPE_SHIPPING_RATE are all set; with any of the three unset it serves its placeholder products and checkout says it is not open yet.",
+  },
+  STRIPE_PUBLISHABLE_KEY: {
+    schema: optional,
+    description:
+      "The Stripe publishable key (pk_live_… or pk_test_…) that loads Stripe's payment fields on the checkout's payment step. Not secret; handed to the page by the server only when the shop is on Stripe.",
+  },
+  STRIPE_SHIPPING_RATE: {
+    schema: optional,
+    description:
+      "The id (shr_…) of the Stripe Shipping Rate charged once per order: the shop's flat rate.",
+  },
+  STRIPE_WEBHOOK_SECRET: {
+    schema: optional,
+    description:
+      "The signing secret (whsec_…) of the Stripe webhook endpoint /api/shop/stripe-webhook. Unset, the endpoint refuses every delivery.",
+  },
+  STRIPE_AUTOMATIC_TAX: {
+    schema: optional,
+    description:
+      'Set to "on" to turn on Stripe Tax for checkout (0.5% a sale, and it needs a tax registration in Stripe). Unset, no tax is charged.',
+  },
+  SHOPIFY_STORE_DOMAIN: {
+    schema: optional,
+    description:
+      'Unused since the shop moved to Stripe (P1-139): the Shopify store, like "reddoor.myshopify.com", for the Shopify adapter kept in the code.',
+  },
+  SHOPIFY_STOREFRONT_TOKEN: {
+    schema: optional,
+    description:
+      "Unused since the shop moved to Stripe (P1-139): a private Storefront API token for the Shopify adapter kept in the code.",
+  },
   PRISMIC_HIDDEN_CONTENT: {
     schema: optional,
     description: 'Set to "show" on the staging site to show hide-tagged Prismic documents.',
