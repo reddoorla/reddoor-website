@@ -1228,6 +1228,9 @@
     max-width: 640px; /* the board's popup width */
     max-height: calc(100vh - 40px);
     overflow-y: auto;
+    /* Scrolls only on a short phone; no native bar inside the page (app.css,
+       `scrollbar-hidden`). */
+    scrollbar-width: none;
     /* The board's card: generous padding and a soft radius. */
     padding: 46px 52px 52px;
     border-radius: 24px;
@@ -1239,6 +1242,10 @@
       padding: 32px 24px 36px;
       border-radius: 16px;
     }
+  }
+
+  .inquiry::-webkit-scrollbar {
+    display: none;
   }
 
   .inquiry-close {
