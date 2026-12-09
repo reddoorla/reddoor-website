@@ -3,6 +3,13 @@
   <head>
     <meta charset="utf-8" />
     <link rel="icon" href="%sveltekit.assets%/favicon.png" />
+    <!--
+      Safari Favorites and iOS home screens read this, not the favicon; with
+      none they draw a letter tile. 180×180 and opaque: iOS fills alpha with
+      black. The red door on white matches the favicon (no name), from the same
+      path OpeningAnimation clips with, plus the window from reddoor_logo.png.
+    -->
+    <link rel="apple-touch-icon" href="%sveltekit.assets%/apple-touch-icon.png" />
 
     <!--
       Fonts load async so they don't block first paint (LCP). The media="print"
