@@ -20,7 +20,14 @@ test(
     // IHDR: width and height at 16 and 20, colour type at 25.
     expect(png.readUInt32BE(16)).toBe(180);
     expect(png.readUInt32BE(20)).toBe(180);
-    // 2 is truecolour and 0 greyscale; 4 and 6 carry alpha, 3 may (tRNS).
+    // 2 is truecolour and 0 greyscale; 4 and 6 carry alpha. Either of the
+    // two can still be made transparent by a tRNS chunk, so walk the chunks.
     expect([0, 2]).toContain(png[25]);
+    const chunks: string[] = [];
+    for (let at = 8; at < png.length; at += 12 + png.readUInt32BE(at)) {
+      chunks.push(png.toString("latin1", at + 4, at + 8));
+    }
+    expect(chunks).toContain("IEND");
+    expect(chunks).not.toContain("tRNS");
   },
 );
