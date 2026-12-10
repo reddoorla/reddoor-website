@@ -44,6 +44,8 @@ describe("/friction-score", () => {
     const data = run();
     expect(headers["x-robots-tag"]).toContain("noindex");
     expect(data.meta_robots).toContain("noindex");
-    expect(data.siteChrome).toBe(false);
+    // Its own header replaces the site nav; the site footer stays.
+    expect(data.siteNav).toBe(false);
+    expect(data).not.toHaveProperty("siteChrome");
   });
 });

@@ -89,8 +89,11 @@
 
   const siteChrome = $derived(page.data.siteChrome !== false);
   // The shop pages draw Nicole's header, with its cart, in place of these
-  // two bars (src/routes/shop); the footer stays the site's.
-  const siteNav = $derived(siteChrome && page.data.shopChrome !== true);
+  // two bars (src/routes/shop); the footer stays the site's. A page that draws
+  // its own header the same way (src/routes/friction-score) says `siteNav: false`.
+  const siteNav = $derived(
+    siteChrome && page.data.shopChrome !== true && page.data.siteNav !== false,
+  );
 
   const NAV_HEIGHT = 48;
   let heroBottom = $state<number | null>(Number.POSITIVE_INFINITY);

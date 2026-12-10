@@ -27,7 +27,8 @@ export const load: PageServerLoad = ({ setHeaders }) => {
   return {
     title: "Is your brand slowing down your next yes? | Reddoor Creative",
     meta_robots: "noindex, nofollow",
-    // The page draws its own header (wordmark and one CTA), not the site's.
-    siteChrome: false,
+    // The page draws its own header (wordmark and one CTA) in place of the
+    // site's nav; the footer stays the site's (the operator, 2026-12-10).
+    siteNav: false,
   };
 };

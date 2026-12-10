@@ -42,6 +42,24 @@ test(
 );
 
 test(
+  "the page has the site footer, not the site nav, and its wordmark goes home",
+  { tag: "@smoke" },
+  async ({ page }) => {
+    await page.goto(PATH);
+    await expect(page.locator("footer").last()).toBeVisible();
+    await expect(page.locator("footer").last().locator('a[href="/portfolio"]')).toBeAttached();
+    // The site nav's bars each carry a door link home; outside the footer,
+    // the only link home is the page's own wordmark.
+    const homeLinksOutsideFooter = await page.evaluate(
+      () =>
+        [...document.querySelectorAll('a[href="/"]')].filter((a) => !a.closest("footer")).length,
+    );
+    expect(homeLinksOutsideFooter).toBe(1);
+    await expect(page.getByRole("link", { name: "Reddoor Creative" })).toHaveAttribute("href", "/");
+  },
+);
+
+test(
   "the home page, nav and footer included, does not link to it",
   { tag: "@smoke" },
   async ({ page }) => {
