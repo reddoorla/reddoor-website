@@ -1,0 +1,251 @@
+<script lang="ts">
+  // The Brand Friction Scorecard certificate, Figma 5573:192 (997 × 721).
+  //
+  // It is laid out on the frame's own coordinates: every position is a
+  // percentage of the frame and every type size is in container-query width
+  // units (1cqw = 9.97px of the 997px design), so the certificate scales as one
+  // piece, from the tilted hero illustration to a full-width card, without a
+  // breakpoint. The paper and guilloché border are one optimised image
+  // (scorecard-paper.webp, exported from the frame's background layer); the
+  // score bar is drawn here, because it moves with the score.
+  import paper from "$lib/assets/friction-score/scorecard-paper.webp";
+  import {
+    BANDS,
+    bandLabel,
+    fillPercent,
+    frictionBand,
+    normaliseScore,
+  } from "$lib/friction-score/score";
+
+  interface Props {
+    name: string;
+    title: string;
+    /** An ISO date ("2026-12-12") or a Date; printed as "12 December 2026". */
+    date: string | Date;
+    /** The client's logo. Absent, the logo slot stays empty and holds its place. */
+    logo?: { src: string; alt: string } | null;
+    /** 0–100; clamped and rounded. */
+    score: number;
+    class?: string;
+  }
+
+  let { name, title, date, logo = null, score, class: className = "" }: Props = $props();
+
+  const shown = $derived(normaliseScore(score));
+  const band = $derived(frictionBand(score));
+  const fill = $derived(fillPercent(score));
+  const printedDate = $derived(formatDate(date));
+
+  function formatDate(value: string | Date): string {
+    const d = typeof value === "string" ? new Date(value) : value;
+    if (Number.isNaN(d.getTime())) return typeof value === "string" ? value : "";
+    return new Intl.DateTimeFormat("en-GB", {
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+      timeZone: "UTC",
+    }).format(d);
+  }
+</script>
+
+<div class="scorecard {className}" data-band={band} data-score={shown}>
+  <img class="paper" src={paper} alt="" aria-hidden="true" decoding="async" />
+
+  <p class="kicker" style="left: 12.889%; top: 19.636%">The Reddoor</p>
+  <h2 class="title">Brand Friction Scorecard</h2>
+
+  <p class="kicker" style="left: 63.183%; top: 20.607%">Prepared for</p>
+  <div class="recipient">
+    <p class="name">{name}</p>
+    <p class="meta">{title}</p>
+    <p class="meta date">{printedDate}</p>
+  </div>
+
+  <p class="score">
+    <span class="mine">{shown}</span>
+    <span class="of">/ 100</span>
+  </p>
+
+  <div class="logo" data-logo={logo?.src ? "set" : "empty"}>
+    {#if logo?.src}
+      <img src={logo.src} alt={logo.alt} decoding="async" />
+    {/if}
+  </div>
+
+  <!-- The bar is the comp's own drawing (5573:206, a 735.6 × 24.85 SVG): the
+       grey track, the red fill to the score, and a tick at each band edge. -->
+  <svg
+    class="bar"
+    role="img"
+    aria-label="Score {shown} out of 100: {bandLabel(band)}"
+    viewBox="0 0 735.6 24.85"
+    preserveAspectRatio="none"
+  >
+    <rect class="track" x="0" y="8.24" width="735.6" height="5.73" />
+    <rect class="fill" x="0" y="8.24" width={(735.6 * fill) / 100} height="5.73" />
+    {#each [0.5, 245.37, 490.24, 735.1] as x (x)}
+      <line class="tick" x1={x} x2={x} y1="0" y2="24.85" vector-effect="non-scaling-stroke" />
+    {/each}
+  </svg>
+  <ul class="bands" aria-hidden="true">
+    {#each BANDS as b (b.id)}
+      <li class:current={b.id === band}>{b.label}</li>
+    {/each}
+  </ul>
+
+  <p class="footer">
+    Prepared by <span class="by">Reddoor Creative.</span> Saving MedTech companies credibility through
+    design and messaging.
+  </p>
+</div>
+
+<style>
+  .scorecard {
+    container-type: inline-size;
+    position: relative;
+    width: 100%;
+    aspect-ratio: 997 / 721;
+    color: #8b8c8d;
+    font-family: pragmatica, helvetica, sans-serif;
+  }
+
+  .scorecard > * {
+    position: absolute;
+    margin: 0;
+  }
+
+  .paper {
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+
+  .kicker {
+    color: var(--color-primary, #d71920);
+    font-size: 1.605cqw;
+    font-weight: 700;
+    line-height: 1.5;
+  }
+
+  .title {
+    left: 12.689%;
+    top: 22.965%;
+    width: 45.94%;
+    color: var(--color-primary, #d71920);
+    font-family: "Besley", serif;
+    font-size: 6.018cqw;
+    font-weight: 400;
+    line-height: 1.25;
+  }
+
+  .recipient {
+    left: 63.183%;
+    top: 25.4%;
+    width: 26.08%;
+  }
+
+  .recipient p {
+    margin: 0;
+  }
+
+  .name {
+    font-family: "Besley", serif;
+    font-size: 2.608cqw;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+  }
+
+  .meta {
+    font-size: 1.605cqw;
+    font-weight: 400;
+    line-height: 1.82;
+  }
+
+  .date {
+    margin-top: 1.82em !important;
+  }
+
+  .score {
+    left: 12.889%;
+    top: 50.92%;
+    font-size: 10.03cqw;
+    font-weight: 700;
+    line-height: 1;
+    white-space: nowrap;
+  }
+
+  .mine {
+    color: var(--color-primary, #d71920);
+  }
+
+  .of {
+    color: #b2b2b2;
+  }
+
+  .logo {
+    left: 62.617%;
+    top: 48.526%;
+    width: 22.305%;
+    height: 12.243%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 1.103cqw;
+    padding: 0.8cqw 1.2cqw;
+  }
+
+  .logo[data-logo="set"] {
+    background: #fff;
+  }
+
+  .logo img {
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+  }
+
+  .bar {
+    left: 13.579%;
+    top: 67.226%;
+    width: 73.676%;
+    height: 3.446%;
+  }
+
+  .track {
+    fill: #d9d9d9;
+  }
+
+  .fill {
+    fill: var(--color-primary, #d71920);
+  }
+
+  .tick {
+    stroke: #b2b2b2;
+    stroke-width: 1;
+  }
+
+  .bands {
+    left: 13.579%;
+    top: 70.67%;
+    width: 73.676%;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    padding: 0;
+    list-style: none;
+    font-size: 1.605cqw;
+    line-height: 1.5;
+    text-align: center;
+  }
+
+  .footer {
+    left: 13.579%;
+    top: 79.97%;
+    width: 74.31%;
+    font-size: 1.605cqw;
+    line-height: 1.5;
+  }
+
+  .by {
+    color: #bf1d1d;
+  }
+</style>

@@ -7,6 +7,8 @@
     filled?: boolean;
     red?: boolean;
     bold?: boolean;
+    /** The larger CTA of the Brand Friction landing page: 17px Book type, 48px tall. */
+    large?: boolean;
     href?: string;
     class?: string;
     children?: Snippet;
@@ -18,6 +20,7 @@
     filled = false,
     red = false,
     bold = false,
+    large = false,
     href = "",
     class: className = "",
     children,
@@ -36,7 +39,8 @@
           ? 'bg-white border-white hover:opacity-80 active:bg-black text-white'
           : ' border-white hover:bg-white active:bg-black text-white hover:text-black'}
 
-            {bold ? 'font-bold' : 'font-extralight'}
+            {bold ? 'font-bold' : large ? 'font-normal' : 'font-extralight'}
+            {large ? 'large' : ''}
             pointer-events-auto border-1 tracking-wider rounded-[4px] text-center mb-5 sm:mb-0 cursor-pointer text-nowrap transition-all duration-300 active:-translate-y-2 {className}"
   >
     {text}
@@ -57,7 +61,8 @@
         : filled
           ? 'bg-white border-white hover:opacity-80 active:bg-black text-white'
           : ' border-white hover:bg-white active:bg-black text-white hover:text-black'}
-            {bold ? 'font-bold' : 'font-extralight'}
+            {bold ? 'font-bold' : large ? 'font-normal' : 'font-extralight'}
+            {large ? 'large' : ''}
             pointer-events-auto tracking-wider border-1 rounded-[4px] text-center mb-5 sm:mb-0 cursor-pointer text-nowrap transition-all duration-300 active:-translate-y-2 {className}"
   >
     {text}
@@ -74,5 +79,12 @@
     padding: 10px 15px;
     font-size: 14px;
     line-height: normal;
+  }
+
+  button.large,
+  a.large {
+    padding: 12px 18px;
+    font-size: 17px;
+    letter-spacing: normal;
   }
 </style>

@@ -30,6 +30,7 @@ const ROUTES = [
   "/schedule",
   "/boise",
   "/brand-friction-audit",
+  "/friction-score",
 ];
 const WIDTHS = [320, 390, 768, 820, 1024, 1440];
 
