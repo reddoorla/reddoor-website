@@ -46,6 +46,8 @@ describe("/friction-score", () => {
     expect(data.meta_robots).toContain("noindex");
     // Its own header replaces the site nav; the site footer stays.
     expect(data.siteNav).toBe(false);
+    // Its own share card, not the layout's default one.
+    expect(data.meta_image).toMatch(/friction-score.*\.jpg$/);
     expect(data).not.toHaveProperty("siteChrome");
   });
 });
