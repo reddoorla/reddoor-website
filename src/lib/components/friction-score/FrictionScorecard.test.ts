@@ -38,6 +38,14 @@ describe("FrictionScorecard", () => {
     expect(html({ date: "Winter 2026" })).toContain("Winter 2026");
   });
 
+  it("prints an impossible date as given rather than rolling it into another", () => {
+    for (const date of ["2026-13-01", "2026-00-10", "2026-02-30"]) {
+      const out = html({ date });
+      expect(out).toContain(date);
+      expect(out).not.toMatch(/(January|March|December) 202[57]/);
+    }
+  });
+
   it.each([
     [0, "low", "Low Friction"],
     [33, "low", "Low Friction"],

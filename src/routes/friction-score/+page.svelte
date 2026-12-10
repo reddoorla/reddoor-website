@@ -4,7 +4,7 @@
   // the quiz exists; the gate is in +page.server.ts.
   //
   // The copy is the frame's, word for word. There is no phone frame: below
-  // 1152 the certificate leaves its overlap on the hero's edge and joins the
+  // 1264 the certificate leaves its overlap on the hero's edge and joins the
   // column, the three points stack, and the red band's kicker sits over its
   // headline.
   //
@@ -132,7 +132,7 @@
     min-height: 75px;
   }
 
-  @media (min-width: 1152px) {
+  @media (min-width: 1264px) {
     .bar {
       padding-inline: 10px 20px;
     }
@@ -212,7 +212,7 @@
   .learn-title {
     max-width: 762px;
     margin: 0;
-    padding-bottom: 27px;
+    padding-bottom: 21px;
     border-bottom: 1px solid var(--color-primary, #d71920);
     color: var(--color-primary, #d71920);
     font-family: "Besley", serif;
@@ -304,11 +304,12 @@
     margin-bottom: 0;
   }
 
-  /* Below 1152 there is no room beside the hero's copy (from 1024 to about
-     1120 the overlapping certificate would cover the lead's line ends): the
+  /* Below 1264 there is no room beside the hero's copy: narrower, the
+     overlapping certificate reaches into the lead's 531px box, and only the
+     current line wrap keeps the words clear of it. So below 1264 the
      certificate joins the column under the hero's button, tipped less, and the
      three points and the red band stack. */
-  @media (max-width: 1151px) {
+  @media (max-width: 1263px) {
     .headline {
       max-width: none;
     }

@@ -2573,3 +2573,27 @@ No 192 or 512 icon and no manifest: without a manifest, a sized `rel="icon"` wou
 The `@smoke` spec `touch-icon.spec.ts` follows the link from `/` and reads the served PNG's IHDR and chunk list. It was proved both ways locally: it passes with the change and fails against staging's old `app.html`; and after review round 1's one minor (a colour-type-2 PNG can still be transparent through `tRNS`) the chunk walk was added and fails on a type-2 copy of the icon carrying `tRNS`. The reviewer argued both sides of whether 180×180 is a design value the gate must not pin, and ruled it Apple's interface contract, not something Tim would restyle. A local run needed the container's Chromium through a throwaway config, because the repo's Playwright pins a newer headless shell than the container ships.
 
 Verified on `staging.reddoorla.com` at 11:07am PT: 200, `image/png`, byte-identical to the committed file, and the link on `/`, `/about` and `/medtech`. This entry rides a follow-up PR because it was missed in #440.
+
+## 2026-12-10 — The Brand Friction lead-gen landing page, `/friction-score`, staging only (#443)
+
+Tim's Figma (RD-Sales-Funnel-LP, frame `5575:215`) is now a route, and its certificate (`5573:192`) is a component that takes a name, title, date, logo and score. The page is for the Brand Friction quiz that Nicole is still designing. Production waits on that quiz, by the operator's call in the 12-10 cockpit.
+
+**"Staging only" is a gate in the code.** `staging` is promoted into `main` wholesale, so the branch can't keep the page off production. `+page.server.ts` returns a 404 unless `currentlyShowsHidden(undefined)` says yes. That happens only in dev or where `PRISMIC_HIDDEN_CONTENT=show` is set, and only the staging Netlify site sets it. Both Netlify previews checked it on real builds on 12-10: the staging site's preview served 200 with `x-robots-tag: noindex, nofollow`, and the production site's preview served 404.
+
+The review's correctness lens corrected one belief. The first draft passed the preview cookie through, as hidden Prismic documents do, but any `io.prismic.preview` cookie, stale or forged, would then have served the page on production. A preview session no longer opens it, and a mutation restoring the cookie turns the test red. To launch the page, delete the gate.
+
+**The bands are thirds**, 0–33 Low, 34–66 Hidden and 67–100 High. The comp names no cut points, but its bar SVG puts ticks at 0, 245, 490 and 735 of a 735 track, and the 62 fill is 455 of 735.6. The certificate is laid out in the frame's own coordinates: percentages of 997 × 721 and `cqw` type. So it is one piece at any width, and every element measured within about 2px of the frame when rendered flat at 997. The paper and guilloché border are one WebP, 226 KB (from a 1.05 MB export). The bar is the comp's SVG, with the fill computed from the score.
+
+**Three defects the review found that I had shipped:**
+
+- **The red band's paragraphs rendered at 18px/200, not 21px/300.** The band set its type on the column and relied on inheritance, but app.css's `@layer base` `p` rule targets the element and wins. The certificate footer's weight lost the same way. A role's type has to sit on the `<p>` itself.
+- **The band's content column started 37px left of the comp.** `calc(20% + 51.6px)` in `grid-template-columns` resolves the 20% against the grid's content box, not the page.
+- **The tilted, absolutely placed certificate covered text at both ends of the width range.** It hid the lead's line ends from 1024 to about 1120 (192 text pixels at 1024), and the headline above 1440 (1956 at 1600, 4936 at 2560). The headline's size is capped at 96px while the card grew at 45vw.
+
+  The fix puts every section's content on a 1440 stage centred in the window. The certificate is sized and placed in stage units (`--u: min(1vw, 14.4px)`), and the stacked layout takes over below 1264. A pixel sweep that shows and hides the card measured no covered text at any width from 1024 to 2560.
+
+**Lighthouse.** The first local run scored accessibility 96. axe read the tilted card's band labels against the bar's coloured `<span>`s, because the rotation makes their bounding boxes overlap, and `aria-hidden` did not stop it. Drawing the bar as an SVG, as the comp does, gave 100 on desktop and mobile.
+
+**Kept from the comp, with reasons in the PR:** the site's red (#D71920) rather than #E31937, and the wordmark grey darkened to #6b6c6d for AA. The comp's raster mock-up is replaced by the live component tilted in CSS. The hero sub-copy says "Survey", as the frame does, though the brief called it the Quiz.
+
+`mobile-overflow.spec.ts` caught one real overflow at 320: the header button ran past the edge until the wordmark was allowed to wrap. The layout's delayed scroll-to-top, which undoes a hash link clicked in the first 600ms, is filed as reddoorla/reddoor-website#444 rather than fixed here.

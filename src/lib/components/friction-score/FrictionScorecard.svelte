@@ -42,6 +42,8 @@
     const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
     if (!m) return value;
     const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+    // "2026-13-01" or "2026-02-30" would roll over into a real, wrong date.
+    if (d.getUTCMonth() !== Number(m[2]) - 1 || d.getUTCDate() !== Number(m[3])) return value;
     return new Intl.DateTimeFormat("en-GB", {
       day: "numeric",
       month: "long",
