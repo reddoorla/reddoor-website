@@ -7,7 +7,7 @@ import { ssr } from "$lib/report/ssr-test-harness";
 type Props = {
   name: string;
   title: string;
-  date: string | Date;
+  date: string;
   logo?: { src: string; alt: string } | null;
   score: number;
 };
@@ -32,6 +32,10 @@ describe("FrictionScorecard", () => {
     expect(out).toContain("VP of Marketing");
     expect(out).toContain("12 December 2026");
     expect(out).toMatch(/<span class="mine[^"]*">62<\/span>/);
+  });
+
+  it("prints a date it cannot read as given, never Invalid Date", () => {
+    expect(html({ date: "Winter 2026" })).toContain("Winter 2026");
   });
 
   it.each([

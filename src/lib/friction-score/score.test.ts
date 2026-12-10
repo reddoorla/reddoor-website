@@ -33,6 +33,8 @@ describe("normaliseScore", () => {
     expect(normaliseScore(-5)).toBe(0);
     expect(normaliseScore(140)).toBe(100);
     expect(normaliseScore(61.6)).toBe(62);
+    expect(normaliseScore(Infinity)).toBe(100);
+    expect(normaliseScore(-Infinity)).toBe(0);
   });
 
   it("treats a missing or non-numeric score as 0 rather than printing NaN", () => {

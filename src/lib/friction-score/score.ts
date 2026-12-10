@@ -18,7 +18,7 @@ export const BANDS: readonly { id: FrictionBand; label: string; max: number }[] 
 
 /** A whole number from 0 to 100: what the certificate prints and bands by. */
 export function normaliseScore(score: number): number {
-  if (!Number.isFinite(score)) return 0;
+  if (Number.isNaN(score)) return 0;
   return Math.min(100, Math.max(0, Math.round(score)));
 }
 

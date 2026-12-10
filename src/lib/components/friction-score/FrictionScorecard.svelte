@@ -20,8 +20,10 @@
   interface Props {
     name: string;
     title: string;
-    /** An ISO date ("2026-12-12") or a Date; printed as "12 December 2026". */
-    date: string | Date;
+    /** A calendar date, "2026-12-12", printed as "12 December 2026". A date,
+        not a moment: no time zone can move it to the day before. Any other
+        string is printed as given. */
+    date: string;
     /** The client's logo. Absent, the logo slot stays empty and holds its place. */
     logo?: { src: string; alt: string } | null;
     /** 0–100; clamped and rounded. */
@@ -36,9 +38,10 @@
   const fill = $derived(fillPercent(score));
   const printedDate = $derived(formatDate(date));
 
-  function formatDate(value: string | Date): string {
-    const d = typeof value === "string" ? new Date(value) : value;
-    if (Number.isNaN(d.getTime())) return typeof value === "string" ? value : "";
+  function formatDate(value: string): string {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
+    if (!m) return value;
+    const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
     return new Intl.DateTimeFormat("en-GB", {
       day: "numeric",
       month: "long",
@@ -148,7 +151,10 @@
     margin: 0;
   }
 
+  /* Every text role sets its own weight: the global `p` rule (weight 200)
+     would otherwise win over what the certificate inherits. */
   .name {
+    font-weight: 400;
     font-family: "Besley", serif;
     font-size: 2.608cqw;
     line-height: 1.45;
@@ -238,9 +244,10 @@
   }
 
   .footer {
+    font-weight: 400;
     left: 13.579%;
     top: 79.97%;
-    width: 74.31%;
+    white-space: nowrap;
     font-size: 1.605cqw;
     line-height: 1.5;
   }

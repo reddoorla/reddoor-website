@@ -1,20 +1,22 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // The staging-only gate. What decides "staging" is content-visibility's own
-// rule (dev, PRISMIC_HIDDEN_CONTENT=show, or a preview cookie), tested there;
-// this pins that the page follows it, and is a 404 where it says no.
+// rule (dev or PRISMIC_HIDDEN_CONTENT=show), tested there; this pins that the
+// page follows it, is a 404 where it says no, and that a preview cookie, which
+// opens hidden Prismic documents, does not open this page. The mock behaves
+// like the real rule: any cookie handed to it says "show".
 const shows = vi.hoisted(() => ({ value: false }));
 vi.mock("$lib/server/content-visibility", () => ({
   PREVIEW_COOKIE: "io.prismic.preview",
-  currentlyShowsHidden: () => shows.value,
+  currentlyShowsHidden: (cookie: string | undefined) => shows.value || Boolean(cookie),
 }));
 
 const { load } = await import("./+page.server");
 
-function call() {
+function call(cookie?: string) {
   const headers: Record<string, string> = {};
   const event = {
-    cookies: { get: () => undefined },
+    cookies: { get: () => cookie },
     setHeaders: (h: Record<string, string>) => Object.assign(headers, h),
   };
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -28,6 +30,11 @@ describe("/friction-score", () => {
 
   it("is a 404 where hidden content is not shown, as on production", () => {
     const { run } = call();
+    expect(run).toThrow(expect.objectContaining({ status: 404 }));
+  });
+
+  it("is still a 404 on production for a visitor holding a preview cookie", () => {
+    const { run } = call("forged-or-stale");
     expect(run).toThrow(expect.objectContaining({ status: 404 }));
   });
 

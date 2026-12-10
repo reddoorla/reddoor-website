@@ -4,7 +4,7 @@
   // the quiz exists; the gate is in +page.server.ts.
   //
   // The copy is the frame's, word for word. There is no phone frame: below
-  // `lg` the certificate leaves its overlap on the hero's edge and joins the
+  // 1152 the certificate leaves its overlap on the hero's edge and joins the
   // column, the three points stack, and the red band's kicker sits over its
   // headline.
   //
@@ -99,10 +99,18 @@
 </div>
 
 <style>
-  /* The design is 1440 wide with an 80–90px gutter; the gutter scales with the
-     page so 1280 keeps the same proportions, and bottoms out at 20px on a phone. */
+  /* The design is 1440 wide with an 80px gutter (the header sits 10px further
+     in); the gutter scales with the page so 1280 keeps the same proportions,
+     and bottoms out at 20px on a phone. */
+  /* Past 1440 the page does not grow: every section's content sits on a
+     1440 stage centred in the window (the paper and red band still run full
+     width), and --u is 1% of that stage, so the overlapping certificate and
+     the headline beside it scale together and never meet. */
   .page {
-    --gutter: clamp(20px, 6.25vw, 90px);
+    --gutter: clamp(20px, 5.556vw, 80px);
+    --u: min(1vw, 14.4px);
+    --stage-left: max(0px, (100vw - 1440px) / 2);
+    --edge: calc(var(--stage-left) + var(--gutter));
     overflow-x: clip;
     background: #fff;
   }
@@ -112,7 +120,7 @@
   }
 
   .frame {
-    padding: 0 var(--gutter) 45px;
+    padding: 0 var(--edge) 45px;
   }
 
   .bar {
@@ -122,6 +130,12 @@
     gap: 16px;
     padding-top: 20px;
     min-height: 75px;
+  }
+
+  @media (min-width: 1152px) {
+    .bar {
+      padding-inline: 10px 20px;
+    }
   }
 
   /* The comp's wordmark grey (#8b8c8d) is 3.3:1 on the paper; this is the
@@ -149,7 +163,7 @@
   }
 
   .headline {
-    max-width: 67.4vw;
+    max-width: calc(67.4 * var(--u));
     margin: 0;
     color: var(--color-primary, #d71920);
     font-family: "Besley", serif;
@@ -177,11 +191,11 @@
      centred at 70% across and 73px (at 1440) above the edge. */
   .certificate {
     position: absolute;
-    left: 47.5vw;
-    bottom: -10vw;
-    width: 45vw;
+    left: calc(var(--stage-left) + 47.5 * var(--u));
+    bottom: calc(-10 * var(--u));
+    width: calc(45 * var(--u));
     pointer-events: none;
-    filter: drop-shadow(0 2.2vw 2.4vw rgb(0 0 0 / 0.22));
+    filter: drop-shadow(0 calc(2.2 * var(--u)) calc(2.4 * var(--u)) rgb(0 0 0 / 0.22));
   }
 
   .tilt {
@@ -189,8 +203,10 @@
     transform-origin: 50% 50%;
   }
 
+  /* 56px of white below the paper, then the comp's 50px padding; 101px under
+     the points before the red band. */
   .learn {
-    padding: 50px var(--gutter) 70px;
+    padding: 106px var(--edge) 101px;
   }
 
   .learn-title {
@@ -231,8 +247,10 @@
 
   .friction {
     display: grid;
-    grid-template-columns: calc(20% + 51.6px - var(--gutter)) minmax(0, 794px);
-    padding: 106px var(--gutter) 83px;
+    /* The comp's column starts at 20% of the PAGE + 51.6px; a % here would
+       resolve against the grid's own width, so it is in stage units. */
+    grid-template-columns: calc(20 * var(--u) + 51.6px - var(--gutter)) minmax(0, 794px);
+    padding: 89px var(--edge) 64px;
     color: #f3f3f3;
   }
 
@@ -256,8 +274,17 @@
     line-height: 30px;
   }
 
+  /* The type is set on the <p> itself: the global `p` rule in app.css
+     (18px, weight 200) would otherwise beat what the column inherits. */
   .friction-body p {
     margin: 0 0 30px;
+    font-size: 21px;
+    font-weight: 300;
+    line-height: 30px;
+  }
+
+  .friction-body p:last-child {
+    margin-bottom: 0;
   }
 
   .friction-title {
@@ -270,17 +297,18 @@
   }
 
   .friction-cta {
-    margin: -17px 0 43px;
+    margin: 13px 0 43px;
   }
 
   .friction-cta :global(.cta) {
     margin-bottom: 0;
   }
 
-  /* Below lg there is no room beside the headline: the certificate joins the
-     column under the hero's button, tipped less, and the three points and the
-     red band stack. */
-  @media (max-width: 1023px) {
+  /* Below 1152 there is no room beside the hero's copy (from 1024 to about
+     1120 the overlapping certificate would cover the lead's line ends): the
+     certificate joins the column under the hero's button, tipped less, and the
+     three points and the red band stack. */
+  @media (max-width: 1151px) {
     .headline {
       max-width: none;
     }
@@ -300,6 +328,7 @@
 
     .learn {
       padding-top: 88px;
+      padding-bottom: 72px;
     }
 
     .points {
@@ -333,6 +362,12 @@
 
     .friction-body p {
       margin-bottom: 28px;
+      font-size: 18px;
+      line-height: 28px;
+    }
+
+    .friction-cta {
+      margin-top: 12px;
     }
 
     .friction-title {

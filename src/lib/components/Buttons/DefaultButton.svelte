@@ -83,8 +83,11 @@
 
   button.large,
   a.large {
-    padding: 12px 18px;
+    /* 12.5 + 21 + 12.5 + two 1px borders: the comp's 48px. */
+    padding: 12.5px 18px;
     font-size: 17px;
+    line-height: 21px;
     letter-spacing: normal;
+    border-radius: 5px;
   }
 </style>

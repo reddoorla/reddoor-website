@@ -41,10 +41,17 @@ test(
   },
 );
 
-test("no page of the site's own links to it", { tag: "@smoke" }, async ({ page }) => {
-  await page.goto("/");
-  await expect(page.locator(`a[href*="${PATH}"]`)).toHaveCount(0);
-});
+test(
+  "the home page, nav and footer included, does not link to it",
+  { tag: "@smoke" },
+  async ({ page }) => {
+    await page.goto("/");
+    // The home page rendered its links (its nav, footer and body), so the
+    // absence below is a real absence, not a blank page.
+    await expect(page.locator('a[href="/portfolio"]').first()).toBeAttached();
+    await expect(page.locator(`a[href*="${PATH}"]`)).toHaveCount(0);
+  },
+);
 
 test("nothing inside the page scrolls in its own box", { tag: "@smoke" }, async ({ page }) => {
   for (const width of [390, 1280]) {
