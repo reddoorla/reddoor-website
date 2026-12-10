@@ -98,6 +98,15 @@
     {/each}
   </ul>
 
+  <!-- A hair of roughness on every printed edge, as ink spreads into paper
+       fibres; the displacement is under a pixel at the page's sizes. -->
+  <svg class="ink-filter" aria-hidden="true" focusable="false">
+    <filter id="scorecard-ink" x="-2%" y="-2%" width="104%" height="104%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="3" />
+      <feDisplacementMap in="SourceGraphic" scale="0.8" xChannelSelector="R" yChannelSelector="G" />
+    </filter>
+  </svg>
+
   <p class="footer">
     Prepared by <span class="by">Reddoor Creative.</span> Saving MedTech companies credibility through
     design and messaging.
@@ -117,6 +126,24 @@
   .scorecard > * {
     position: absolute;
     margin: 0;
+  }
+
+  /* Printed, not pasted on: everything on the certificate multiplies into the
+     paper, so its grain and tone show through the ink and the logo's white
+     ground drops out. Flat layers read as floating above the sheet. */
+  .scorecard > :not(.paper, .ink-filter) {
+    mix-blend-mode: multiply;
+  }
+
+  /* The text alone: a client's logo is their artwork, and its small print
+     would blur. */
+  .scorecard > :not(.paper, .ink-filter, .logo) {
+    filter: url(#scorecard-ink);
+  }
+
+  .ink-filter {
+    width: 0;
+    height: 0;
   }
 
   .paper {
@@ -200,10 +227,6 @@
     justify-content: center;
     border-radius: 1.103cqw;
     padding: 0.8cqw 1.2cqw;
-  }
-
-  .logo[data-logo="set"] {
-    background: #fff;
   }
 
   .logo img {
