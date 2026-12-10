@@ -2598,11 +2598,11 @@ The review's correctness lens corrected one belief. The first draft passed the p
 
 `mobile-overflow.spec.ts` caught one real overflow at 320: the header button ran past the edge until the wordmark was allowed to wrap. The layout's delayed scroll-to-top, which undoes a hash link clicked in the first 600ms, is filed as reddoorla/reddoor-website#444 rather than fixed here.
 
-### 2026-12-10 (later) — `/friction-score` gets the site footer, and its wordmark goes home
+### 2026-12-10 (later) — `/friction-score` gets the site footer, and its wordmark goes home (#445)
 
 The operator, looking at staging: "why doesn't it have the footer?" and "reddoor creative should link back to the main site". I had hidden all the site chrome (`siteChrome: false`) because Tim's frame ends at the red band and draws its own header. Read wrongly: the brief's "not linked from the site's nav or footer" was about the site not pointing at the page, not about the page having no footer. Now the page says `siteNav: false`, a new layout flag that drops only the site nav (as the shop's `shopChrome` already did for its own header), so the site footer follows the red band; and the "Reddoor Creative" wordmark is a link to `/`. A smoke test pins all three (the footer is there, the only home link outside it is the wordmark, so the site nav is gone, and the wordmark's href is `/`); each of the three went red when its piece was undone.
 
-### 2026-12-10 (evening) — `/friction-score`: the certificate looks printed, and the page has its own share image
+### 2026-12-10 (evening) — `/friction-score`: the certificate looks printed, and the page has its own share image (#446)
 
 Two asks from the operator. "Is there a way to make the text/images look more like they're actually on the diploma rather than floating above it?": everything on the certificate now multiplies into the paper (`mix-blend-mode: multiply`), so the sheet's grain and tone show through the ink, and the logo's white ground (Tim's comp drew it on a white rounded card) drops out, so a client's logo reads as printed on the sheet. The text also passes through a small SVG displacement filter (fractal noise, scale 0.8), so its edges have the slight unevenness of ink in paper fibres. It is applied to the text only: at 1.2, and on the logo, the logo's small tagline blurred.
 
