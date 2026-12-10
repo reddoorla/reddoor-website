@@ -32,7 +32,7 @@
   <section class="hero bg-paper">
     <div class="frame">
       <header class="bar">
-        <p class="wordmark">Reddoor Creative</p>
+        <a href="/" class="wordmark">Reddoor Creative</a>
         <DefaultButton href={FRICTION_SCORE_CTA_HREF} text={CTA} filled red large class="cta" />
       </header>
 
@@ -148,6 +148,12 @@
     font-weight: 300;
     line-height: 1.75;
     white-space: nowrap;
+    text-decoration: none;
+    transition: opacity 0.3s;
+  }
+
+  .wordmark:hover {
+    opacity: 0.8;
   }
 
   .bar :global(.cta) {
