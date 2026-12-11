@@ -193,19 +193,23 @@
   }
 
   /* The certificate lies on the desk, turned and tipped away, as in the comp's
-     mock-up (5575:253). On a wide page it hangs over the paper's bottom edge,
-     centred at 70% across and 73px (at 1440) above the edge. */
+     mock-up (5575:253). The transform is fitted to that mock-up: its four
+     corners, found by matching the flat certificate (5573:192) into the 1440
+     frame, are (766, 495), (1373, 650), (1259, 1054) and (618, 884), and this
+     box and turn land within about 1.3px of each. Every length is in --u, the
+     depth included, so 1264 is the same picture as 1440, only smaller. */
   .certificate {
     position: absolute;
-    left: calc(var(--stage-left) + 47.5 * var(--u));
-    bottom: calc(-10 * var(--u));
-    width: calc(45 * var(--u));
+    left: calc(var(--stage-left) + 47.067 * var(--u));
+    bottom: calc(-11.742 * var(--u));
+    width: calc(45.107 * var(--u));
     pointer-events: none;
     filter: drop-shadow(0 calc(2.2 * var(--u)) calc(2.4 * var(--u)) rgb(0 0 0 / 0.22));
   }
 
   .tilt {
-    transform: perspective(2600px) rotateX(32deg) rotateZ(14deg) skewX(-6deg);
+    transform: perspective(calc(272.044 * var(--u))) rotateZ(18.317deg) rotateX(27.327deg)
+      rotateY(-8.164deg);
     transform-origin: 50% 50%;
   }
 

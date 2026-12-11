@@ -59,6 +59,15 @@
   <p class="kicker" style="left: 12.889%; top: 19.636%">The Reddoor</p>
   <h2 class="title">Brand Friction Scorecard</h2>
 
+  <!-- The logo's white card is painted before the recipient, so a long name
+       or title that runs down into it prints over the card instead of
+       vanishing under it: the date is data, the card is not. -->
+  <div class="logo" data-logo={logo?.src ? "set" : "empty"}>
+    {#if logo?.src}
+      <img src={logo.src} alt={logo.alt} decoding="async" />
+    {/if}
+  </div>
+
   <p class="kicker" style="left: 63.183%; top: 20.607%">Prepared for</p>
   <div class="recipient">
     <p class="name">{name}</p>
@@ -70,12 +79,6 @@
     <span class="mine">{shown}</span>
     <span class="of">/ 100</span>
   </p>
-
-  <div class="logo" data-logo={logo?.src ? "set" : "empty"}>
-    {#if logo?.src}
-      <img src={logo.src} alt={logo.alt} decoding="async" />
-    {/if}
-  </div>
 
   <!-- The bar is the comp's own drawing (5573:206, a 735.6 × 24.85 SVG): the
        grey track, the red fill to the score, and a tick at each band edge. -->
@@ -128,16 +131,14 @@
     margin: 0;
   }
 
-  /* Printed, not pasted on: everything on the certificate multiplies into the
-     paper, so its grain and tone show through the ink and the logo's white
-     ground drops out. Flat layers read as floating above the sheet. */
-  .scorecard > :not(.paper, .ink-filter) {
-    mix-blend-mode: multiply;
-  }
-
-  /* The text alone: a client's logo is their artwork, and its small print
-     would blur. */
+  /* Printed, not pasted on: the ink is laid down at 80%, so the paper's grain
+     and tone show through it. That is the colour of the comp's mock-up
+     (5575:253), whose "62" reads rgb(226 67 91) on its paper; multiplying the
+     ink in (#446) read rgb(197 20 31), a darker red than Tim drew. The logo
+     is not ink: it sits on its own white card (5573:205), as in the comp, and
+     a client's small print would blur under the filter. */
   .scorecard > :not(.paper, .ink-filter, .logo) {
+    opacity: 0.8;
     filter: url(#scorecard-ink);
   }
 
@@ -227,6 +228,12 @@
     justify-content: center;
     border-radius: 1.103cqw;
     padding: 0.8cqw 1.2cqw;
+    background: #fff;
+  }
+
+  /* An empty slot keeps its place but shows no blank card. */
+  .logo[data-logo="empty"] {
+    background: none;
   }
 
   .logo img {
@@ -255,17 +262,41 @@
     stroke-width: 1;
   }
 
+  /* The labels sit where the comp sets them, not centred in thirds: "Low"
+     starts at x 210.6 of 997, "Hidden" is centred on 512.8, and "High" ends at
+     812 (5573:200, 5573:203, 5573:202). As percentages of the bar's span
+     (135.4 to 870): 10.23%, 51.38% and 92.11%. */
   .bands {
     left: 13.579%;
     top: 70.67%;
     width: 73.676%;
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    height: 1.5em;
     padding: 0;
     list-style: none;
     font-size: 1.605cqw;
     line-height: 1.5;
-    text-align: center;
+  }
+
+  /* First and last by position, not by count. The bar (its ticks, the
+     FrictionBand type) is drawn for three bands; with a fourth, the two middle
+     labels would share the centre and need placing. */
+  .bands li {
+    position: absolute;
+    top: 0;
+    white-space: nowrap;
+    left: 51.38%;
+    translate: -50% 0;
+  }
+
+  .bands li:first-child {
+    left: 10.23%;
+    translate: none;
+  }
+
+  .bands li:last-child {
+    left: auto;
+    right: 7.89%;
+    translate: none;
   }
 
   .footer {
