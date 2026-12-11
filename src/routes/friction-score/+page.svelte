@@ -196,7 +196,7 @@
      mock-up (5575:253). The transform is fitted to that mock-up: its four
      corners, found by matching the flat certificate (5573:192) into the 1440
      frame, are (766, 495), (1373, 650), (1259, 1054) and (618, 884), and this
-     box and turn land within a pixel of each. Every length is in --u, the
+     box and turn land within about 1.3px of each. Every length is in --u, the
      depth included, so 1264 is the same picture as 1440, only smaller. */
   .certificate {
     position: absolute;

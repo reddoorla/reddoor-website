@@ -277,8 +277,9 @@
     line-height: 1.5;
   }
 
-  /* First and last by position, not by count, so a band added to BANDS
-     still lands on the bar (centred with the middle one) rather than at 0. */
+  /* First and last by position, not by count. The bar (its ticks, the
+     FrictionBand type) is drawn for three bands; with a fourth, the two middle
+     labels would share the centre and need placing. */
   .bands li {
     position: absolute;
     top: 0;
