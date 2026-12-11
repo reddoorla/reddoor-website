@@ -59,6 +59,15 @@
   <p class="kicker" style="left: 12.889%; top: 19.636%">The Reddoor</p>
   <h2 class="title">Brand Friction Scorecard</h2>
 
+  <!-- The logo's white card is painted before the recipient, so a long name
+       or title that runs down into it prints over the card instead of
+       vanishing under it: the date is data, the card is not. -->
+  <div class="logo" data-logo={logo?.src ? "set" : "empty"}>
+    {#if logo?.src}
+      <img src={logo.src} alt={logo.alt} decoding="async" />
+    {/if}
+  </div>
+
   <p class="kicker" style="left: 63.183%; top: 20.607%">Prepared for</p>
   <div class="recipient">
     <p class="name">{name}</p>
@@ -70,12 +79,6 @@
     <span class="mine">{shown}</span>
     <span class="of">/ 100</span>
   </p>
-
-  <div class="logo" data-logo={logo?.src ? "set" : "empty"}>
-    {#if logo?.src}
-      <img src={logo.src} alt={logo.alt} decoding="async" />
-    {/if}
-  </div>
 
   <!-- The bar is the comp's own drawing (5573:206, a 735.6 × 24.85 SVG): the
        grey track, the red fill to the score, and a tick at each band edge. -->
@@ -274,23 +277,25 @@
     line-height: 1.5;
   }
 
+  /* First and last by position, not by count, so a band added to BANDS
+     still lands on the bar (centred with the middle one) rather than at 0. */
   .bands li {
     position: absolute;
     top: 0;
     white-space: nowrap;
-  }
-
-  .bands li:nth-child(1) {
-    left: 10.23%;
-  }
-
-  .bands li:nth-child(2) {
     left: 51.38%;
     translate: -50% 0;
   }
 
-  .bands li:nth-child(3) {
+  .bands li:first-child {
+    left: 10.23%;
+    translate: none;
+  }
+
+  .bands li:last-child {
+    left: auto;
     right: 7.89%;
+    translate: none;
   }
 
   .footer {
