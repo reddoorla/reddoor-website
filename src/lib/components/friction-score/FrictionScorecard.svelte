@@ -128,16 +128,14 @@
     margin: 0;
   }
 
-  /* Printed, not pasted on: everything on the certificate multiplies into the
-     paper, so its grain and tone show through the ink and the logo's white
-     ground drops out. Flat layers read as floating above the sheet. */
-  .scorecard > :not(.paper, .ink-filter) {
-    mix-blend-mode: multiply;
-  }
-
-  /* The text alone: a client's logo is their artwork, and its small print
-     would blur. */
+  /* Printed, not pasted on: the ink is laid down at 80%, so the paper's grain
+     and tone show through it. That is the colour of the comp's mock-up
+     (5575:253), whose "62" reads rgb(226 67 91) on its paper; multiplying the
+     ink in (#446) read rgb(197 20 31), a darker red than Tim drew. The logo
+     is not ink: it sits on its own white card (5573:205), as in the comp, and
+     a client's small print would blur under the filter. */
   .scorecard > :not(.paper, .ink-filter, .logo) {
+    opacity: 0.8;
     filter: url(#scorecard-ink);
   }
 
@@ -227,6 +225,12 @@
     justify-content: center;
     border-radius: 1.103cqw;
     padding: 0.8cqw 1.2cqw;
+    background: #fff;
+  }
+
+  /* An empty slot keeps its place but shows no blank card. */
+  .logo[data-logo="empty"] {
+    background: none;
   }
 
   .logo img {
@@ -255,17 +259,38 @@
     stroke-width: 1;
   }
 
+  /* The labels sit where the comp sets them, not centred in thirds: "Low"
+     starts at x 210.6 of 997, "Hidden" is centred on 512.8, and "High" ends at
+     812 (5573:200, 5573:203, 5573:202). As percentages of the bar's span
+     (135.4 to 870): 10.23%, 51.38% and 92.11%. */
   .bands {
     left: 13.579%;
     top: 70.67%;
     width: 73.676%;
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    height: 1.5em;
     padding: 0;
     list-style: none;
     font-size: 1.605cqw;
     line-height: 1.5;
-    text-align: center;
+  }
+
+  .bands li {
+    position: absolute;
+    top: 0;
+    white-space: nowrap;
+  }
+
+  .bands li:nth-child(1) {
+    left: 10.23%;
+  }
+
+  .bands li:nth-child(2) {
+    left: 51.38%;
+    translate: -50% 0;
+  }
+
+  .bands li:nth-child(3) {
+    right: 7.89%;
   }
 
   .footer {
