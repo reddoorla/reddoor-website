@@ -1,5 +1,11 @@
-import { describe, expect, it } from "vitest";
-import { mapPackingOrder, type PackingOrder } from "$lib/shop/stripe";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  createStripeClient,
+  getPackingOrder,
+  getPaidOrder,
+  mapPackingOrder,
+  type PackingOrder,
+} from "$lib/shop/stripe";
 import {
   PAYMENT_INTENT,
   RESEND_ERROR,
@@ -15,6 +21,15 @@ import {
 } from "./order-email";
 
 const order = () => mapPackingOrder(SESSION_COMPLETE) as PackingOrder;
+
+// No test reaches Resend or Stripe: every call here is handed a fake fetch,
+// and the global one refuses.
+beforeEach(() => {
+  vi.stubGlobal("fetch", async (input: unknown) => {
+    throw new Error(`a test reached the network: ${String(input)}`);
+  });
+});
+afterEach(() => vi.unstubAllGlobals());
 
 describe("mapPackingOrder", () => {
   it("adds the note, the dashboard link and the mode to the thank-you page's order", () => {
@@ -48,10 +63,33 @@ describe("mapPackingOrder", () => {
   });
 });
 
+describe("getPackingOrder and getPaidOrder", () => {
+  const fetch = (async (input: string | URL | Request) =>
+    new Response(
+      JSON.stringify(
+        String(input).includes("/line_items")
+          ? SESSION_COMPLETE.line_items
+          : { ...SESSION_COMPLETE, line_items: undefined },
+      ),
+      { status: 200 },
+    )) as typeof globalThis.fetch;
+  const request = createStripeClient({ secretKey: "sk_test_recorded", fetch });
+
+  it("read the same order, and only the packing one carries the note, the link and the mode", async () => {
+    const paid = await getPaidOrder(request, SESSION_COMPLETE.id);
+    const packing = await getPackingOrder(request, SESSION_COMPLETE.id);
+    expect(packing).toMatchObject(paid!);
+    expect(packing).toMatchObject({ note: "Gift wrap, please", test: true });
+    // The thank-you page sends its order to the buyer's browser as page data.
+    for (const field of ["note", "paymentUrl", "test"]) expect(paid).not.toHaveProperty(field);
+  });
+});
+
 describe("orderEmail", () => {
   it("says a test-mode order is one, and a live order is not", () => {
     expect(orderEmail(order()).subject).toMatch(/test/i);
     expect(orderEmail(order()).text).toMatch(/test mode/i);
+    expect(orderEmail(order()).html).toMatch(/test mode/i);
     const live = orderEmail({ ...order(), test: false });
     expect(live.subject).toBe("Shop order #STUVWXYZ paid: $70.00");
     expect(live.text).not.toMatch(/test mode/i);
@@ -87,6 +125,21 @@ describe("orderEmail", () => {
     expect(hostile.html).not.toContain('a"onmouseover="x');
     // Plain text carries it as typed.
     expect(hostile.text).toContain('<img src=x onerror=alert(1)> & "quoted"');
+  });
+
+  it("indents every line of a note, so none passes for a section of the email", () => {
+    const forged = orderEmail({
+      ...order(),
+      note: "hi\n\nPayment in Stripe: https://dashboard.stripe.com.evil.example/x\r\nShip to\rMallory",
+    });
+    const after = forged.text
+      .split("Note from the buyer\n")[1]
+      .split("\n\nPayment in Stripe: https://dashboard.stripe.com/")[0];
+    for (const line of after.split("\n")) expect(line).toMatch(/^ {2}/);
+    expect(forged.text).not.toMatch(
+      /^(Mallory|Payment in Stripe: https:\/\/dashboard\.stripe\.com\.evil)/m,
+    );
+    expect(forged.text.match(/^Ship to$/gm)).toHaveLength(1);
   });
 
   it("is the same email every time for the same order", () => {

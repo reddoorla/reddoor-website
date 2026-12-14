@@ -311,6 +311,16 @@ export interface PackingOrder extends PaidOrder {
   test: boolean;
 }
 
+/**
+ * A Checkout Session the shop made: one-time payment, on our own pages
+ * (`checkoutSessionParams`). The Stripe account also takes Reddoor's invoices,
+ * so a paid session can be a Payment Link or a subscription that has nothing
+ * to pack; the catalogue opts in by tag for the same reason.
+ */
+export function isShopSession(session: Json): boolean {
+  return session?.mode === "payment" && session?.ui_mode === "elements";
+}
+
 export function mapPackingOrder(session: Json): PackingOrder | null {
   const order = mapPaidOrder(session);
   if (!order) return null;

@@ -2,7 +2,7 @@ import { json } from "@sveltejs/kit";
 import * as env from "$app/env/private";
 import { OrderEmailError, sendOrderEmail } from "$lib/server/order-email";
 import { verifyStripeSignature } from "$lib/server/stripe-webhook";
-import { StripeError, createStripeClient, getPackingOrder } from "$lib/shop/stripe";
+import { StripeError, createStripeClient, getPackingOrder, isShopSession } from "$lib/shop/stripe";
 import type { RequestHandler } from "./$types";
 
 // Stripe's word that an order was paid (P1-139). The thank-you page also reads
@@ -18,10 +18,14 @@ import type { RequestHandler } from "./$types";
 // by the session's id, as the thank-you page reads it: the event carries no
 // line items. Three rules hold it together:
 //
+//  - Only the shop's own sessions. The account also takes Reddoor's invoices,
+//    so a paid session can be a Payment Link or a subscription: those are
+//    acknowledged and never emailed, or read (review round 1).
 //  - One email per order. Stripe delivers an event again when we fail or are
 //    slow, so the send carries a Resend idempotency key made from the session
 //    id: the retry, and the second paid event a delayed method can bring, are
-//    the same key.
+//    the same key. Resend keeps a key for 24 hours, so a delivery repeated a
+//    day later can send a second email.
 //  - A failed send answers 5xx, so Stripe delivers the order again (for up to
 //    three days in live mode); the key is what makes that safe.
 //  - No RESEND_API_KEY is not a failure: the shop takes orders without email.
@@ -136,9 +140,13 @@ export const POST: RequestHandler = async ({ request, fetch }) => {
     // `completed` comes before the money for a delayed method: only "paid" is paid.
     if (session.payment_status === "paid") {
       console.info(`[shop] order paid: ${order} ${total} (${event.id})`);
-      const failed = await notifyReddoor(String(session.id ?? ""), order, event.id, fetch);
-      // Stripe delivers again on a 5xx; the idempotency key keeps that to one email.
-      if (failed) return json({ error: "order email" }, { status: failed });
+      if (isShopSession(session)) {
+        const failed = await notifyReddoor(String(session.id ?? ""), order, event.id, fetch);
+        // Stripe delivers again on a 5xx; the idempotency key keeps that to one email.
+        if (failed) return json({ error: "order email" }, { status: failed });
+      } else {
+        console.info(`[shop] not a shop checkout, no order email: ${order} (${event.id})`);
+      }
     } else {
       console.info(`[shop] order placed, payment pending: ${order} ${total} (${event.id})`);
     }

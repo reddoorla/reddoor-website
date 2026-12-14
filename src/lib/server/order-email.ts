@@ -68,7 +68,11 @@ export function orderEmail(order: PackingOrder): OrderEmail {
     ...address.map((l) => `  ${l}`),
     "",
     `Buyer: ${buyer}`,
-    ...(order.note ? ["", "Note from the buyer", `  ${order.note}`] : []),
+    // Every line of the note is indented: a note with line breaks can't pass
+    // for one of this email's own sections (review round 1).
+    ...(order.note
+      ? ["", "Note from the buyer", ...order.note.split(/\r\n|\r|\n/).map((l) => `  ${l}`)]
+      : []),
     ...(order.paymentUrl ? ["", `Payment in Stripe: ${order.paymentUrl}`] : []),
     "",
   ].join("\n");
@@ -127,7 +131,11 @@ export interface SendOptions {
   apiKey: string;
   /**
    * Resend sends one email per key in 24 hours, whatever is retried
-   * (resend.com/docs/dashboard/emails/idempotency-keys, read 12-14).
+   * (resend.com/docs/dashboard/emails/idempotency-keys, read 12-14). Past 24
+   * hours the key is forgotten: an event delivered again a day later (Stripe
+   * retries for three days, and the dashboard can resend for longer) sends a
+   * second email. Resend does not say whether a failed request is kept under
+   * its key.
    */
   idempotencyKey: string;
   fetch?: typeof globalThis.fetch;

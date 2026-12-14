@@ -163,6 +163,7 @@ describe("the order email (POST /api/shop/stripe-webhook, with RESEND_API_KEY se
   ];
 
   interface Sent {
+    signal: AbortSignal | null | undefined;
     headers: Headers;
     body: { from: string; to: string[]; subject: string; text: string; html: string };
   }
@@ -176,17 +177,23 @@ describe("the order email (POST /api/shop/stripe-webhook, with RESEND_API_KEY se
   ) {
     const sent: Sent[] = [];
     const stripeCalls: string[] = [];
+    const stripeSignals: (AbortSignal | null | undefined)[] = [];
     const fetch = (async (input: string | URL | Request, init: RequestInit = {}) => {
       const url = new URL(String(input));
       if (url.origin === "https://api.resend.com") {
         expect(url.pathname).toBe("/emails");
         expect(init.method).toBe("POST");
-        sent.push({ headers: new Headers(init.headers), body: JSON.parse(String(init.body)) });
+        sent.push({
+          signal: init.signal,
+          headers: new Headers(init.headers),
+          body: JSON.parse(String(init.body)),
+        });
         if (opts.resend) return typeof opts.resend === "function" ? opts.resend() : opts.resend;
         return new Response(JSON.stringify(RESEND_SENT), { status: 200 });
       }
       if (url.origin === "https://api.stripe.com") {
         stripeCalls.push(url.pathname);
+        stripeSignals.push(init.signal);
         expect(new Headers(init.headers).get("authorization")).toBe(`Bearer ${STRIPE_KEY}`);
         if (opts.stripe) return opts.stripe;
         if (url.pathname === `/v1/checkout/sessions/${SESSION_ID}`) {
@@ -199,7 +206,7 @@ describe("the order email (POST /api/shop/stripe-webhook, with RESEND_API_KEY se
       }
       throw new Error(`a test reached the network: ${url}`);
     }) as typeof globalThis.fetch;
-    return { fetch, sent, stripeCalls };
+    return { fetch, sent, stripeCalls, stripeSignals };
   }
 
   /** Every line the handler writes to the function log, at any level. */
@@ -268,7 +275,17 @@ describe("the order email (POST /api/shop/stripe-webhook, with RESEND_API_KEY se
         expect(part).toContain(needed);
       }
     }
-    expect(email.text).toMatch(/2 × Reddoor Playing Cards/);
+    // Each line keeps its own quantity and its own total, in both parts.
+    expect(email.text).toMatch(/^ *2 × Reddoor Playing Cards +\$40\.00$/m);
+    expect(email.text).toMatch(/^ *1 × Door Poster Print +\$25\.00$/m);
+    const rows = email.html.split("<tr>").map((row) => row.replace(/<[^>]+>/g, " "));
+    const row = (name: string) => rows.find((r) => r.includes(name)) ?? "";
+    expect(row("Reddoor Playing Cards")).toMatch(/2 × Reddoor Playing Cards\s+\$40\.00\s*$/);
+    expect(row("Door Poster Print")).toMatch(/1 × Door Poster Print\s+\$25\.00\s*$/);
+    // One deadline covers the Stripe reads and the send (Netlify allows 10s in all).
+    expect(services.stripeSignals.length).toBeGreaterThanOrEqual(2);
+    expect(services.sent[0].signal).toBeInstanceOf(AbortSignal);
+    for (const signal of services.stripeSignals) expect(signal).toBe(services.sent[0].signal);
     // The log still names the order by number and total only.
     expect(lines.some((l) => l.includes("order paid") && l.includes(`#${NUMBER}`))).toBe(true);
     expectNoBuyer(lines);
@@ -333,6 +350,35 @@ describe("the order email (POST /api/shop/stripe-webhook, with RESEND_API_KEY se
     ]) {
       const { body, signature } = paid(type);
       expect((await deliver(body, signature, services.fetch)).status).toBe(200);
+    }
+    expect(services.sent).toHaveLength(0);
+    expect(services.stripeCalls).toHaveLength(0);
+    expectNoBuyer(lines);
+  });
+
+  it("sends nothing, reads nothing and answers 200 for a paid session the shop did not make", async () => {
+    configure();
+    const lines = functionLog();
+    const services = fakeServices();
+    for (const notShop of [
+      // A Payment Link: Stripe's hosted page.
+      { ui_mode: "hosted", payment_link: "plink_1QcLiNk" },
+      { mode: "subscription", payment_intent: null },
+      { mode: "setup" },
+      { ui_mode: "embedded" },
+      { ui_mode: undefined },
+      // Another currency, which the order reader refuses: still no 5xx, so no three days of retries.
+      { ui_mode: "hosted", currency: "eur" },
+    ]) {
+      for (const type of [
+        "checkout.session.completed",
+        "checkout.session.async_payment_succeeded",
+      ]) {
+        const { body, signature } = paid(type, notShop);
+        const res = await deliver(body, signature, services.fetch);
+        expect(res.status).toBe(200);
+        expect(await res.json()).toEqual({ received: true });
+      }
     }
     expect(services.sent).toHaveLength(0);
     expect(services.stripeCalls).toHaveLength(0);
