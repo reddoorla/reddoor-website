@@ -2620,7 +2620,7 @@ Review round 1 (one Opus reviewer, three lenses) was dirty with one major. The o
 
 Tim also asked to "switch the scoring labelling", with no wording. The operator chose to land this now and take the labels later. They are one edit in `BANDS` in `src/lib/friction-score/score.ts`. The share card (`src/lib/assets/og/friction-score.jpg`) is static and still shows the old certificate.
 
-### 2026-12-14 — `/friction-score`: a higher score is less friction, and the logo has a transparent ground (#449-pending)
+### 2026-12-14 — `/friction-score`: a higher score is less friction, and the logo has a transparent ground (#450)
 
 The operator, on #447 live: "this is better, flip the labels, (higher is less friction) and the medtech logo is missing its transparency".
 
