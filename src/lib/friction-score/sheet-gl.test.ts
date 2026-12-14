@@ -29,7 +29,8 @@ describe("collapseRuns (CSS white-space: normal)", () => {
       run("\n "),
       run("Reddoor Creative.", "f2"),
       run(" \n"),
-      run(" Saving"),
+      run(" Saving "),
+      run("\n"),
     ]);
     expect(out.map((r) => r.text).join("")).toBe("Prepared by Reddoor Creative. Saving");
     expect(out.find((r) => r.text === "Reddoor Creative.")?.font).toBe("f2");
@@ -112,6 +113,8 @@ describe("the turn's map", () => {
 
   it("reads translation, rotation and perspective from a 4 × 4 transform's z = 0 plane", () => {
     expect(project(planeOf(css({ m41: 10, m42: -4 })), 1, 2)).toEqual([11, -2]);
+    // A turn about an origin under perspective leaves w's own term (m44) off 1.
+    expect(project(planeOf(css({ m41: 10, m44: 2 })), 1, 2)).toEqual([5.5, 1]);
     const c = Math.cos(0.3);
     const s = Math.sin(0.3);
     const [x, y] = project(planeOf(css({ m11: c, m12: s, m21: -s, m22: c })), 1, 0);

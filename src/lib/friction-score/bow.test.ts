@@ -6,6 +6,8 @@ describe("the bow", () => {
     expect(drop(0)).toBe(0);
     expect(drop(1)).toBe(0);
     expect(drop(0.5)).toBe(1);
+    // a parabola, not a tent: a quarter of the way across it has dropped 3/4
+    expect(drop(0.25)).toBeCloseTo(0.75, 12);
     expect(bowPoint(0.5, 0)[1]).toBeCloseTo(SAG, 12);
     expect(bowPoint(0, 1)).toEqual([0, DESIGN_H / DESIGN_W]);
   });

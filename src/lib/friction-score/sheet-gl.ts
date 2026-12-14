@@ -341,7 +341,10 @@ async function paint(card: HTMLElement, scale: number, stale: () => boolean = ()
   const allRuns = blocks.map((el) => blockRuns(el, 1));
   await Promise.all(allRuns.flat().map((r) => document.fonts.load(r.font, r.text).catch(() => [])));
   // A newer draw has started (a window drag): don't rasterise this one.
-  if (stale()) return null;
+  if (stale()) {
+    base.width = base.height = ink.width = ink.height = 0;
+    return null;
+  }
 
   // The card's own background, then the paper.
   b.fillStyle = getComputedStyle(card).backgroundColor;
@@ -616,6 +619,9 @@ void main() {
 // nominal 1, not a measured match.
 const FRAG = `#version 300 es
 precision highp float;
+// The noise hash needs 32-bit uints; a fragment shader's default int
+// precision is mediump (16 bits on some mobile GPUs).
+precision highp int;
 #define TAPS ${TEXTURE_SCALE}
 uniform sampler2D u_base;
 uniform sampler2D u_ink;
@@ -840,7 +846,10 @@ export function mountSheetGL(
   sheet: HTMLElement,
   onState: (drawn: boolean) => void,
 ): SheetGL | null {
-  if (!placement(sheet)) return null;
+  // Forced colours (Windows High Contrast) give the HTML backplates the
+  // canvas cannot draw: keep the HTML.
+  const forced = matchMedia("(forced-colors: active)");
+  if (forced.matches || !placement(sheet)) return null;
   const canvas = document.createElement("canvas");
   canvas.setAttribute("aria-hidden", "true");
   canvas.dataset.sheetGl = "";
@@ -866,13 +875,17 @@ export function mountSheetGL(
   };
 
   function setup() {
-    prog = gl!.createProgram()!;
-    gl!.attachShader(prog, compile(gl!, gl!.VERTEX_SHADER, VERT));
-    gl!.attachShader(prog, compile(gl!, gl!.FRAGMENT_SHADER, FRAG));
-    gl!.bindAttribLocation(prog, 0, "a_uv");
-    gl!.linkProgram(prog);
-    if (!gl!.getProgramParameter(prog, gl!.LINK_STATUS))
-      throw new Error(gl!.getProgramInfoLog(prog) ?? "link");
+    // prog is set only once the program links: a failed compile or link
+    // leaves it null, so the next draw tries again rather than drawing with
+    // an unlinked program (a blank sheet with the paper hidden).
+    const p = gl!.createProgram()!;
+    gl!.attachShader(p, compile(gl!, gl!.VERTEX_SHADER, VERT));
+    gl!.attachShader(p, compile(gl!, gl!.FRAGMENT_SHADER, FRAG));
+    gl!.bindAttribLocation(p, 0, "a_uv");
+    gl!.linkProgram(p);
+    if (!gl!.getProgramParameter(p, gl!.LINK_STATUS))
+      throw new Error(gl!.getProgramInfoLog(p) ?? "link");
+    prog = p;
     gl!.bindBuffer(gl!.ARRAY_BUFFER, gl!.createBuffer());
     gl!.bufferData(gl!.ARRAY_BUFFER, MESH, gl!.STATIC_DRAW);
     gl!.enableVertexAttribArray(0);
@@ -885,7 +898,7 @@ export function mountSheetGL(
     const place = placement(sheet);
     const sw = num(getComputedStyle(sheet).width);
     const sh = num(getComputedStyle(sheet).height);
-    if (!card || !place || !sw) return void showHtml();
+    if (forced.matches || !card || !place || !sw) return void showHtml();
     const dpr = window.devicePixelRatio || 1;
 
     // The canvas covers the turned sheet and its shadows, on whole device
@@ -931,10 +944,16 @@ export function mountSheetGL(
     const texScale = Math.min(dpr * TEXTURE_SCALE * onScreen * (sw / cardW), cap / cardW);
     const stale = () => dead || ticket !== pending;
     const painted = await paint(card, texScale, stale);
-    if (!painted || stale() || gl!.isContextLost()) return;
+    if (!painted) return;
     const { base, ink } = painted;
+    if (stale() || gl!.isContextLost()) {
+      base.width = base.height = ink.width = ink.height = 0;
+      return;
+    }
 
     if (!prog) setup();
+    // Clear any earlier error, so the check after the draw reads this one's.
+    for (let n = 0; n < 8 && gl!.getError() !== gl!.NO_ERROR; n++);
     for (const t of textures) gl!.deleteTexture(t);
     textures = [texture(gl!, 0, base), texture(gl!, 1, ink), texture(gl!, 2, grounds)];
     if (canvas.parentElement !== place.host) place.host.insertBefore(canvas, place.before);
@@ -993,12 +1012,22 @@ export function mountSheetGL(
     // ones. GL deletes them once the queued draws finish.
     for (const t of textures) gl!.deleteTexture(t);
     textures = [];
+    // WebGL reports a failed draw (out of memory, an invalid program) only
+    // through getError: never show a canvas that may be blank.
+    const err = gl!.getError();
+    if (err !== gl!.NO_ERROR || gl!.isContextLost()) throw new Error(`WebGL error ${err}`);
     canvas.style.visibility = "";
     onState(true);
   }
 
   function redraw() {
-    draw().catch(showHtml);
+    // draw() takes the next ticket synchronously. Only the newest draw's
+    // failure shows the HTML: an older one failing late must not hide a good
+    // picture drawn since.
+    const ticket = pending + 1;
+    draw().catch(() => {
+      if (ticket === pending) showHtml();
+    });
   }
 
   // Draw again when the sheet's size or the device's resolution changes.
@@ -1030,6 +1059,15 @@ export function mountSheetGL(
     frame = requestAnimationFrame(redraw);
   };
   document.fonts.addEventListener("loadingdone", onFonts);
+  // Forced colours switched on: the HTML, and any draw in flight dropped.
+  // Switched off: draw again.
+  const onForced = () => {
+    if (forced.matches) {
+      pending++;
+      showHtml();
+    } else redraw();
+  };
+  forced.addEventListener("change", onForced);
 
   const lost = (e: Event) => {
     e.preventDefault();
@@ -1048,6 +1086,7 @@ export function mountSheetGL(
       cancelAnimationFrame(frame);
       dprQuery?.removeEventListener("change", onDpr);
       document.fonts.removeEventListener("loadingdone", onFonts);
+      forced.removeEventListener("change", onForced);
       canvas.removeEventListener("webglcontextlost", lost);
       canvas.removeEventListener("webglcontextrestored", redraw);
       for (const t of textures) gl.deleteTexture(t);
