@@ -527,14 +527,27 @@ test.describe("in Los Angeles", () => {
     await expect(page.getByRole("heading", { level: 1 })).toContainText("Let’s find a time");
   });
 
+  // The funnel's nav carries no site links and, off the industry pages, no CTA
+  // either, so on a phone there is no menu to open (Tim's MarkUp 2026-12-14).
+  test("on a phone the funnel offers no empty menu", { tag: "@smoke" }, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await stubApi(page);
+    await gotoHydrated(page);
+    // The nav is there (its home link), so the count below is not read before it.
+    await expect(
+      page.getByRole("link", { name: "Reddoor Creative", exact: true }).first(),
+    ).toBeVisible();
+    await expect(page.getByRole("button", { name: "Open menu" })).toHaveCount(0);
+  });
+
   test(
     "an empty calendar offers a way through rather than a dead end",
     { tag: "@smoke" },
     async ({ page }) => {
       await stubApi(page, { slots: [] });
       await gotoHydrated(page);
-      // Scoped to the message: the footer carries the same mailto on every page,
-      // so an unscoped query passes whether or not this branch renders anything.
+      // Scoped to the message, so the query cannot pass on a mailto anywhere else
+      // in the page whether or not this branch renders anything.
       const message = page.getByText(/nothing open in the next couple of weeks/);
       await expect(message).toBeVisible();
       await expect(message.getByRole("link", { name: "info@reddoorla.com" })).toBeVisible();
