@@ -2,8 +2,9 @@
  * The certificate's bow (Tim's "envelope", 2026-12-14), shared by the two ways
  * the sheet is drawn: the HTML strips that the server renders
  * (FrictionScorecardSheet) and the WebGL mesh that replaces them on the client
- * (sheet-gl.ts). Both read SAG and drop() from here, so the two cannot bend
- * differently.
+ * (sheet-gl.ts). Both read SAG from here; the strips and sheet-gl's canvas
+ * sizing call drop(), and sheet-gl's vertex shader holds its own GLSL copy
+ * of drop() (keep the two the same).
  */
 
 /** The drop at the middle of the long edges, as a fraction of the width.
@@ -95,8 +96,8 @@ export const GROUNDS: Ground[] = [
 ];
 
 /** Where (u, v) of the flat certificate lands on the bowed sheet, in units of
-    the sheet's width: what the vertex shader computes, for tests and for
-    sizing the canvas. */
+    the sheet's width: what the vertex shader computes, written in JS for the
+    tests (the shader itself cannot run under them). */
 export function bowPoint(u: number, v: number): [number, number] {
   return [u, (v * DESIGN_H) / DESIGN_W + SAG * drop(u)];
 }

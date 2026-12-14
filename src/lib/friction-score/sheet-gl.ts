@@ -33,12 +33,14 @@
  * Words on the canvas are pixels: nothing here is findable or read out. The
  * sheet's role="img" label is unchanged.
  */
-import { DESIGN_W, GROUNDS, SAG, bowMesh, type Ground } from "./bow";
+import { DESIGN_W, GROUNDS, SAG, bowMesh, drop, type Ground } from "./bow";
 
 /** The textures' resolution, as a multiple of the canvas's. The shader takes
-    four samples per canvas pixel, one per texel of this 2 × 2, so each pixel
-    is the average of the certificate over its own footprint, as a browser
-    rasterises text. A 1:1 bilinear sample instead blurs by up to half a pixel
+    TEXTURE_SCALE × TEXTURE_SCALE samples per canvas pixel (nine), one per
+    texel, so each pixel is the average of the certificate over its own
+    footprint, as a browser rasterises text. MAX_TEXTURE caps it: at DPR 2 and
+    above the cap, not this, sets the resolution (about 1.5 to 2 texels per
+    device pixel). A 1:1 bilinear sample instead blurs by up to half a pixel
     wherever the bow shifts the sheet by a fraction of one. */
 const TEXTURE_SCALE = 3;
 /** No texture wider than this, whatever the device. */
@@ -313,7 +315,7 @@ function roundRect(ctx: CanvasRenderingContext2D, b: Box, r: number) {
  * The certificate drawn flat: `base` (the paper, the logo's card and logo)
  * and `ink` (everything printed), each `scale` texture pixels per CSS pixel.
  */
-async function paint(card: HTMLElement, scale: number) {
+async function paint(card: HTMLElement, scale: number, stale: () => boolean = () => false) {
   const cardBox = boxIn(card, card);
   const W = Math.round(cardBox.w * scale);
   const H = Math.round(cardBox.h * scale);
@@ -338,6 +340,8 @@ async function paint(card: HTMLElement, scale: number) {
   // (glyph advances do not scale exactly with the font size).
   const allRuns = blocks.map((el) => blockRuns(el, 1));
   await Promise.all(allRuns.flat().map((r) => document.fonts.load(r.font, r.text).catch(() => [])));
+  // A newer draw has started (a window drag): don't rasterise this one.
+  if (stale()) return null;
 
   // The card's own background, then the paper.
   b.fillStyle = getComputedStyle(card).backgroundColor;
@@ -608,8 +612,8 @@ void main() {
 // The ink's roughness copies #scorecard-ink: fractal noise at 0.9 cycles per
 // CSS pixel of the certificate, displacing it by up to 0.8 px times the noise
 // less a half, across and down. Value noise spreads wider than the filter's
-// feTurbulence, which keeps near a half, so u_rough scales it down to read
-// the same (measured against the HTML, see the PR).
+// feTurbulence, which keeps near a half; u_rough (ROUGH) is left at its
+// nominal 1, not a measured match.
 const FRAG = `#version 300 es
 precision highp float;
 #define TAPS ${TEXTURE_SCALE}
@@ -659,9 +663,9 @@ void main() {
   }
   vec2 n = vec2(fractal(v_px * 0.9, 1u), fractal(v_px * 0.9, 2u)) - 0.5;
   vec2 d = u_rough * 0.8 * n / u_sheet;
-  // Four samples over the pixel's footprint, each through the mip level that
-  // suits a quarter of it: level 0 while the textures hold two texels per
-  // canvas pixel.
+  // TAPS × TAPS samples over the pixel's footprint, each through the mip
+  // level that suits its share of it: level 0 while the textures hold TAPS
+  // texels per canvas pixel.
   vec2 dx = dFdx(v_uv) / float(TAPS);
   vec2 dy = dFdy(v_uv) / float(TAPS);
   vec4 ink = vec4(0.0);
@@ -836,6 +840,7 @@ export function mountSheetGL(
   sheet: HTMLElement,
   onState: (drawn: boolean) => void,
 ): SheetGL | null {
+  if (!placement(sheet)) return null;
   const canvas = document.createElement("canvas");
   canvas.setAttribute("aria-hidden", "true");
   canvas.dataset.sheetGl = "";
@@ -845,7 +850,7 @@ export function mountSheetGL(
     premultipliedAlpha: true,
     alpha: true,
   });
-  if (!gl || !placement(sheet)) return null;
+  if (!gl) return null;
 
   // The shadows on the desk do not depend on the props or the size.
   const grounds = groundTexture();
@@ -853,6 +858,12 @@ export function mountSheetGL(
   let textures: (WebGLTexture | null)[] = [];
   let pending = 0;
   let dead = false;
+  // Whenever the HTML shows again, the canvas (which paints over it) hides,
+  // so a failed redraw never leaves its last picture over the paper.
+  const showHtml = () => {
+    canvas.style.visibility = "hidden";
+    onState(false);
+  };
 
   function setup() {
     prog = gl!.createProgram()!;
@@ -874,7 +885,7 @@ export function mountSheetGL(
     const place = placement(sheet);
     const sw = num(getComputedStyle(sheet).width);
     const sh = num(getComputedStyle(sheet).height);
-    if (!card || !place || !sw) return void onState(false);
+    if (!card || !place || !sw) return void showHtml();
     const dpr = window.devicePixelRatio || 1;
 
     // The canvas covers the turned sheet and its shadows, on whole device
@@ -893,8 +904,7 @@ export function mountSheetGL(
     };
     for (let i = 0; i <= 32; i++) {
       const u = i / 32;
-      for (const v of [0, 1])
-        reach(u * sw, v * sh + SAG * sw * (1 - (2 * u - 1) ** 2) + v * SHADOW.dy * sw);
+      for (const v of [0, 1]) reach(u * sw, v * sh + SAG * sw * drop(u) + v * SHADOW.dy * sw);
     }
     // The shadows on the desk: a flat rectangle, so its corners bound it.
     const gr = grounds.rect;
@@ -919,8 +929,10 @@ export function mountSheetGL(
     const cardW = num(getComputedStyle(card).width);
     const onScreen = Math.max(1, localScale(place.h, sw, sh));
     const texScale = Math.min(dpr * TEXTURE_SCALE * onScreen * (sw / cardW), cap / cardW);
-    const { base, ink } = await paint(card, texScale);
-    if (dead || ticket !== pending || gl!.isContextLost()) return;
+    const stale = () => dead || ticket !== pending;
+    const painted = await paint(card, texScale, stale);
+    if (!painted || stale() || gl!.isContextLost()) return;
+    const { base, ink } = painted;
 
     if (!prog) setup();
     for (const t of textures) gl!.deleteTexture(t);
@@ -976,11 +988,17 @@ export function mountSheetGL(
     gl!.drawArrays(gl!.TRIANGLES, 0, MESH.length / 2);
     gl!.uniform1f(u("u_shadow"), 0);
     gl!.drawArrays(gl!.TRIANGLES, 0, MESH.length / 2);
+    // The drawing buffer holds the picture now; the textures (about 32 MB at
+    // a phone's DPR 3) are not sampled again until the next draw builds new
+    // ones. GL deletes them once the queued draws finish.
+    for (const t of textures) gl!.deleteTexture(t);
+    textures = [];
+    canvas.style.visibility = "";
     onState(true);
   }
 
   function redraw() {
-    draw().catch(() => onState(false));
+    draw().catch(showHtml);
   }
 
   // Draw again when the sheet's size or the device's resolution changes.
@@ -1005,12 +1023,19 @@ export function mountSheetGL(
     dprQuery.addEventListener("change", onDpr);
   };
   watchDpr();
+  // Fonts that arrive after a draw (the page's font CSS loads async) change
+  // the HTML's text but not the sheet's width: draw again with them.
+  const onFonts = () => {
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(redraw);
+  };
+  document.fonts.addEventListener("loadingdone", onFonts);
 
   const lost = (e: Event) => {
     e.preventDefault();
     prog = null;
     textures = [];
-    onState(false);
+    showHtml();
   };
   canvas.addEventListener("webglcontextlost", lost);
   canvas.addEventListener("webglcontextrestored", redraw);
@@ -1022,6 +1047,7 @@ export function mountSheetGL(
       ro.disconnect();
       cancelAnimationFrame(frame);
       dprQuery?.removeEventListener("change", onDpr);
+      document.fonts.removeEventListener("loadingdone", onFonts);
       canvas.removeEventListener("webglcontextlost", lost);
       canvas.removeEventListener("webglcontextrestored", redraw);
       for (const t of textures) gl.deleteTexture(t);
