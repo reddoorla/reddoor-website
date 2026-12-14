@@ -137,7 +137,7 @@ describe("orderEmail", () => {
     });
     // No tag the buyer typed opens in the HTML, in any letter case.
     const lowered = hostile.html.toLowerCase();
-    for (const typed of ["<img", "<script", "<b>", "<i>", '<a href="https://evil']) {
+    for (const typed of ["<img", "<script", "<b>", "<b ", "<i>", "<i ", '<a href="https://evil']) {
       expect(lowered).not.toContain(typed);
     }
     expect(hostile.html).toContain("&lt;img src=x onerror=alert(1)&gt; &amp; &quot;quoted&quot;");
