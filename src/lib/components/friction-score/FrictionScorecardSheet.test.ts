@@ -18,6 +18,7 @@ type Props = {
   date: string;
   logo?: { src: string; alt: string } | null;
   score: number;
+  label?: string;
 };
 
 const Sheet = await ssr<Props>("src/lib/components/friction-score/FrictionScorecardSheet.svelte");
@@ -32,16 +33,27 @@ const out = render(Sheet, {
   },
 }).body;
 
-type Strip = { ariaHidden: boolean; originX: number; y0: number; slope: number };
+type Strip = {
+  inert: boolean;
+  clipLeft: number;
+  clipRight: number;
+  originX: number;
+  y0: number;
+  slope: number;
+};
 
-/** Each strip's placement, read off its rendered style: the drop at its left
-    edge (cqw, % of the sheet's width) and its slope, about its origin. */
+/** Each strip's placement, read off its rendered style: its clip (% of the
+    width, from each side), and the drop at its left edge (cqw, % of the
+    sheet's width) and its slope, about its origin. */
 const strips: Strip[] = [...out.matchAll(/<div class="strip[^"]*"([^>]*)>/g)].map(([, attrs]) => {
+  const clip = /clip-path:\s*inset\(\S+ ([\d.-]+)% \S+ ([\d.-]+)%\)/.exec(attrs);
   const origin = /transform-origin:\s*([\d.-]+)%/.exec(attrs);
   const t = /transform:\s*translateY\(([\d.-]+)cqw\)\s*skewY\(([\d.-]+)rad\)/.exec(attrs);
-  if (!origin || !t) throw new Error(`a strip without a placement: ${attrs}`);
+  if (!clip || !origin || !t) throw new Error(`a strip without a placement: ${attrs}`);
   return {
-    ariaHidden: /aria-hidden="true"/.test(attrs),
+    inert: /\binert\b/.test(attrs),
+    clipRight: Number(clip[1]),
+    clipLeft: Number(clip[2]),
     originX: Number(origin[1]),
     y0: Number(t[1]),
     slope: Math.tan(Number(t[2])),
@@ -54,11 +66,28 @@ const dropAt = (s: Strip, x: number) => s.y0 + s.slope * (x - s.originX);
 describe("FrictionScorecardSheet", () => {
   it("is cut into strips that each carry the certificate", () => {
     expect(strips.length).toBeGreaterThan(1);
-    expect(out.match(/Ada Lovelace/g)).toHaveLength(strips.length);
+    expect(out.match(/<p class="name[^"]*">Ada Lovelace<\/p>/g)).toHaveLength(strips.length);
   });
 
-  it("leaves one copy for assistive tech, and hides the rest", () => {
-    expect(strips.filter((s) => !s.ariaHidden)).toHaveLength(1);
+  it("is one labelled image: no copy is read out, found or focused", () => {
+    expect(strips.every((s) => s.inert)).toBe(true);
+    expect(out).toMatch(
+      /<div class="sheet[^"]*" role="img" aria-label="A Brand Friction Scorecard: 41 out of 100, prepared for Ada Lovelace, Chief Analyst"/,
+    );
+  });
+
+  it("takes a caller's label in place of its own", () => {
+    const labelled = render(Sheet, {
+      props: { name: "A", title: "B", date: "2026-12-12", score: 140, label: "Sample" } as Props,
+    }).body;
+    expect(labelled).toContain('aria-label="Sample"');
+  });
+
+  it("reads a score out of range as the certificate prints it", () => {
+    const high = render(Sheet, {
+      props: { name: "A", title: "B", date: "2026-12-12", score: 140 },
+    }).body;
+    expect(high).toContain('aria-label="A Brand Friction Scorecard: 100 out of 100');
   });
 
   it("emits the ink filter once, so the document holds one #scorecard-ink", () => {
@@ -68,6 +97,10 @@ describe("FrictionScorecardSheet", () => {
   it("is one unbroken sheet: each strip's right edge meets the next strip's left edge", () => {
     for (let i = 0; i < strips.length - 1; i++) {
       const edge = strips[i + 1].originX;
+      // The slices cover the sheet: this strip is cut where the next begins,
+      // and the next reaches back to (or over) that line.
+      expect(100 - strips[i].clipRight).toBeCloseTo(edge, 3);
+      expect(strips[i + 1].clipLeft).toBeLessThanOrEqual(edge);
       expect(dropAt(strips[i], edge), `between strips ${i} and ${i + 1}`).toBeCloseTo(
         dropAt(strips[i + 1], edge),
         3,

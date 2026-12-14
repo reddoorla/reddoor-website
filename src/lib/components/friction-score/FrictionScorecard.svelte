@@ -28,9 +28,10 @@
     logo?: { src: string; alt: string } | null;
     /** 0–100; clamped and rounded. */
     score: number;
-    /** Emit the ink filter's <svg>. A page that draws the certificate more
-        than once (FrictionScorecardSheet's strips) emits it from one copy, so
-        the document holds one #scorecard-ink, not one per copy. */
+    /** Emit the ink filter's <svg>. FrictionScorecardSheet draws the
+        certificate eight times and emits it from one copy, so a sheet adds
+        one #scorecard-ink, not eight. (Two certificates on one page still
+        emit two identical filters under one id; the first wins, harmlessly.) */
     inkFilter?: boolean;
     class?: string;
   }

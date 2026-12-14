@@ -5,7 +5,15 @@
   // the upper left, and its shadow is tight where it touches the desk and
   // wider where it lifts. This draws that around the live FrictionScorecard,
   // so a certificate with anyone's name, logo and score sits on the desk the
-  // same way. It is flat until a parent tilts it (the hero's .tilt).
+  // same way. The bow is drawn whatever the parent does; the hero's .tilt
+  // (and the phone layout's gentler turn) lays the bowed sheet on the desk.
+  //
+  // It is an illustration. Every strip is `inert`, so none of the copies is
+  // read out, found by find-in-page or focused; the sheet itself is one image
+  // whose label carries the certificate's words. A page that already labels
+  // it (the hero) can hide it whole. Its shadow reaches about 9% of its width
+  // beyond its box on the right and bottom, so a parent that clips overflow
+  // needs that much room.
   //
   // The bow. Fitted to the outline of Tim's PNG (alpha > 250) through the
   // hero's own transform chain, the sheet's middle drops by SAG of its width
@@ -21,6 +29,7 @@
   // land on the same two points. The chord between them is off the curve by
   // SAG / STRIPS² of the width, a tenth of a pixel at the hero's size.
   import FrictionScorecard from "./FrictionScorecard.svelte";
+  import { normaliseScore } from "$lib/friction-score/score";
 
   interface Props {
     name: string;
@@ -28,17 +37,25 @@
     date: string;
     logo?: { src: string; alt: string } | null;
     score: number;
+    /** The image's accessible name. By default it reads the certificate. */
+    label?: string;
     class?: string;
   }
 
-  let { class: className = "", ...card }: Props = $props();
+  let { class: className = "", label, ...card }: Props = $props();
+
+  const name = $derived(
+    label ??
+      `A Brand Friction Scorecard: ${normaliseScore(card.score)} out of 100, prepared for ${card.name}, ${card.title}`,
+  );
 
   /** The drop at the middle of the long edges, as a fraction of the width. */
   const SAG = 0.0106;
   const STRIPS = 8;
-  /** Each strip reaches this far (% of the width) under the one to its
-      left, so no hairline of the desk shows between two antialiased edges.
-      Every copy's paper is opaque, so the overlap is invisible. */
+  /** Each strip reaches this far (% of the width) back over the one to its
+      left (it paints later), so no hairline of the desk shows between two
+      antialiased edges. Every copy's paper is opaque, so the overlap is
+      invisible. */
   const OVERLAP = 0.4;
 
   // The drop at x (0 to 1 across the sheet), in units of SAG.
@@ -97,7 +114,7 @@
   const far = ground({ top: 160, right: 46, left: 177, bottom: 30, rise: 185 });
 </script>
 
-<div class="sheet {className}">
+<div class="sheet {className}" role="img" aria-label={name}>
   <svg class="ground near" viewBox="0 0 {W} {H}" preserveAspectRatio="none" aria-hidden="true">
     <polygon points={near} />
   </svg>
@@ -111,7 +128,7 @@
         style:clip-path={s.clip}
         style:transform-origin={s.origin}
         style:transform={s.transform}
-        aria-hidden={i === 0 ? undefined : "true"}
+        inert
       >
         <FrictionScorecard {...card} inkFilter={i === 0} />
         <div class="light"></div>
@@ -149,7 +166,7 @@
     width: 100%;
     height: 100%;
     overflow: visible;
-    /* Its own layer. Without it, Chromium rasterises the wide blur and the
+    /* Each shape its own layer (two in all). Without it, Chromium rasterises the wide blur and the
        paper together at a low scale under the hero's 3D turn, and the whole
        certificate goes soft: Laplacian variance 110 against 468 with it
        (a 2x crop of the hero at 1440). WebKit is sharp either way. */
@@ -166,7 +183,7 @@
   }
 
   /* The light: brightest at the upper left, falling off about 6% to the
-     right edge and 3.5% to the bottom, as Tim's paper does. Multiplied, so it
+     right edge and 3% to the bottom, as Tim's paper does. Multiplied, so it
      darkens the paper and the ink alike. */
   .light {
     background:
