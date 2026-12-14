@@ -28,10 +28,22 @@
     logo?: { src: string; alt: string } | null;
     /** 0–100; clamped and rounded. */
     score: number;
+    /** Emit the ink filter's <svg>. A page that draws the certificate more
+        than once (FrictionScorecardSheet's strips) emits it from one copy, so
+        the document holds one #scorecard-ink, not one per copy. */
+    inkFilter?: boolean;
     class?: string;
   }
 
-  let { name, title, date, logo = null, score, class: className = "" }: Props = $props();
+  let {
+    name,
+    title,
+    date,
+    logo = null,
+    score,
+    inkFilter = true,
+    class: className = "",
+  }: Props = $props();
 
   const shown = $derived(normaliseScore(score));
   const band = $derived(frictionBand(score));
@@ -103,12 +115,19 @@
 
   <!-- A hair of roughness on every printed edge, as ink spreads into paper
        fibres; the displacement is under a pixel at the page's sizes. -->
-  <svg class="ink-filter" aria-hidden="true" focusable="false">
-    <filter id="scorecard-ink" x="-2%" y="-2%" width="104%" height="104%">
-      <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="3" />
-      <feDisplacementMap in="SourceGraphic" scale="0.8" xChannelSelector="R" yChannelSelector="G" />
-    </filter>
-  </svg>
+  {#if inkFilter}
+    <svg class="ink-filter" aria-hidden="true" focusable="false">
+      <filter id="scorecard-ink" x="-2%" y="-2%" width="104%" height="104%">
+        <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="3" />
+        <feDisplacementMap
+          in="SourceGraphic"
+          scale="0.8"
+          xChannelSelector="R"
+          yChannelSelector="G"
+        />
+      </filter>
+    </svg>
+  {/if}
 
   <p class="footer">
     Prepared by <span class="by">Reddoor Creative.</span> Saving MedTech companies credibility through

@@ -83,4 +83,11 @@ describe("FrictionScorecard", () => {
     expect(out).toContain("John Hammersmith");
     expect(out).toContain('data-band="hidden"');
   });
+
+  it("emits its ink filter unless told not to", () => {
+    expect(html().match(/id="scorecard-ink"/g)).toHaveLength(1);
+    const bare = render(Scorecard, { props: { ...base, inkFilter: false } as Props }).body;
+    expect(bare).not.toContain('id="scorecard-ink"');
+    expect(bare).toContain("John Hammersmith");
+  });
 });

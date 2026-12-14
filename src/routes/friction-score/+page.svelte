@@ -12,7 +12,7 @@
   // $lib/friction-score/config and nothing else, so pointing them at the quiz
   // is one line there.
   import DefaultButton from "$lib/components/Buttons/DefaultButton.svelte";
-  import FrictionScorecard from "$lib/components/friction-score/FrictionScorecard.svelte";
+  import FrictionScorecardSheet from "$lib/components/friction-score/FrictionScorecardSheet.svelte";
   import sampleLogo from "$lib/assets/friction-score/sample-logo-medtech.webp";
   import { FALLBACK_ANCHOR, FRICTION_SCORE_CTA_HREF } from "$lib/friction-score/config";
 
@@ -55,7 +55,7 @@
       <!-- An illustration with Tim's sample data: the label above names it, so
            its own text is hidden from assistive tech. -->
       <div class="tilt" aria-hidden="true">
-        <FrictionScorecard {...sample} />
+        <FrictionScorecardSheet {...sample} />
       </div>
     </div>
   </section>
@@ -193,23 +193,24 @@
   }
 
   /* The certificate lies on the desk, turned and tipped away, as in the comp's
-     mock-up (5575:253). The transform is fitted to that mock-up: its four
-     corners, found by matching the flat certificate (5573:192) into the 1440
-     frame, are (766, 495), (1373, 650), (1259, 1054) and (618, 884), and this
-     box and turn land within about 1.3px of each. Every length is in --u, the
-     depth included, so 1264 is the same picture as 1440, only smaller. */
+     mock-up (5575:253). The box is #447's, fitted to that mock-up's four
+     corners at (766, 495), (1373, 650), (1259, 1054) and (618, 884). The turn
+     was refitted with the sheet's bow (FrictionScorecardSheet) to the whole
+     outline of Tim's PNG, every edge point, not only the corners: it lands
+     within 0.9px rms (1.9px at worst) of it at 1440. Every length is in --u,
+     the depth included, so 1264 is the same picture as 1440, only smaller.
+     The shadow and light are the sheet's own. */
   .certificate {
     position: absolute;
     left: calc(var(--stage-left) + 47.067 * var(--u));
     bottom: calc(-11.742 * var(--u));
     width: calc(45.107 * var(--u));
     pointer-events: none;
-    filter: drop-shadow(0 calc(2.2 * var(--u)) calc(2.4 * var(--u)) rgb(0 0 0 / 0.22));
   }
 
   .tilt {
-    transform: perspective(calc(272.044 * var(--u))) rotateZ(18.317deg) rotateX(27.327deg)
-      rotateY(-8.164deg);
+    transform: perspective(calc(245.206 * var(--u))) rotateZ(18.273deg) rotateX(27.09deg)
+      rotateY(-7.792deg);
     transform-origin: 50% 50%;
   }
 
@@ -330,7 +331,6 @@
       bottom: auto;
       width: min(100% - 3 * var(--gutter), 600px);
       margin: 0 auto -48px;
-      filter: drop-shadow(0 16px 18px rgb(0 0 0 / 0.2));
     }
 
     .tilt {

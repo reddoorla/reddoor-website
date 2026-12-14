@@ -20,7 +20,9 @@ const OUT = resolve(ROOT, "src/lib/assets/og/friction-score.jpg");
 const BASE = process.argv[2] ?? "http://localhost:5173";
 
 // The certificate's box and turn are the hero's own at 1440 (fitted to Tim's
-// mock-up, 5575:253, in #447): perspective is 6.031 × the box's width.
+// mock-up, 5575:253, in #447; the turn refitted with the sheet's bow to
+// Tim's PNG): perspective is 5.436 × the box's width. The shadow and light
+// are the sheet's own (FrictionScorecardSheet), so the card adds none.
 const CERT_WIDTH = 600;
 const CARD_CSS = `
   .page > :not(.hero), body > footer, footer { display: none !important; }
@@ -36,11 +38,10 @@ const CARD_CSS = `
   .certificate {
     position: absolute !important; left: 585px !important; top: 150px !important;
     bottom: auto !important; width: ${CERT_WIDTH}px !important; margin: 0 !important;
-    filter: drop-shadow(0 30px 34px rgb(0 0 0 / 0.22)) !important;
   }
   .tilt {
-    transform: perspective(${(6.031 * CERT_WIDTH).toFixed(0)}px) rotateZ(18.317deg)
-      rotateX(27.327deg) rotateY(-8.164deg) !important;
+    transform: perspective(${(5.436 * CERT_WIDTH).toFixed(0)}px) rotateZ(18.273deg)
+      rotateX(27.09deg) rotateY(-7.792deg) !important;
   }
 `;
 

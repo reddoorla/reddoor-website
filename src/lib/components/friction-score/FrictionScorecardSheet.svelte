@@ -1,0 +1,179 @@
+<script lang="ts">
+  // The certificate as a sheet of paper lying on a desk: Tim's "envelope"
+  // (Discord, 2026-12-14). His mock-up (5575:253, re-exported with the labels
+  // flipped) is not a flat plane: the long edges bow, the sheet is lit from
+  // the upper left, and its shadow is tight where it touches the desk and
+  // wider where it lifts. This draws that around the live FrictionScorecard,
+  // so a certificate with anyone's name, logo and score sits on the desk the
+  // same way. It is flat until a parent tilts it (the hero's .tilt).
+  //
+  // The bow. Fitted to the outline of Tim's PNG (alpha > 250) through the
+  // hero's own transform chain, the sheet's middle drops by SAG of its width
+  // in its own plane, falling off as a parabola to nothing at the short
+  // edges, which stay straight. A real bent sheet cannot do this: a cylinder
+  // fitted the same way bows its edges 2.5px where Tim's bow 6px. His is an
+  // envelope warp, a 2D drawing operation, and so is this one.
+  //
+  // CSS cannot bend an element, so the sheet is cut into STRIPS vertical
+  // strips, each a whole copy of the certificate clipped to its own slice,
+  // each moved down and skewed so its two edges sit on the parabola. The
+  // slices meet exactly: a strip's right edge and the next one's left edge
+  // land on the same two points. The chord between them is off the curve by
+  // SAG / STRIPS² of the width, a tenth of a pixel at the hero's size.
+  import FrictionScorecard from "./FrictionScorecard.svelte";
+
+  interface Props {
+    name: string;
+    title: string;
+    date: string;
+    logo?: { src: string; alt: string } | null;
+    score: number;
+    class?: string;
+  }
+
+  let { class: className = "", ...card }: Props = $props();
+
+  /** The drop at the middle of the long edges, as a fraction of the width. */
+  const SAG = 0.0106;
+  const STRIPS = 8;
+  /** Each strip reaches this far (% of the width) under the one to its
+      left, so no hairline of the desk shows between two antialiased edges.
+      Every copy's paper is opaque, so the overlap is invisible. */
+  const OVERLAP = 0.4;
+
+  // The drop at x (0 to 1 across the sheet), in units of SAG.
+  const drop = (x: number) => 1 - (2 * x - 1) ** 2;
+
+  const strips = Array.from({ length: STRIPS }, (_, i) => {
+    const x0 = i / STRIPS;
+    const x1 = (i + 1) / STRIPS;
+    // Straight line through the parabola's points at x0 and x1, about x0.
+    const y0 = SAG * drop(x0);
+    const slope = (SAG * (drop(x1) - drop(x0))) / (x1 - x0);
+    const left = i === 0 ? -1 : x0 * 100 - OVERLAP;
+    const right = i === STRIPS - 1 ? -1 : 100 - x1 * 100;
+    return {
+      clip: `inset(-10% ${right.toFixed(3)}% -10% ${left.toFixed(3)}%)`,
+      origin: `${(x0 * 100).toFixed(3)}% 50%`,
+      // cqw: 1% of the sheet's width (the sheet is the container).
+      transform: `translateY(${(y0 * 100).toFixed(4)}cqw) skewY(${Math.atan(slope).toFixed(5)}rad)`,
+    };
+  });
+
+  // The shadow on the desk, in the certificate's design units (997 × 721).
+  // Measured off Tim's PNG, whose shadow is black at partial alpha: none on
+  // the top and left edges, a long soft one all along the right edge, and on
+  // the bottom edge almost nothing at the middle, where the sheet touches the
+  // desk, widening to the right edge's toward both corners, where it lifts.
+  // The right edge's falloff is two blurred shapes tucked under the paper
+  // (the CSS sets their blur). Each shape's bottom edge rises toward the
+  // middle by `rise`, so the middle's shadow is hidden under the paper.
+  const W = 997;
+  const H = 721;
+  function ground(inset: {
+    top: number;
+    right: number;
+    left: number;
+    bottom: number;
+    rise: number;
+  }) {
+    // Along the top and bottom the shape follows the paper's bow, so its
+    // inset holds; the bottom also rises by `rise`, cubed so that the lift
+    // stays near the middle and the corners keep the right edge's shadow.
+    const pts: string[] = [];
+    const xAt = (x: number) => (inset.left + x * (W - inset.left - inset.right)).toFixed(1);
+    for (let i = 0; i <= 16; i++) {
+      const x = i / 16;
+      pts.push(`${xAt(x)},${(inset.top + SAG * W * drop(x)).toFixed(1)}`);
+    }
+    for (let i = 16; i >= 0; i--) {
+      const x = i / 16;
+      const y = H - inset.bottom + SAG * W * drop(x) - inset.rise * drop(x) ** 3;
+      pts.push(`${xAt(x)},${y.toFixed(1)}`);
+    }
+    return pts.join(" ");
+  }
+  const near = ground({ top: 45, right: 12, left: 49, bottom: 4, rise: 55 });
+  const far = ground({ top: 160, right: 46, left: 177, bottom: 30, rise: 185 });
+</script>
+
+<div class="sheet {className}">
+  <svg class="ground near" viewBox="0 0 {W} {H}" preserveAspectRatio="none" aria-hidden="true">
+    <polygon points={near} />
+  </svg>
+  <svg class="ground far" viewBox="0 0 {W} {H}" preserveAspectRatio="none" aria-hidden="true">
+    <polygon points={far} />
+  </svg>
+  <div class="paper">
+    {#each strips as s, i (i)}
+      <div
+        class="strip"
+        style:clip-path={s.clip}
+        style:transform-origin={s.origin}
+        style:transform={s.transform}
+        aria-hidden={i === 0 ? undefined : "true"}
+      >
+        <FrictionScorecard {...card} inkFilter={i === 0} />
+        <div class="light"></div>
+      </div>
+    {/each}
+  </div>
+</div>
+
+<style>
+  .sheet {
+    container-type: inline-size;
+    position: relative;
+    width: 100%;
+    aspect-ratio: 997 / 721;
+  }
+
+  .paper,
+  .strip,
+  .light {
+    position: absolute;
+    inset: 0;
+  }
+
+  /* Where the sheet touches the desk: a hairline of shadow hugging the bent
+     outline, offset down so the top and left edges barely carry it. */
+  .paper {
+    filter: drop-shadow(0 0.08cqw 0.1cqw rgb(0 0 0 / 0.3));
+  }
+
+  /* The shadow cast on the desk (the polygons above). Blur radii are the
+     right edge's two fitted falloffs, 12.8px and 54px on a 649.5px sheet. */
+  .ground {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+    /* Its own layer. Without it, Chromium rasterises the wide blur and the
+       paper together at a low scale under the hero's 3D turn, and the whole
+       certificate goes soft: Laplacian variance 110 against 468 with it
+       (a 2x crop of the hero at 1440). WebKit is sharp either way. */
+    will-change: transform;
+  }
+
+  .near {
+    filter: blur(1.97cqw);
+  }
+
+  .far {
+    opacity: 0.275;
+    filter: blur(8.3cqw);
+  }
+
+  /* The light: brightest at the upper left, falling off about 6% to the
+     right edge and 3.5% to the bottom, as Tim's paper does. Multiplied, so it
+     darkens the paper and the ink alike. */
+  .light {
+    background:
+      linear-gradient(to right, #fff 12%, rgb(240 240 240)),
+      linear-gradient(to bottom, #fff 15%, rgb(247 247 247));
+    background-blend-mode: multiply;
+    mix-blend-mode: multiply;
+    pointer-events: none;
+  }
+</style>
