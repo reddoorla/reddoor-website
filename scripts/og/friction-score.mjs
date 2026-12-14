@@ -1,7 +1,7 @@
 /**
  * Draw /friction-score's share card from the page itself: the headline beside
- * the tilted certificate, on the hero's paper. The certificate is the live
- * component, so a change to it is one re-run away from the card, which #446's
+ * Tim's certificate mock-up, on the hero's paper. It draws whatever the hero
+ * shows, so a change there is one re-run away from the card, which #446's
  * hand-drawn card was not.
  *
  * Run from the repo root, against a server that serves the page (dev serves
@@ -19,9 +19,8 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const OUT = resolve(ROOT, "src/lib/assets/og/friction-score.jpg");
 const BASE = process.argv[2] ?? "http://localhost:5173";
 
-// The certificate's box and turn are the hero's own at 1440 (fitted to Tim's
-// mock-up, 5575:253, in #447): perspective is 6.031 × the box's width.
-const CERT_WIDTH = 600;
+// The certificate is the hero's own image of it: Tim's photographed mock-up.
+const CERT_WIDTH = 680;
 const CARD_CSS = `
   .page > :not(.hero), body > footer, footer { display: none !important; }
   .hero { height: 630px; overflow: hidden; }
@@ -34,13 +33,8 @@ const CARD_CSS = `
     max-width: 470px !important; font-size: 60px !important; line-height: 1.2 !important;
   }
   .certificate {
-    position: absolute !important; left: 585px !important; top: 150px !important;
+    position: absolute !important; left: 530px !important; top: 120px !important;
     bottom: auto !important; width: ${CERT_WIDTH}px !important; margin: 0 !important;
-    filter: drop-shadow(0 30px 34px rgb(0 0 0 / 0.22)) !important;
-  }
-  .tilt {
-    transform: perspective(${(6.031 * CERT_WIDTH).toFixed(0)}px) rotateZ(18.317deg)
-      rotateX(27.327deg) rotateY(-8.164deg) !important;
   }
 `;
 

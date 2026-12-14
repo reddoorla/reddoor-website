@@ -12,20 +12,16 @@
   // $lib/friction-score/config and nothing else, so pointing them at the quiz
   // is one line there.
   import DefaultButton from "$lib/components/Buttons/DefaultButton.svelte";
-  import FrictionScorecard from "$lib/components/friction-score/FrictionScorecard.svelte";
-  import sampleLogo from "$lib/assets/friction-score/sample-logo-medtech.webp";
+  // Tim's own photographed mock-up of the sample certificate (Discord, 12-14:
+  // "Is there a reason you can't use the image I made?"). The live
+  // FrictionScorecard stays the certificate a real score is printed on; the
+  // hero is an illustration, and his photograph reads as paper on a desk where
+  // the CSS 3D version read as floating.
+  import mockup900 from "$lib/assets/friction-score/scorecard-mockup-900.webp";
+  import mockup1800 from "$lib/assets/friction-score/scorecard-mockup-1800.webp";
   import { FALLBACK_ANCHOR, FRICTION_SCORE_CTA_HREF } from "$lib/friction-score/config";
 
   const CTA = "Get My Friction Score";
-
-  // Tim's sample certificate, as drawn in the hero.
-  const sample = {
-    name: "John Hammersmith",
-    title: "VP of Marketing",
-    date: "2026-12-12",
-    logo: { src: sampleLogo, alt: "MedTech" },
-    score: 62,
-  };
 </script>
 
 <div class="page">
@@ -52,11 +48,16 @@
       role="img"
       aria-label="A sample Brand Friction Scorecard: 62 out of 100, prepared for John Hammersmith, VP of Marketing"
     >
-      <!-- An illustration with Tim's sample data: the label above names it, so
-           its own text is hidden from assistive tech. -->
-      <div class="tilt" aria-hidden="true">
-        <FrictionScorecard {...sample} />
-      </div>
+      <!-- An illustration with Tim's sample data: the label above names it. -->
+      <img
+        src={mockup900}
+        srcset="{mockup900} 900w, {mockup1800} 1800w"
+        sizes="(max-width: 1263px) 92vw, min(60.28vw, 868px)"
+        width="1800"
+        height="1367"
+        alt=""
+        decoding="async"
+      />
     </div>
   </section>
 
@@ -192,25 +193,22 @@
     margin-bottom: 0;
   }
 
-  /* The certificate lies on the desk, turned and tipped away, as in the comp's
-     mock-up (5575:253). The transform is fitted to that mock-up: its four
-     corners, found by matching the flat certificate (5573:192) into the 1440
-     frame, are (766, 495), (1373, 650), (1259, 1054) and (618, 884), and this
-     box and turn land within about 1.3px of each. Every length is in --u, the
-     depth included, so 1264 is the same picture as 1440, only smaller. */
+  /* Tim's mock-up sits in the comp's own frame for it (5575:253: 868 wide at
+     x 558, y 471 of 1440, the hero's paper ending at y 830), hanging over the
+     paper's bottom edge. The photograph carries its own shadow. In --u, so
+     1264 is the same picture as 1440, only smaller. */
   .certificate {
     position: absolute;
-    left: calc(var(--stage-left) + 47.067 * var(--u));
-    bottom: calc(-11.742 * var(--u));
-    width: calc(45.107 * var(--u));
+    left: calc(var(--stage-left) + 38.75 * var(--u));
+    bottom: calc(-20.83 * var(--u));
+    width: calc(60.28 * var(--u));
     pointer-events: none;
-    filter: drop-shadow(0 calc(2.2 * var(--u)) calc(2.4 * var(--u)) rgb(0 0 0 / 0.22));
   }
 
-  .tilt {
-    transform: perspective(calc(272.044 * var(--u))) rotateZ(18.317deg) rotateX(27.327deg)
-      rotateY(-8.164deg);
-    transform-origin: 50% 50%;
+  .certificate img {
+    display: block;
+    width: 100%;
+    height: auto;
   }
 
   /* 56px of white below the paper, then the comp's 50px padding; 101px under
@@ -317,7 +315,7 @@
   /* Below 1264 there is no room beside the hero's copy: narrower, the
      overlapping certificate reaches into the lead's 531px box, and only the
      current line wrap keeps the words clear of it. So below 1264 the
-     certificate joins the column under the hero's button, tipped less, and the
+     certificate joins the column under the hero's button, and the
      three points and the red band stack. */
   @media (max-width: 1263px) {
     .headline {
@@ -328,13 +326,8 @@
       position: relative;
       left: auto;
       bottom: auto;
-      width: min(100% - 3 * var(--gutter), 600px);
-      margin: 0 auto -48px;
-      filter: drop-shadow(0 16px 18px rgb(0 0 0 / 0.2));
-    }
-
-    .tilt {
-      transform: perspective(1600px) rotateX(18deg) rotateZ(5deg);
+      width: min(100% - 2 * var(--gutter), 720px);
+      margin: 0 auto -64px;
     }
 
     .learn {
