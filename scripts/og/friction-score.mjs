@@ -51,10 +51,26 @@ try {
     viewport: { width: 1200, height: 630 },
     reducedMotion: "reduce",
   });
+  // The card's CSS goes in before the page's scripts run: the certificate is
+  // drawn with WebGL from the layout it finds, and a turn or size changed
+  // after that drawing would leave the canvas stale.
+  await page.addInitScript((css) => {
+    document.addEventListener("DOMContentLoaded", () => {
+      const style = document.createElement("style");
+      style.textContent = css;
+      document.head.appendChild(style);
+    });
+  }, CARD_CSS);
   const res = await page.goto(`${BASE}/friction-score`, { waitUntil: "networkidle" });
   if (!res?.ok()) throw new Error(`${BASE}/friction-score answered ${res?.status()}`);
-  await page.addStyleTag({ content: CARD_CSS });
   await page.evaluate(() => document.fonts.ready);
+  // The WebGL sheet, where the browser has WebGL2; the HTML one otherwise.
+  const gl = await page
+    .waitForSelector(".sheet[data-gl]", { state: "attached", timeout: 15000 })
+    .then(
+      () => true,
+      () => false,
+    );
   await page.waitForTimeout(300);
   await page.screenshot({
     path: OUT,
@@ -62,7 +78,7 @@ try {
     quality: 88,
     clip: { x: 0, y: 0, width: 1200, height: 630 },
   });
-  console.log(`wrote ${OUT}`);
+  console.log(`wrote ${OUT} (${gl ? "WebGL" : "HTML"} sheet)`);
 } finally {
   await browser.close();
 }
