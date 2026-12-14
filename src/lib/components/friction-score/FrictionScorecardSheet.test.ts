@@ -66,13 +66,20 @@ const dropAt = (s: Strip, x: number) => s.y0 + s.slope * (x - s.originX);
 describe("FrictionScorecardSheet", () => {
   it("is cut into strips that each carry the certificate", () => {
     expect(strips.length).toBeGreaterThan(1);
-    expect(out.match(/<p class="name[^"]*">Ada Lovelace<\/p>/g)).toHaveLength(strips.length);
+    expect(out.match(/<p class="name[^"]*"[^>]*data-text="Ada Lovelace"/g)).toHaveLength(
+      strips.length,
+    );
   });
 
   it("is one labelled image: no copy is read out, found or focused", () => {
     expect(strips.every((s) => s.inert)).toBe(true);
+    // The words are drawn, not written: none is in the HTML's text, where
+    // find-in-page (WebKit's included) and crawlers would meet it 8 times.
+    const text = out.replace(/<[^>]*>/g, " ");
+    expect(text).not.toContain("Ada Lovelace");
+    expect(text).not.toContain("Brand Friction Scorecard");
     expect(out).toMatch(
-      /<div class="sheet[^"]*" role="img" aria-label="A Brand Friction Scorecard: 41 out of 100, prepared for Ada Lovelace, Chief Analyst"/,
+      /<div class="sheet[^"]*" role="img" aria-label="A Brand Friction Scorecard: 41 out of 100, Hidden Friction, prepared for Ada Lovelace, Chief Analyst"/,
     );
   });
 

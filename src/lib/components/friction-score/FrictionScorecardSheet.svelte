@@ -8,9 +8,11 @@
   // same way. The bow is drawn whatever the parent does; the hero's .tilt
   // (and the phone layout's gentler turn) lays the bowed sheet on the desk.
   //
-  // It is an illustration. Every strip is `inert`, so none of the copies is
-  // read out, found by find-in-page or focused; the sheet itself is one image
-  // whose label carries the certificate's words. A page that already labels
+  // It is an illustration: the sheet is one image whose label carries the
+  // certificate's words. Its eight copies print their words as generated
+  // content (FrictionScorecard's `ghost`), which no browser's find-in-page
+  // matches and no crawler reads as text; each strip is also `inert`, so
+  // nothing in it is focused or read out. A page that already labels
   // it (the hero) can hide it whole. Its shadow reaches about 9% of its width
   // beyond its box on the right and bottom, so a parent that clips overflow
   // needs that much room.
@@ -29,7 +31,7 @@
   // land on the same two points. The chord between them is off the curve by
   // SAG / STRIPS² of the width, a tenth of a pixel at the hero's size.
   import FrictionScorecard from "./FrictionScorecard.svelte";
-  import { normaliseScore } from "$lib/friction-score/score";
+  import { bandLabel, frictionBand, normaliseScore } from "$lib/friction-score/score";
 
   interface Props {
     name: string;
@@ -46,7 +48,7 @@
 
   const name = $derived(
     label ??
-      `A Brand Friction Scorecard: ${normaliseScore(card.score)} out of 100, prepared for ${card.name}, ${card.title}`,
+      `A Brand Friction Scorecard: ${normaliseScore(card.score)} out of 100, ${bandLabel(frictionBand(card.score))}, prepared for ${card.name}, ${card.title}`,
   );
 
   /** The drop at the middle of the long edges, as a fraction of the width. */
@@ -130,7 +132,7 @@
         style:transform={s.transform}
         inert
       >
-        <FrictionScorecard {...card} inkFilter={i === 0} />
+        <FrictionScorecard {...card} inkFilter={i === 0} ghost />
         <div class="light"></div>
       </div>
     {/each}

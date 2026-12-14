@@ -90,4 +90,21 @@ describe("FrictionScorecard", () => {
     expect(bare).not.toContain('id="scorecard-ink"');
     expect(bare).toContain("John Hammersmith");
   });
+
+  it("in ghost mode draws its words without writing them as text", () => {
+    const ghost = render(Scorecard, { props: { ...base, ghost: true } as Props }).body;
+    const text = ghost.replace(/<[^>]*>/g, " ");
+    for (const words of [
+      "John Hammersmith",
+      "VP of Marketing",
+      "12 December 2026",
+      "Prepared by",
+    ]) {
+      expect(text).not.toContain(words);
+      expect(ghost).toContain(`data-text="${words}`);
+    }
+    expect(ghost).toMatch(/class="mine[^"]*"[^>]*data-text="62"/);
+    // Written as text by default.
+    expect(html().replace(/<[^>]*>/g, " ")).toContain("John Hammersmith");
+  });
 });

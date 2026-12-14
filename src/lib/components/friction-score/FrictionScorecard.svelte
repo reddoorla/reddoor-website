@@ -33,6 +33,12 @@
         one #scorecard-ink, not eight. (Two certificates on one page still
         emit two identical filters under one id; the first wins, harmlessly.) */
     inkFilter?: boolean;
+    /** Print the words as CSS generated content instead of text. They look
+        the same, but no browser's find-in-page matches them and they are not
+        in the HTML's text, so a page that draws the certificate several
+        times (FrictionScorecardSheet) is not searched or indexed eight times.
+        `inert` was not enough: WebKit's find still matches inert text. */
+    ghost?: boolean;
     class?: string;
   }
 
@@ -43,6 +49,7 @@
     logo = null,
     score,
     inkFilter = true,
+    ghost = false,
     class: className = "",
   }: Props = $props();
 
@@ -50,6 +57,13 @@
   const band = $derived(frictionBand(score));
   const fill = $derived(fillPercent(score));
   const printedDate = $derived(formatDate(date));
+
+  // Ghost mode: an element's words go in data-text (shown by ::before) and its
+  // text is left empty.
+  const v = (text: string) => (ghost ? "" : text);
+  const g = (text: string) => (ghost ? text : undefined);
+  const FOOTER_BY = "Prepared by ";
+  const FOOTER_TAIL = " Saving MedTech companies credibility through design and messaging.";
 
   function formatDate(value: string): string {
     const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
@@ -69,8 +83,12 @@
 <div class="scorecard {className}" data-band={band} data-score={shown}>
   <img class="paper" src={paper} alt="" aria-hidden="true" decoding="async" />
 
-  <p class="kicker" style="left: 12.889%; top: 19.636%">The Reddoor</p>
-  <h2 class="title">Brand Friction Scorecard</h2>
+  <p class="kicker" class:ghost data-text={g("The Reddoor")} style="left: 12.889%; top: 19.636%">
+    {v("The Reddoor")}
+  </p>
+  <h2 class="title" class:ghost data-text={g("Brand Friction Scorecard")}>
+    {v("Brand Friction Scorecard")}
+  </h2>
 
   <!-- The logo and its white card are painted before the recipient, so a long
        name or title that runs down into them prints over the card instead of
@@ -81,16 +99,18 @@
     {/if}
   </div>
 
-  <p class="kicker" style="left: 63.183%; top: 20.607%">Prepared for</p>
+  <p class="kicker" class:ghost data-text={g("Prepared for")} style="left: 63.183%; top: 20.607%">
+    {v("Prepared for")}
+  </p>
   <div class="recipient">
-    <p class="name">{name}</p>
-    <p class="meta">{title}</p>
-    <p class="meta date">{printedDate}</p>
+    <p class="name" class:ghost data-text={g(name)}>{v(name)}</p>
+    <p class="meta" class:ghost data-text={g(title)}>{v(title)}</p>
+    <p class="meta date" class:ghost data-text={g(printedDate)}>{v(printedDate)}</p>
   </div>
 
   <p class="score">
-    <span class="mine">{shown}</span>
-    <span class="of">/ 100</span>
+    <span class="mine" class:ghost data-text={g(String(shown))}>{v(String(shown))}</span>
+    <span class="of" class:ghost data-text={g("/ 100")}>{v("/ 100")}</span>
   </p>
 
   <!-- The bar is the comp's own drawing (5573:206, a 735.6 × 24.85 SVG): the
@@ -110,7 +130,7 @@
   </svg>
   <ul class="bands" aria-hidden="true">
     {#each BANDS as b (b.id)}
-      <li class:current={b.id === band}>{b.label}</li>
+      <li class:current={b.id === band} class:ghost data-text={g(b.label)}>{v(b.label)}</li>
     {/each}
   </ul>
 
@@ -130,9 +150,10 @@
     </svg>
   {/if}
 
-  <p class="footer">
-    Prepared by <span class="by">Reddoor Creative.</span> Saving MedTech companies credibility through
-    design and messaging.
+  <p class="footer" class:ghost data-text={g(FOOTER_BY)} data-after={g(FOOTER_TAIL)}>
+    {v(FOOTER_BY)}<span class="by" class:ghost data-text={g("Reddoor Creative.")}>
+      {v("Reddoor Creative.")}
+    </span>{v(FOOTER_TAIL)}
   </p>
 </div>
 
@@ -161,6 +182,14 @@
   .scorecard > :not(.paper, .ink-filter, .logo) {
     opacity: 0.8;
     filter: url(#scorecard-ink);
+  }
+
+  .ghost::before {
+    content: attr(data-text);
+  }
+
+  .footer.ghost::after {
+    content: attr(data-after);
   }
 
   .ink-filter {
