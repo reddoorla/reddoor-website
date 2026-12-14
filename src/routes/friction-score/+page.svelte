@@ -52,7 +52,7 @@
       <img
         src={mockup900}
         srcset="{mockup900} 900w, {mockup1800} 1800w"
-        sizes="(max-width: 1263px) 92vw, min(60.28vw, 868px)"
+        sizes="(max-width: 1263px) min(89vw, 720px), min(60.28vw, 868px)"
         width="1800"
         height="1367"
         alt=""

@@ -59,8 +59,9 @@
   <p class="kicker" style="left: 12.889%; top: 19.636%">The Reddoor</p>
   <h2 class="title">Brand Friction Scorecard</h2>
 
-  <!-- The logo is painted before the recipient, so a long name or title that
-       runs down into it prints over the logo instead of under it (#448). -->
+  <!-- The logo and its white card are painted before the recipient, so a long
+       name or title that runs down into them prints over the card instead of
+       vanishing under it (#448). -->
   <div class="logo" data-logo={logo?.src ? "set" : "empty"}>
     {#if logo?.src}
       <img src={logo.src} alt={logo.alt} decoding="async" />
