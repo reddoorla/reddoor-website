@@ -37,6 +37,63 @@ export function bowMesh(columns = 64): Float32Array {
   return out;
 }
 
+/** One of the shadows the sheet casts on the desk: a polygon in design units
+    (DESIGN_W × DESIGN_H, the sheet's own plane, bow included), blurred by
+    `blur` percent of the sheet's width (CSS blur's standard deviation, in
+    cqw) and laid down at `opacity`. */
+export interface Ground {
+  points: [number, number][];
+  blur: number;
+  opacity: number;
+}
+
+/**
+ * A shadow's outline. Measured off Tim's PNG, whose shadow is black at
+ * partial alpha: none on the top and left edges, a long soft one all along
+ * the right edge, and on the bottom edge almost nothing at the middle, where
+ * the sheet touches the desk, widening to the right edge's toward both
+ * corners, where it lifts. Along the top and bottom the shape follows the
+ * paper's bow, so its inset holds; the bottom also rises toward the middle by
+ * `rise`, cubed so that the lift stays near the middle and the corners keep
+ * the right edge's shadow, and the middle's shadow is hidden under the paper.
+ */
+export function groundOutline(inset: {
+  top: number;
+  right: number;
+  left: number;
+  bottom: number;
+  rise: number;
+}): [number, number][] {
+  const W = DESIGN_W;
+  const H = DESIGN_H;
+  const pts: [number, number][] = [];
+  const xAt = (x: number) => inset.left + x * (W - inset.left - inset.right);
+  for (let i = 0; i <= 16; i++) {
+    const x = i / 16;
+    pts.push([xAt(x), inset.top + SAG * W * drop(x)]);
+  }
+  for (let i = 16; i >= 0; i--) {
+    const x = i / 16;
+    pts.push([xAt(x), H - inset.bottom + SAG * W * drop(x) - inset.rise * drop(x) ** 3]);
+  }
+  return pts;
+}
+
+/** The two shadows, near and tight then far and wide: the right edge's two
+    fitted falloffs, blur 12.8px and 54px on a 649.5px sheet. */
+export const GROUNDS: Ground[] = [
+  {
+    points: groundOutline({ top: 45, right: 12, left: 49, bottom: 4, rise: 55 }),
+    blur: 1.97,
+    opacity: 1,
+  },
+  {
+    points: groundOutline({ top: 160, right: 46, left: 177, bottom: 30, rise: 185 }),
+    blur: 8.3,
+    opacity: 0.275,
+  },
+];
+
 /** Where (u, v) of the flat certificate lands on the bowed sheet, in units of
     the sheet's width: what the vertex shader computes, for tests and for
     sizing the canvas. */

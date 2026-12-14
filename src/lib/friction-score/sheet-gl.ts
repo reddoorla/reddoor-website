@@ -23,13 +23,17 @@
  *    shader: laid down at its own opacity, displaced by a hair of noise as
  *    FrictionScorecard's #scorecard-ink does, then the light is multiplied
  *    over both, as the HTML's .light does.
- * 3. The page's own CSS (the hero's 3D turn, the sheet's contact shadow and
- *    the ground shadows) applies to the canvas as it did to the strips.
+ * 3. The shadows are drawn in the same pass, under the sheet and through the
+ *    same turn: the two cast on the desk (bow.ts GROUNDS, blurred once on the
+ *    CPU into a small texture in the sheet's plane) and the contact shadow.
+ *    The CSS shadows followed the browser's drawing of the turn, which in
+ *    WebKit (Linux) parts from its own geometry by several degrees at 900,
+ *    and so from this canvas: one drawing keeps them together.
  *
  * Words on the canvas are pixels: nothing here is findable or read out. The
  * sheet's role="img" label is unchanged.
  */
-import { SAG, bowMesh } from "./bow";
+import { DESIGN_W, GROUNDS, SAG, bowMesh, type Ground } from "./bow";
 
 /** The textures' resolution, as a multiple of the canvas's. The shader takes
     four samples per canvas pixel, one per texel of this 2 × 2, so each pixel
@@ -44,6 +48,10 @@ const MESH = bowMesh();
     nominal value; the noise differs in kind (see FRAG), so it is not a
     measured match. */
 const ROUGH = 1;
+/** How far, in the sheet's CSS pixels, the sheet's mesh reaches past its
+    edge, so the pixels the edge crosses are drawn and faded by coverage.
+    Two CSS pixels are more than one device pixel at any size it is shown. */
+const AA_MARGIN = 2;
 
 /** One run of text in one style. */
 export interface Run {
@@ -161,9 +169,21 @@ export function wrapRuns(
     }
   }
   for (const line of lines) while (line.length && line[line.length - 1].text === " ") line.pop();
-  return lines
-    .filter((l, i) => l.length || i === 0)
-    .map((l) => l.map(({ text, font, color }) => ({ text, font, color })));
+  return lines.filter((l, i) => l.length || i === 0).map(mergeRuns);
+}
+
+/** A line's adjacent pieces in one style, joined into one run, so the font
+    spaces its own words: drawn piece by piece, each advanced by a width that
+    Chromium measures in whole pixels at the page's size, the word spaces were
+    lost ("Preparedfor"). */
+function mergeRuns(line: Run[]): Run[] {
+  const out: Run[] = [];
+  for (const { text, font, color } of line) {
+    const last = out[out.length - 1];
+    if (last && last.font === font && last.color === color) last.text += text;
+    else out.push({ text, font, color });
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------------------
@@ -377,11 +397,16 @@ async function paint(card: HTMLElement, scale: number) {
         const baseline = box.y + i * lh + (lh - (asc + desc)) / 2 + asc;
         let x = box.x;
         for (const r of line) {
-          const advance = measure(r.text, r.font) * scale;
+          // Advanced by its width at the size it is drawn. Chromium measures
+          // in whole pixels at the page's size (a space at 10.4px reads 2),
+          // and that error, scaled up, ate the space before a change of
+          // style. Its HTML spaces glyphs on whole pixels too, so there the
+          // fallback's footer runs about 4% wider than this; this matches
+          // the font's own widths, as WebKit's HTML does.
           k.font = scaleFont(r.font, scale);
           k.fillStyle = r.color;
           k.fillText(r.text, x, baseline);
-          x += advance;
+          x += k.measureText(r.text).width;
         }
       });
     }
@@ -419,6 +444,123 @@ function drawBar(ctx: CanvasRenderingContext2D, svg: SVGSVGElement, box: Box, sc
 }
 
 // ---------------------------------------------------------------------------
+// The shadows on the desk
+
+/** Texels per sheet width in the shadows' texture. The tightest is blurred
+    by 1.97% of the width, five texels at this, so more would show nothing. */
+const GROUND_RES = 256;
+
+/**
+ * A polygon's coverage on a w × h grid of texels (texel i spans i to i + 1),
+ * by even-odd scanlines at four heights per row.
+ */
+export function fillPolygon(points: [number, number][], w: number, h: number): Float32Array {
+  const out = new Float32Array(w * h);
+  const SUB = 4;
+  for (let row = 0; row < h; row++) {
+    for (let s = 0; s < SUB; s++) {
+      const y = row + (s + 0.5) / SUB;
+      const xs: number[] = [];
+      for (let i = 0; i < points.length; i++) {
+        const [ax, ay] = points[i];
+        const [bx, by] = points[(i + 1) % points.length];
+        if (ay <= y !== by <= y) xs.push(ax + ((y - ay) / (by - ay)) * (bx - ax));
+      }
+      xs.sort((a, b) => a - b);
+      for (let k = 0; k + 1 < xs.length; k += 2) {
+        // Texels whose centres the span covers.
+        const from = Math.max(0, Math.ceil(xs[k] - 0.5));
+        const to = Math.min(w - 1, Math.floor(xs[k + 1] - 0.5));
+        for (let x = from; x <= to; x++) out[row * w + x] += 1 / SUB;
+      }
+    }
+  }
+  return out;
+}
+
+/** The widths of three box blurs that together approximate a Gaussian of
+    standard deviation sigma (Kovesi's construction). */
+export function boxWidths(sigma: number, n = 3): number[] {
+  const ideal = Math.sqrt((12 * sigma * sigma) / n + 1);
+  let wl = Math.floor(ideal);
+  if (wl % 2 === 0) wl--;
+  const m = Math.round((12 * sigma * sigma - n * wl * wl - 4 * n * wl - 3 * n) / (-4 * wl - 4));
+  return Array.from({ length: n }, (_, i) => (i < m ? wl : wl + 2));
+}
+
+/** One box blur of odd `width` along rows (or columns), transparent beyond
+    the edges. */
+function boxPass(src: Float32Array, w: number, h: number, width: number, vertical: boolean) {
+  const out = new Float32Array(src.length);
+  const r = (width - 1) / 2;
+  const [n, lines] = vertical ? [h, w] : [w, h];
+  const at = (line: number, i: number) => (vertical ? i * w + line : line * w + i);
+  for (let line = 0; line < lines; line++) {
+    let sum = 0;
+    for (let i = 0; i <= r && i < n; i++) sum += src[at(line, i)];
+    for (let i = 0; i < n; i++) {
+      out[at(line, i)] = sum / width;
+      if (i + r + 1 < n) sum += src[at(line, i + r + 1)];
+      if (i - r >= 0) sum -= src[at(line, i - r)];
+    }
+  }
+  return out;
+}
+
+/** CSS blur(sigma) of a coverage grid, sigma in texels. */
+export function gaussBlur(a: Float32Array, w: number, h: number, sigma: number): Float32Array {
+  let out = a;
+  for (const width of boxWidths(sigma)) {
+    out = boxPass(out, w, h, width, false);
+    out = boxPass(out, w, h, width, true);
+  }
+  return out;
+}
+
+/** The region of the sheet's plane the shadows reach (each polygon's bounds
+    and three of its blur's standard deviations), in sheet widths. */
+export function groundRect(grounds: Ground[] = GROUNDS) {
+  let x0 = Infinity,
+    y0 = Infinity,
+    x1 = -Infinity,
+    y1 = -Infinity;
+  for (const g of grounds) {
+    const reach = (3 * g.blur) / 100;
+    for (const [x, y] of g.points) {
+      x0 = Math.min(x0, x / DESIGN_W - reach);
+      y0 = Math.min(y0, y / DESIGN_W - reach);
+      x1 = Math.max(x1, x / DESIGN_W + reach);
+      y1 = Math.max(y1, y / DESIGN_W + reach);
+    }
+  }
+  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+}
+
+/**
+ * The shadows on the desk as one alpha texture over groundRect, `res` texels
+ * per sheet width: each polygon filled, blurred and laid down at its
+ * opacity, over the ones before it (CSS's source-over).
+ */
+export function groundTexture(grounds: Ground[] = GROUNDS, res = GROUND_RES) {
+  const rect = groundRect(grounds);
+  const w = Math.ceil(rect.w * res);
+  const h = Math.ceil(rect.h * res);
+  const clear = new Float32Array(w * h).fill(1);
+  for (const g of grounds) {
+    const pts = g.points.map(
+      ([x, y]) =>
+        [(x / DESIGN_W - rect.x) * res, (y / DESIGN_W - rect.y) * res] as [number, number],
+    );
+    const a = gaussBlur(fillPolygon(pts, w, h), w, h, (g.blur / 100) * res);
+    for (let i = 0; i < a.length; i++) clear[i] *= 1 - g.opacity * Math.min(1, a[i]);
+  }
+  const data = new Uint8Array(w * h);
+  for (let i = 0; i < data.length; i++) data[i] = Math.round((1 - clear[i]) * 255);
+  // The texels' own extent, rounded up from groundRect's.
+  return { data, w, h, rect: { x: rect.x, y: rect.y, w: w / res, h: h / res } };
+}
+
+// ---------------------------------------------------------------------------
 // WebGL
 
 // The vertex shader bends the flat certificate (u, v) onto the bow, in the
@@ -426,7 +568,9 @@ function drawBar(ctx: CanvasRenderingContext2D, svg: SVGSVGElement, box: Box, sc
 // turn's 3 × 3 projective map from the sheet's plane into the canvas's
 // pixels. The divide by w is left to the GPU so the textures are sampled with
 // perspective. With u_shadow > 0 it draws the contact shadow instead: the
-// outline moved down by that many pixels and grown by u_spread.
+// outline moved down by that many pixels and grown by u_spread. With u_ground
+// on it draws the shadows on the desk: a flat rectangle of the sheet's plane,
+// from u_glo over u_gsize (their outlines already follow the bow).
 const VERT = `#version 300 es
 in vec2 a_uv;
 uniform vec2 u_sheet;    // the sheet's size in CSS pixels
@@ -435,11 +579,24 @@ uniform mat3 u_h;
 uniform vec2 u_canvas;   // the canvas's size in its pixels
 uniform float u_shadow;
 uniform float u_spread;
+uniform bool u_ground;
+uniform vec2 u_glo;
+uniform vec2 u_gsize;
 out vec2 v_uv;
 out vec2 v_px;
 void main() {
+  if (u_ground) {
+    vec3 g = u_h * vec3(u_glo + a_uv * u_gsize, 1.0);
+    gl_Position = vec4(g.x * 2.0 / u_canvas.x - g.z, g.z - g.y * 2.0 / u_canvas.y, 0.0, g.z);
+    v_uv = a_uv;
+    v_px = vec2(0.0);
+    return;
+  }
   vec2 uv = a_uv;
-  if (u_shadow > 0.0) uv = mix(-u_spread / u_sheet, 1.0 + u_spread / u_sheet, a_uv);
+  // The contact shadow grows by u_spread; the sheet by AA_MARGIN, so its
+  // edge pixels can be faded in by coverage (FRAG).
+  float grow = u_shadow > 0.0 ? u_spread : ${AA_MARGIN.toFixed(1)};
+  uv = mix(-grow / u_sheet, 1.0 + grow / u_sheet, a_uv);
   float d = 1.0 - (2.0 * uv.x - 1.0) * (2.0 * uv.x - 1.0);
   vec2 p = vec2(uv.x * u_sheet.x, uv.y * u_sheet.y + u_sag * u_sheet.x * d + u_shadow);
   vec3 q = u_h * vec3(p, 1.0);
@@ -458,6 +615,8 @@ precision highp float;
 #define TAPS ${TEXTURE_SCALE}
 uniform sampler2D u_base;
 uniform sampler2D u_ink;
+uniform sampler2D u_grounds;
+uniform bool u_ground;
 uniform vec2 u_sheet;
 uniform float u_rough;
 uniform float u_shadow;
@@ -486,6 +645,10 @@ float fractal(vec2 p, uint seed) {
   return (value(p, seed) * 2.0 + value(p * 2.0, seed + 31u)) / 3.0;
 }
 void main() {
+  if (u_ground) {
+    o = vec4(0.0, 0.0, 0.0, texture(u_grounds, v_uv).r);
+    return;
+  }
   if (u_shadow > 0.0) {
     // A soft-edged copy of the outline: full inside, fading over u_spread
     // either side of the edge.
@@ -518,7 +681,14 @@ void main() {
   // from 15% down.
   float lx = mix(1.0, 240.0 / 255.0, clamp((v_uv.x - 0.12) / 0.88, 0.0, 1.0));
   float ly = mix(1.0, 247.0 / 255.0, clamp((v_uv.y - 0.15) / 0.85, 0.0, 1.0));
-  o = vec4(c.rgb * lx * ly, c.a);
+  // The sheet's edge, antialiased here rather than by a multisampled canvas
+  // (four times the canvas's memory): each pixel is covered by how far its
+  // centre is inside the edge, in pixels, plus a half.
+  vec2 inside = min(v_uv, 1.0 - v_uv);
+  vec2 perPx = vec2(length(vec2(dFdx(v_uv.x), dFdy(v_uv.x))), length(vec2(dFdx(v_uv.y), dFdy(v_uv.y))));
+  vec2 px = inside / max(perPx, vec2(1e-6));
+  float cover = clamp(min(px.x, px.y) + 0.5, 0.0, 1.0);
+  o = vec4(c.rgb * lx * ly, c.a) * cover;
 }`;
 
 function compile(gl: WebGL2RenderingContext, type: number, src: string) {
@@ -530,12 +700,26 @@ function compile(gl: WebGL2RenderingContext, type: number, src: string) {
   return sh;
 }
 
-function texture(gl: WebGL2RenderingContext, unit: number, source: HTMLCanvasElement) {
+function texture(
+  gl: WebGL2RenderingContext,
+  unit: number,
+  source: HTMLCanvasElement | { data: Uint8Array; w: number; h: number },
+) {
   const t = gl.createTexture();
   gl.activeTexture(gl.TEXTURE0 + unit);
   gl.bindTexture(gl.TEXTURE_2D, t);
-  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
+  if (source instanceof HTMLCanvasElement) {
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
+    // The 2D canvas is copied: give its memory back now (Safari counts
+    // canvas memory against a page-wide limit until it is collected).
+    source.width = source.height = 0;
+  } else {
+    // One channel, the shadows' alpha.
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    const { data, w, h } = source;
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, w, h, 0, gl.RED, gl.UNSIGNED_BYTE, data);
+  }
   gl.generateMipmap(gl.TEXTURE_2D);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
@@ -657,12 +841,14 @@ export function mountSheetGL(
   canvas.dataset.sheetGl = "";
   canvas.style.cssText = "position:absolute;pointer-events:none;margin:0;";
   const gl = canvas.getContext("webgl2", {
-    antialias: true,
+    antialias: false,
     premultipliedAlpha: true,
     alpha: true,
   });
   if (!gl || !placement(sheet)) return null;
 
+  // The shadows on the desk do not depend on the props or the size.
+  const grounds = groundTexture();
   let prog: WebGLProgram | null = null;
   let textures: (WebGLTexture | null)[] = [];
   let pending = 0;
@@ -691,27 +877,34 @@ export function mountSheetGL(
     if (!card || !place || !sw) return void onState(false);
     const dpr = window.devicePixelRatio || 1;
 
-    // The canvas covers the turned sheet and its contact shadow, on whole
-    // device pixels.
+    // The canvas covers the turned sheet and its shadows, on whole device
+    // pixels.
     const pad = 2;
     let x0 = Infinity,
       y0 = Infinity,
       x1 = -Infinity,
       y1 = -Infinity;
+    const reach = (x: number, y: number) => {
+      const [px, py] = project(place.h, x, y);
+      x0 = Math.min(x0, px);
+      y0 = Math.min(y0, py);
+      x1 = Math.max(x1, px);
+      y1 = Math.max(y1, py);
+    };
     for (let i = 0; i <= 32; i++) {
       const u = i / 32;
-      for (const v of [0, 1]) {
-        const [x, y] = project(
-          place.h,
-          u * sw,
-          v * sh + SAG * sw * (1 - (2 * u - 1) ** 2) + v * SHADOW.dy * sw,
-        );
-        x0 = Math.min(x0, x);
-        y0 = Math.min(y0, y);
-        x1 = Math.max(x1, x);
-        y1 = Math.max(y1, y);
-      }
+      for (const v of [0, 1])
+        reach(u * sw, v * sh + SAG * sw * (1 - (2 * u - 1) ** 2) + v * SHADOW.dy * sw);
     }
+    // The shadows on the desk: a flat rectangle, so its corners bound it.
+    const gr = grounds.rect;
+    for (const [gx, gy] of [
+      [gr.x, gr.y],
+      [gr.x + gr.w, gr.y],
+      [gr.x, gr.y + gr.h],
+      [gr.x + gr.w, gr.y + gr.h],
+    ])
+      reach(gx * sw, gy * sw);
     const hostBox = place.host.getBoundingClientRect();
     const ox = place.host.clientLeft + hostBox.left;
     const oy = place.host.clientTop + hostBox.top;
@@ -731,7 +924,7 @@ export function mountSheetGL(
 
     if (!prog) setup();
     for (const t of textures) gl!.deleteTexture(t);
-    textures = [texture(gl!, 0, base), texture(gl!, 1, ink)];
+    textures = [texture(gl!, 0, base), texture(gl!, 1, ink), texture(gl!, 2, grounds)];
     if (canvas.parentElement !== place.host) place.host.insertBefore(canvas, place.before);
     Object.assign(canvas.style, {
       left: `${left}px`,
@@ -760,6 +953,7 @@ export function mountSheetGL(
     const u = (name: string) => gl!.getUniformLocation(prog!, name);
     gl!.uniform1i(u("u_base"), 0);
     gl!.uniform1i(u("u_ink"), 1);
+    gl!.uniform1i(u("u_grounds"), 2);
     gl!.uniform2f(u("u_sheet"), sw, sh);
     gl!.uniform1f(u("u_sag"), SAG);
     // GLSL's mat3 is column-major: transpose.
@@ -770,7 +964,12 @@ export function mountSheetGL(
     gl!.clear(gl!.COLOR_BUFFER_BIT);
     gl!.enable(gl!.BLEND);
     gl!.blendFunc(gl!.ONE, gl!.ONE_MINUS_SRC_ALPHA);
-    // The contact shadow, then the sheet over it.
+    // The shadows on the desk, the contact shadow, then the sheet over them.
+    gl!.uniform1i(u("u_ground"), 1);
+    gl!.uniform2f(u("u_glo"), gr.x * sw, gr.y * sw);
+    gl!.uniform2f(u("u_gsize"), gr.w * sw, gr.h * sw);
+    gl!.drawArrays(gl!.TRIANGLES, 0, MESH.length / 2);
+    gl!.uniform1i(u("u_ground"), 0);
     gl!.uniform1f(u("u_shadow"), SHADOW.dy * sw);
     gl!.uniform1f(u("u_spread"), SHADOW.blur * sw);
     gl!.uniform1f(u("u_shadowAlpha"), SHADOW.alpha);
