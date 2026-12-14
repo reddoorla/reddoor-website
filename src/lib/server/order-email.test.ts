@@ -83,6 +83,21 @@ describe("getPackingOrder and getPaidOrder", () => {
     // The thank-you page sends its order to the buyer's browser as page data.
     for (const field of ["note", "paymentUrl", "test"]) expect(paid).not.toHaveProperty(field);
   });
+
+  it("call a session the shop did not make not the shop's, and the thank-you page still reads it", async () => {
+    const hosted = (async (input: string | URL | Request) =>
+      new Response(
+        JSON.stringify(
+          String(input).includes("/line_items")
+            ? SESSION_COMPLETE.line_items
+            : { ...SESSION_COMPLETE, ui_mode: "hosted", line_items: undefined },
+        ),
+        { status: 200 },
+      )) as typeof globalThis.fetch;
+    const other = createStripeClient({ secretKey: "sk_test_recorded", fetch: hosted });
+    expect(await getPackingOrder(other, SESSION_COMPLETE.id)).toBe("not-shop");
+    expect((await getPaidOrder(other, SESSION_COMPLETE.id))?.total).toBe("70.00");
+  });
 });
 
 describe("orderEmail", () => {

@@ -356,32 +356,48 @@ describe("the order email (POST /api/shop/stripe-webhook, with RESEND_API_KEY se
     expectNoBuyer(lines);
   });
 
-  it("sends nothing, reads nothing and answers 200 for a paid session the shop did not make", async () => {
+  it("emails a real order whose event names the session as the live endpoint's API version does", async () => {
+    configure();
+    functionLog();
+    const services = fakeServices();
+    // Measured 12-14: the live endpoint is on API version 2018-02-05, where the
+    // shop's session is `ui_mode: "custom"`; read at our version it is "elements".
+    for (const ui_mode of ["custom", "elements", undefined]) {
+      const { body, signature } = paid("checkout.session.completed", { ui_mode });
+      expect((await deliver(body, signature, services.fetch)).status).toBe(200);
+    }
+    expect(services.sent).toHaveLength(3);
+  });
+
+  it("sends nothing and answers 200 for a paid session the shop did not make", async () => {
     configure();
     const lines = functionLog();
-    const services = fakeServices();
+    let reads = 0;
     for (const notShop of [
       // A Payment Link: Stripe's hosted page.
       { ui_mode: "hosted", payment_link: "plink_1QcLiNk" },
       { mode: "subscription", payment_intent: null },
       { mode: "setup" },
       { ui_mode: "embedded" },
+      { ui_mode: "custom" },
       { ui_mode: undefined },
       // Another currency, which the order reader refuses: still no 5xx, so no three days of retries.
       { ui_mode: "hosted", currency: "eur" },
+      { ui_mode: "hosted", amount_total: null },
     ]) {
-      for (const type of [
-        "checkout.session.completed",
-        "checkout.session.async_payment_succeeded",
-      ]) {
-        const { body, signature } = paid(type, notShop);
+      // Stripe's record says what the session is; the event may say anything.
+      const services = fakeServices({ session: notShop });
+      for (const inEvent of [notShop, {}]) {
+        const { body, signature } = paid("checkout.session.completed", inEvent);
         const res = await deliver(body, signature, services.fetch);
         expect(res.status).toBe(200);
         expect(await res.json()).toEqual({ received: true });
       }
+      expect(services.sent).toHaveLength(0);
+      reads += services.stripeCalls.length;
     }
-    expect(services.sent).toHaveLength(0);
-    expect(services.stripeCalls).toHaveLength(0);
+    expect(reads).toBeGreaterThan(0);
+    expect(lines.filter((l) => l.includes("not a shop checkout")).length).toBe(16);
     expectNoBuyer(lines);
   });
 

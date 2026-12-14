@@ -316,6 +316,12 @@ export interface PackingOrder extends PaidOrder {
  * (`checkoutSessionParams`). The Stripe account also takes Reddoor's invoices,
  * so a paid session can be a Payment Link or a subscription that has nothing
  * to pack; the catalogue opts in by tag for the same reason.
+ *
+ * Only for a session read through this file's client, at STRIPE_API_VERSION.
+ * Stripe names `ui_mode` by API version: the same shop session is "elements"
+ * here and "custom" in a webhook event, because the live endpoint is on the
+ * account's default version, 2018-02-05 (measured 12-14 on order #XITAU3ZD).
+ * Judged on the event, every real order would read as not the shop's.
  */
 export function isShopSession(session: Json): boolean {
   return session?.mode === "payment" && session?.ui_mode === "elements";
@@ -370,12 +376,7 @@ async function readSession(request: StripeRequest, sessionId: string): Promise<J
   }
 }
 
-async function readOrder<T>(
-  request: StripeRequest,
-  sessionId: string,
-  map: (session: Json) => T | null,
-): Promise<T | null> {
-  const session = await readSession(request, sessionId);
+function orderFrom<T>(session: Json | null, map: (session: Json) => T | null): T | null {
   const order = map(session);
   // A finished session we can't read is not "no order": the buyer may have
   // paid, so it is a failed lookup, never "didn't go through" (review round 5).
@@ -386,14 +387,23 @@ async function readOrder<T>(
 }
 
 /** The session behind a thank-you page, or null when it isn't a finished one. */
-export function getPaidOrder(request: StripeRequest, sessionId: string): Promise<PaidOrder | null> {
-  return readOrder(request, sessionId, mapPaidOrder);
-}
-
-/** The same order, read the same way, with what the order email adds. */
-export function getPackingOrder(
+export async function getPaidOrder(
   request: StripeRequest,
   sessionId: string,
-): Promise<PackingOrder | null> {
-  return readOrder(request, sessionId, mapPackingOrder);
+): Promise<PaidOrder | null> {
+  return orderFrom(await readSession(request, sessionId), mapPaidOrder);
+}
+
+/**
+ * The same order, read the same way, with what the order email adds; or
+ * "not-shop" for a session the shop did not make, whatever else it holds (a
+ * Payment Link in another currency is not a failed read).
+ */
+export async function getPackingOrder(
+  request: StripeRequest,
+  sessionId: string,
+): Promise<PackingOrder | "not-shop" | null> {
+  const session = await readSession(request, sessionId);
+  if (session && !isShopSession(session)) return "not-shop";
+  return orderFrom(session, mapPackingOrder);
 }
