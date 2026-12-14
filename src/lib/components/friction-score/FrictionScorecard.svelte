@@ -59,9 +59,8 @@
   <p class="kicker" style="left: 12.889%; top: 19.636%">The Reddoor</p>
   <h2 class="title">Brand Friction Scorecard</h2>
 
-  <!-- The logo's white card is painted before the recipient, so a long name
-       or title that runs down into it prints over the card instead of
-       vanishing under it: the date is data, the card is not. -->
+  <!-- The logo is painted before the recipient, so a long name or title that
+       runs down into it prints over the logo instead of under it (#448). -->
   <div class="logo" data-logo={logo?.src ? "set" : "empty"}>
     {#if logo?.src}
       <img src={logo.src} alt={logo.alt} decoding="async" />
@@ -135,8 +134,9 @@
      and tone show through it. That is the colour of the comp's mock-up
      (5575:253), whose "62" reads rgb(226 67 91) on its paper; multiplying the
      ink in (#446) read rgb(197 20 31), a darker red than Tim drew. The logo
-     is not ink: it sits on its own white card (5573:205), as in the comp, and
-     a client's small print would blur under the filter. */
+     is not ink: a client's small print would blur under the filter. It sits
+     straight on the paper, with no white card (the operator, 2026-12-14), so
+     a logo needs a transparent ground; the sample's was keyed out of white. */
   .scorecard > :not(.paper, .ink-filter, .logo) {
     opacity: 0.8;
     filter: url(#scorecard-ink);
@@ -226,14 +226,9 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    border-radius: 1.103cqw;
+    /* The inset the comp's card gave the logo (5573:205); the card is gone,
+       the logo keeps its size. */
     padding: 0.8cqw 1.2cqw;
-    background: #fff;
-  }
-
-  /* An empty slot keeps its place but shows no blank card. */
-  .logo[data-logo="empty"] {
-    background: none;
   }
 
   .logo img {
@@ -262,10 +257,10 @@
     stroke-width: 1;
   }
 
-  /* The labels sit where the comp sets them, not centred in thirds: "Low"
-     starts at x 210.6 of 997, "Hidden" is centred on 512.8, and "High" ends at
-     812 (5573:200, 5573:203, 5573:202). As percentages of the bar's span
-     (135.4 to 870): 10.23%, 51.38% and 92.11%. */
+  /* The labels sit where the comp sets them, not centred in thirds: the first
+     starts at x 210.6 of 997, the middle is centred on 512.8, and the last
+     ends at 812 (5573:200, 5573:203, 5573:202). As percentages of the bar's
+     span (135.4 to 870): 10.23%, 51.38% and 92.11%. */
   .bands {
     left: 13.579%;
     top: 70.67%;
