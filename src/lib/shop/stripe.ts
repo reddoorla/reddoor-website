@@ -297,16 +297,50 @@ export function mapPaidOrder(session: Json): PaidOrder | null {
   };
 }
 
-/** The session behind a thank-you page, or null when it isn't a finished one. */
-export async function getPaidOrder(
-  request: StripeRequest,
-  sessionId: string,
-): Promise<PaidOrder | null> {
+/**
+ * What whoever packs the order needs on top of the thank-you page's order
+ * (the order email). Kept apart from PaidOrder, which is sent to the buyer's
+ * browser as page data: the payment's dashboard link has no business there.
+ */
+export interface PackingOrder extends PaidOrder {
+  /** The buyer's order note (`metadata.note`), or "". */
+  note: string;
+  /** The payment in Stripe's dashboard, or null when the session names none. */
+  paymentUrl: string | null;
+  /** A test-mode order: nothing was paid and there is nothing to send. */
+  test: boolean;
+}
+
+export function mapPackingOrder(session: Json): PackingOrder | null {
+  const order = mapPaidOrder(session);
+  if (!order) return null;
+  // The session carries its PaymentIntent as an id, or as the object when a
+  // caller expanded it. The link is built from that id alone: no extra read,
+  // so no permission beyond reading Checkout Sessions.
+  const intent = session.payment_intent;
+  const id = typeof intent === "string" ? intent : intent?.id;
+  const test = session.livemode !== true;
+  return {
+    ...order,
+    note: typeof session.metadata?.note === "string" ? session.metadata.note.trim() : "",
+    paymentUrl:
+      typeof id === "string" && /^pi_[A-Za-z0-9_]{6,200}$/.test(id)
+        ? `https://dashboard.stripe.com/${test ? "test/" : ""}payments/${id}`
+        : null,
+    test,
+  };
+}
+
+/**
+ * A Checkout Session read from Stripe by id, with every line item when it is
+ * complete; null when the id is not a session's or Stripe has no such session.
+ */
+async function readSession(request: StripeRequest, sessionId: string): Promise<Json | null> {
   if (!/^cs_(test|live)_[A-Za-z0-9]{10,200}$/.test(sessionId)) return null;
   try {
     const path = `/v1/checkout/sessions/${encodeURIComponent(sessionId)}`;
     const session = await request("GET", path);
-    if (!session || session.status !== "complete") return mapPaidOrder(session);
+    if (!session || session.status !== "complete") return session ?? null;
     // Expanding line_items gives Stripe's first ten; read them all instead.
     const data: Json[] = [];
     let after: string | undefined;
@@ -319,13 +353,37 @@ export async function getPaidOrder(
       if (!list?.has_more || !items.length) break;
       after = String(items[items.length - 1].id);
     }
-    const order = mapPaidOrder({ ...session, line_items: { data } });
-    // A finished session we can't read is not "no order": the buyer may have
-    // paid, so it is a failed lookup, never "didn't go through" (review round 5).
-    if (!order) throw new StripeError("A complete session carried no total.", 502);
-    return order;
+    return { ...session, line_items: { data } };
   } catch (err) {
     if (err instanceof StripeError && err.status === 404) return null;
     throw err;
   }
+}
+
+async function readOrder<T>(
+  request: StripeRequest,
+  sessionId: string,
+  map: (session: Json) => T | null,
+): Promise<T | null> {
+  const session = await readSession(request, sessionId);
+  const order = map(session);
+  // A finished session we can't read is not "no order": the buyer may have
+  // paid, so it is a failed lookup, never "didn't go through" (review round 5).
+  if (!order && session?.status === "complete") {
+    throw new StripeError("A complete session carried no total.", 502);
+  }
+  return order;
+}
+
+/** The session behind a thank-you page, or null when it isn't a finished one. */
+export function getPaidOrder(request: StripeRequest, sessionId: string): Promise<PaidOrder | null> {
+  return readOrder(request, sessionId, mapPaidOrder);
+}
+
+/** The same order, read the same way, with what the order email adds. */
+export function getPackingOrder(
+  request: StripeRequest,
+  sessionId: string,
+): Promise<PackingOrder | null> {
+  return readOrder(request, sessionId, mapPackingOrder);
 }
