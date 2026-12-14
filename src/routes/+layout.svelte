@@ -507,7 +507,7 @@
                 data-funnel-footer
               >
                 <div>Reddoor Creative</div>
-                <p>Saving MedTech brands from being overlooked by buyers for 20+ years.</p>
+                <div>Saving MedTech brands from being overlooked by buyers for 20+ years.</div>
                 <div>© {new Date().getFullYear()}, Reddoor Creative LLC</div>
               </div>
             </ContentWidth>

@@ -5,10 +5,11 @@ import { test, expect } from "@playwright/test";
 // footer to "Reddoor Creative", a tagline and the copyright; the operator
 // applied both across the funnel (FUNNEL_PATHS in $lib/consent/metaPixel).
 // /schedule needs its API stubbed (schedule.spec.ts), so the two Prismic pages
-// stand for the funnel here, and /about is the control that keeps the full
-// site chrome.
+// stand for the funnel here. /boise is the control: an industry page in
+// another funnel, which keeps its nav links and the full footer.
 
 const FUNNEL_PAGES = ["/medtech", "/brand-friction-audit"];
+const SITE_LINKS = 'a[href="/portfolio"], a[href="/about"], a[href="/shop"], a[href="/contact"]';
 
 for (const path of FUNNEL_PAGES) {
   test(
@@ -19,7 +20,7 @@ for (const path of FUNNEL_PAGES) {
       const footer = page.locator("footer");
       await expect(footer).toContainText("Saving MedTech brands");
       await expect(footer).toContainText("Reddoor Creative LLC");
-      await expect(footer.getByRole("link")).toHaveCount(0);
+      await expect(footer.locator(SITE_LINKS)).toHaveCount(0);
     },
   );
 
@@ -34,12 +35,24 @@ for (const path of FUNNEL_PAGES) {
   });
 }
 
-test("a page outside the funnel keeps the full footer", { tag: "@smoke" }, async ({ page }) => {
-  await page.goto("/about", { waitUntil: "domcontentloaded" });
-  const footer = page.locator("footer");
-  await expect(footer.getByRole("link", { name: "Portfolio" })).toHaveAttribute(
-    "href",
-    "/portfolio",
-  );
-  await expect(footer).not.toContainText("Saving MedTech brands");
-});
+test(
+  "an industry page outside the funnel keeps its nav links and the full footer",
+  { tag: "@smoke" },
+  async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/boise", { waitUntil: "domcontentloaded" });
+    await page.locator("html[data-hydrated]").waitFor();
+    const nav = page.locator("[data-door-nav]");
+    await expect(nav.getByRole("link", { name: "Portfolio" })).toHaveAttribute(
+      "href",
+      "/portfolio",
+    );
+    await expect(nav.getByRole("link", { name: "About" })).toHaveAttribute("href", "/about");
+    const footer = page.locator("footer");
+    await expect(footer.getByRole("link", { name: "Portfolio" })).toHaveAttribute(
+      "href",
+      "/portfolio",
+    );
+    await expect(footer).not.toContainText("Saving MedTech brands");
+  },
+);
