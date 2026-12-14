@@ -6,10 +6,13 @@ import type { Cart, CommerceAdapter, Product, ShopImage } from "./types";
 // stripe-only for now, especially since we can control the ui"). Stripe has
 // Products and Prices but no cart and no stock count, so:
 //
-//  - The catalogue is the account's active Products, each with its default
-//    Price (one-time, USD). A Product's `active` flag takes it out of the shop;
-//    `metadata.sold_out = "true"` keeps it listed but unbuyable, as the fixture
-//    shop's Red Door is.
+//  - The catalogue is the account's active Products tagged for the shop
+//    (`metadata.shop = "true"`), each with its default Price (one-time, USD).
+//    The tag is opt-in because the Stripe account also takes Reddoor's
+//    invoices: a Product made for an invoice must never appear for sale here
+//    because nobody remembered to hide it (the operator, 12-14). A Product's
+//    `active` flag also takes it out of the shop; `metadata.sold_out = "true"`
+//    keeps it listed but unbuyable, as the fixture shop's Red Door is.
 //  - The cart is ours, carried in its own id (carried-cart.ts). It holds
 //    Product ids and quantities only (#430); every read re-prices each one
 //    from its Product's current default Price.
@@ -97,8 +100,9 @@ function image(url: unknown, title: string): ShopImage | null {
 
 /**
  * A Stripe Product, with its default Price expanded, as one of the shop's
- * products; null when it can't be sold here at all (inactive, no usable
- * price), so it never reaches a page or a cart.
+ * products; null when it can't be sold here at all (inactive, not tagged
+ * `metadata.shop = "true"`, no usable price), so it never reaches a page or a
+ * cart.
  */
 export function mapStripeProduct(node: Json): Product | null {
   if (!node || node.object !== "product" || node.active !== true) return null;
@@ -110,6 +114,8 @@ export function mapStripeProduct(node: Json): Product | null {
   if (String(price.currency).toLowerCase() !== "usd") return null;
   const title = String(node.name ?? "");
   const metadata = (node.metadata ?? {}) as Record<string, string>;
+  // Opt-in: an untagged Product is the account's other business, not the shop's.
+  if (metadata.shop?.trim() !== "true") return null;
   const handle = metadata.handle?.trim() || String(node.id);
   const available = metadata.sold_out !== "true";
   const money = fromCents(price.unit_amount, "USD");
@@ -136,7 +142,7 @@ export function mapStripeProduct(node: Json): Product | null {
   };
 }
 
-/** Every active Product with a usable default Price, oldest first. */
+/** Every active Product tagged for the shop with a usable default Price, oldest first. */
 export async function loadStripeProducts(request: StripeRequest): Promise<Product[]> {
   const products: Product[] = [];
   let after: string | undefined;

@@ -204,7 +204,7 @@ for (const PATH of PATHS) {
 
       // Industry pages carry their own cta_banner slice, so the [uid] route's
       // built-in marketing CTA is suppressed and the page doesn't end on two CTAs.
-      // (The site footer's own "Meet with Us" link is part of the layout and stays.)
+      // (On the funnel the footer carries no links at all: Tim's MarkUp 2026-12-14.)
       await expect(
         page.getByRole("heading", { name: /isn.t it time to arm your brand/i }),
       ).toHaveCount(0);
