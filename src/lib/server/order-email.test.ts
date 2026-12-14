@@ -135,7 +135,7 @@ describe("orderEmail", () => {
       email: 'a"onmouseover="x@example.com',
       lines: [{ description: "<i>Cards</i>", quantity: 1, total: "20.00" }],
     });
-    expect(hostile.html).not.toMatch(/<(img|script|b|i|a href="https:\/\/evil)[ >]/);
+    expect(hostile.html).not.toMatch(/<(img|script|b|i|a href="https:\/\/evil)[ >]/i);
     expect(hostile.html).toContain("&lt;img src=x onerror=alert(1)&gt; &amp; &quot;quoted&quot;");
     expect(hostile.html).not.toContain('a"onmouseover="x');
     // Plain text carries it as typed.
