@@ -59,8 +59,9 @@
   <p class="kicker" style="left: 12.889%; top: 19.636%">The Reddoor</p>
   <h2 class="title">Brand Friction Scorecard</h2>
 
-  <!-- The logo is painted before the recipient, so a long name or title that
-       runs down into it prints over the logo instead of under it (#448). -->
+  <!-- The logo and its white card are painted before the recipient, so a long
+       name or title that runs down into them prints over the card instead of
+       vanishing under it (#448). -->
   <div class="logo" data-logo={logo?.src ? "set" : "empty"}>
     {#if logo?.src}
       <img src={logo.src} alt={logo.alt} decoding="async" />
@@ -135,8 +136,8 @@
      (5575:253), whose "62" reads rgb(226 67 91) on its paper; multiplying the
      ink in (#446) read rgb(197 20 31), a darker red than Tim drew. The logo
      is not ink: a client's small print would blur under the filter. It sits
-     straight on the paper, with no white card (the operator, 2026-12-14), so
-     a logo needs a transparent ground; the sample's was keyed out of white. */
+     on its own white card (5573:205), as in Tim's comp and his mock-up; the
+     operator took the card off and put it back on 2026-12-14. */
   .scorecard > :not(.paper, .ink-filter, .logo) {
     opacity: 0.8;
     filter: url(#scorecard-ink);
@@ -226,9 +227,14 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    /* The inset the comp's card gave the logo (5573:205); the card is gone,
-       the logo keeps its size. */
+    border-radius: 1.103cqw;
     padding: 0.8cqw 1.2cqw;
+    background: #fff;
+  }
+
+  /* An empty slot keeps its place but shows no blank card. */
+  .logo[data-logo="empty"] {
+    background: none;
   }
 
   .logo img {
