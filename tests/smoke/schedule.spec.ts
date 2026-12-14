@@ -533,7 +533,10 @@ test.describe("in Los Angeles", () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await stubApi(page);
     await gotoHydrated(page);
-    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    // The nav is there (its home link), so the count below is not read before it.
+    await expect(
+      page.getByRole("link", { name: "Reddoor Creative", exact: true }).first(),
+    ).toBeVisible();
     await expect(page.getByRole("button", { name: "Open menu" })).toHaveCount(0);
   });
 
