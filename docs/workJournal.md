@@ -2695,3 +2695,57 @@ Tim pinned five notes at 10:57–11:05am PT on the "Brand Friction Offer" MarkUp
 Separately, lighthouse failed once because `/health` answered 404 at 11:51am PT. The preview's function was not up yet; it answered 200 a minute later, and one re-run was requested.
 
 **Review round 2, on the round-1 fix alone, was clean.** It confirmed each new check fails when it should. The /boise nav assertions retry until the door nav renders, the footer's site-link hrefs are the ones the full footer draws, and the schedule menu button is server-rendered, so its absence is not a race. It ran funnel-chrome and schedule (29 passed). Its one nit was folded in: the schedule check now waits for the nav's home link before counting menu buttons. Rounds: 1 dirty (two test majors), 2 clean.
+
+### 2026-12-14 — `/friction-score`: the certificate is drawn with WebGL, sharp again (#458)
+
+The bow from #452 cost the certificate its sharpness. The HTML draws it as 8 skewed strips, and the skew resamples every copy: WebKit lost a third of its Laplacian variance (574 against 855 for one unskewed strip at 1440@1, and 479 against 702 at 390@2), and Chromium lost 17%. The operator's call at 11:52am PT was "try 1, if that doesn't work we'll use webgl". Option 1 was supersampling, and it did not work. At 12:47pm PT he chose to ship the WebGL to every browser with WebGL2 and to move the ground shadows into it.
+
+**What it is.** `src/lib/friction-score/sheet-gl.ts` is lazy-loaded on mount, 13.9 KB (6.0 KB gzipped) before the shadow and fill code; that code was not re-measured. It reads the server-rendered certificate's computed styles and draws the certificate in Canvas 2D at three times the canvas's resolution, capped at 2048 texels wide. It then draws that as a WebGL2 mesh, bent by the same parabola as the strips (`bow.ts`'s `SAG` and `drop()`), and turns and projects it with the homography of the page's own CSS turn. The canvas sits beside `.tilt`, screen-aligned, never inside the turn. The HTML sheet stays as the server render, the no-JS view, and the view where there is no WebGL2. `data-gl` hides its paper by opacity, not visibility, because the GL reads text out of it. The ground shadows are two polygons in `bow.ts`, read by both the SVG and the GL. The GL fills them on a 256-per-width grid, blurs them on the CPU (three box passes per axis, at Kovesi's widths), and samples them as a 327 × 264 R8 texture through the same homography.
+
+**Measured on the deploy preview** (ink only; registered; bow ÷ one unskewed strip):
+
+|                   | shipped HTML | WebGL at `96fe899` | WebGL at the final head |
+| ----------------- | ------------ | ------------------ | ----------------------- |
+| Chromium 1440 @1× | 0.989        | 1.378              | 1.378                   |
+| Chromium 390 @2×  | 0.770        | 1.083              | 1.083                   |
+| WebKit 1440 @1×   | 1.012        | 0.775              | 0.821                   |
+| WebKit 390 @2×    | 1.028        | 0.657              | 0.707                   |
+
+WebKit's rise between the columns is round 2's `precision highp int`. The fragment shader's default int precision is mediump. WebKit's GL here gave the ink-roughness hash 16 bits, the hash collapsed, and the ink lost its roughness. With highp the roughness is back: about 1.3 grey levels of mean difference in the crop, which reads as slightly rougher edges and a 6–8% higher variance. Chromium's ANGLE was 32-bit all along, and its numbers did not move. WebKit-Linux's own HTML still reads sharper than its GL; that was settled. GPU memory peaks at 39 to 58 MB while a draw is in flight. Round 1 freed the paper, ink and shadow textures once the draw is done, so what stays is the canvas's own buffers, 6 to 25 MB.
+
+**Why it is built this way** (from brief 2's session, which built the path; don't re-try these):
+
+- **Supersampling** did nothing in Chromium at 390: the layer list came out identical, because Chromium folds the scale into the raster.
+- **A canvas under the CSS turn** reads 0.24. Chromium resamples a canvas under any transform; `rotateZ(5deg)` alone gives 0.435.
+- **Giving the canvas the inverse turn** reads 0.10. The inverse is flattened before it is composed.
+- **WebKit (Linux) draws its own CSS turn several degrees off its own `getBoundingClientRect` geometry,** 9.7px rms of outline at 1440, against 0.58 in Chromium. The CSS ground shadows follow WebKit's drawing, not the GL's, so a dark wedge showed past the GL sheet. That is why the shadows moved into the shader.
+- **The instrument had to register the crops** (phase correlation) before comparing variance. An unregistered crop measured a 4px drift as a loss of sharpness.
+
+**Beliefs corrected on contact.**
+
+- **The dropped word spaces** ("Preparedfor") were not a `fillText` quirk. Chromium's canvas `measureText` returns whole pixels at small sizes: a space at 10.4px reads 2, and the footer measures 470 at 1×, 438.5 at 2× and 454.3 at 3×. Advancing each word by that width, scaled up, ate the spaces. A line's same-style runs are now drawn as one string. Chromium's HTML also spaces glyphs on whole pixels at that size, so its fallback footer runs about 4% wider than the GL's. The GL follows the font's own widths, as WebKit's HTML does.
+- **The shadow texture** is `ceil(rect × 256)` texels, and it was drawn over the unrounded rectangle, stretched by up to a texel: 53/33 alpha at 4/9px off the right edge. Drawn over its own extent it reads 61/40, against the HTML's 57/36 and Tim's PNG's 65/41 on the same instrument.
+- **"34 MB of GPU memory"** left out the canvas's 4-sample MSAA buffer, 50.5 MB at 1440@2. The edge is now antialiased in the shader (distance to the uv edge in pixels plus ½, on a mesh grown by 2 CSS px). Outline against the HTML: rms 0.58px, max 1.0px.
+- **Two races of one kind.** The sharpness instrument added its CSS after load, after the GL had already drawn: a crop read 1.98 because it held the paper and the recipient. The share-card script did the same and committed a wrong card in `96fe899`. Both now inject their CSS at `DOMContentLoaded`. Re-proving the instrument taught one more thing: Chromium ignores a CSS blur of 0.6px or less on a canvas at 1×, so a 0.5px blur proves nothing there. A 1px blur reads 0.082.
+
+**Review: 4 rounds, all Opus.** Rounds 1 and 2 were full three-lens rounds (correctness and a11y; rendering; tests and rules). Rounds 3 and 4 looked at the previous fix alone.
+
+- **Round 1, dirty.**
+  - A reproduced major: with the font CSS delayed 5s (`app.html` loads Typekit and Google Fonts async), the GL drew 1.9s after load with no faces and kept Helvetica and Times for the page view, because it redrew only on a width or DPR change. It now redraws on `document.fonts` `loadingdone`. A normal load draws twice: once with the fallback faces at about 1.0s, then with Pragmatica and Besley at about 1.8s, which matches the HTML's own `font-display: swap`.
+  - A failed redraw cleared `data-gl` but left the last canvas over the paper. Every path that shows the HTML now hides the canvas.
+  - Folded in: the textures are freed after the draw; a superseded draw stops before it rasterises; `placement()` is checked before a context is made.
+- **Round 2, dirty, two majors, both in the original code.**
+  - `setup()` assigned `prog` before compile and link, so after one failed compile the next redraw used an unlinked program, drew nothing, called `onState(true)`, and hid the paper. The certificate was simply gone. `prog` is now set only after the link succeeds, and a draw that leaves a WebGL error throws to the HTML.
+  - Under `forced-colors: active` the canvas printed system white straight onto the cream paper, where the HTML gets backplates. The GL now keeps the HTML while forced colours are on.
+  - Also: only the newest draw's failure shows the HTML; `precision highp int`.
+  - Three mutations that had left every test green now go red: `planeOf` ignoring `m44` (the hero's turn has m44 = 1.0414, about 30px at the corners); a tent for the parabola; `collapseRuns` without its end trim.
+- **Round 3, dirty, introduced by round 2's fix.** The forced-colours check at mount meant a page loaded with forced colours on never registered its listener, so the GL never came back when they turned off. The check was cut; `draw()` and the listener already cover it.
+- **Round 4, clean.** It checked the round-3 fix alone and found no defect, only a nit: with forced colours on at load, the page now makes a WebGL2 context, the shadow texture and four listeners that sit unused until forced colours turn off. That is the price of coming back, and it is accepted. Rounds 1 and 2 were full three-lens rounds, so a clean fix-scoped round closes the 3-lens review.
+
+Minors filed: #463 (canvas line breaks ignore hyphens, dashes and CJK), #464 (no gate test of the GL path or its fallback; the shader's copy of the bend is untested), #465 (redraw triggers that do more work than they need).
+
+**Not covered.**
+
+- Firefox in the cloud container has no GL driver ("Exhausted GL driver options"), so only its HTML fallback was exercised. Its WebGL path is unseen. The operator's own Firefox, or a runner with a GPU, is the check.
+- The GL redraws on a width, DPR, font, prop or forced-colours change and on a context restore, but not on a turn that changes with no width change. The live page always changes width with its turn.
+- At 390, Chromium breaks "John / Hammersmith" (its HTML lays the name out at 87.96px in an 84.75px box), and WebKit doesn't (83.4px). That was so before this PR. `wrapRuns` measures at the page's size, so a dynamic name near its box's width can break differently from Chromium's HTML by a pixel.
