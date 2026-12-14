@@ -141,6 +141,8 @@ describe("a product the account sells elsewhere", () => {
       expect(mapStripeProduct({ ...invoicing, metadata: { shop } })).toBeNull();
     }
     expect(mapStripeProduct({ ...invoicing, metadata: { shop: "true" } })).not.toBeNull();
+    // A pasted space around the value still counts.
+    expect(mapStripeProduct({ ...invoicing, metadata: { shop: " true " } })).not.toBeNull();
   });
 
   it("has no page, and can't be put in a cart by its price or its product id", async () => {
