@@ -30,7 +30,16 @@
   // slices meet exactly: a strip's right edge and the next one's left edge
   // land on the same two points. The chord between them is off the curve by
   // SAG / STRIPS² of the width, a tenth of a pixel at the hero's size.
+  //
+  // That is what the server renders, and what shows without JavaScript or
+  // WebGL2. Skewing each copy resamples it, which softens the certificate in
+  // Chromium (#453), so on the client sheet-gl.ts draws the same sheet with
+  // WebGL, bent and turned in one step, reading every position, font and
+  // colour from these strips; the paper is hidden once the canvas holds it.
+  import { onMount } from "svelte";
   import FrictionScorecard from "./FrictionScorecard.svelte";
+  import { DESIGN_H as H, DESIGN_W as W, GROUNDS, SAG, drop } from "$lib/friction-score/bow";
+  import type { SheetGL } from "$lib/friction-score/sheet-gl";
   import { bandLabel, frictionBand, normaliseScore } from "$lib/friction-score/score";
 
   interface Props {
@@ -51,17 +60,12 @@
       `A Brand Friction Scorecard: ${normaliseScore(card.score)} out of 100, ${bandLabel(frictionBand(card.score))}, prepared for ${card.name}, ${card.title}`,
   );
 
-  /** The drop at the middle of the long edges, as a fraction of the width. */
-  const SAG = 0.0106;
   const STRIPS = 8;
   /** Each strip reaches this far (% of the width) back over the one to its
       left (it paints later), so no hairline of the desk shows between two
       antialiased edges. Every copy's paper is opaque, so the overlap is
       invisible. */
   const OVERLAP = 0.4;
-
-  // The drop at x (0 to 1 across the sheet), in units of SAG.
-  const drop = (x: number) => 1 - (2 * x - 1) ** 2;
 
   const strips = Array.from({ length: STRIPS }, (_, i) => {
     const x0 = i / STRIPS;
@@ -79,50 +83,58 @@
     };
   });
 
-  // The shadow on the desk, in the certificate's design units (997 × 721).
-  // Measured off Tim's PNG, whose shadow is black at partial alpha: none on
-  // the top and left edges, a long soft one all along the right edge, and on
-  // the bottom edge almost nothing at the middle, where the sheet touches the
-  // desk, widening to the right edge's toward both corners, where it lifts.
-  // The right edge's falloff is two blurred shapes tucked under the paper
-  // (the CSS sets their blur). Each shape's bottom edge rises toward the
-  // middle by `rise`, so the middle's shadow is hidden under the paper.
-  const W = 997;
-  const H = 721;
-  function ground(inset: {
-    top: number;
-    right: number;
-    left: number;
-    bottom: number;
-    rise: number;
-  }) {
-    // Along the top and bottom the shape follows the paper's bow, so its
-    // inset holds; the bottom also rises by `rise`, cubed so that the lift
-    // stays near the middle and the corners keep the right edge's shadow.
-    const pts: string[] = [];
-    const xAt = (x: number) => (inset.left + x * (W - inset.left - inset.right)).toFixed(1);
-    for (let i = 0; i <= 16; i++) {
-      const x = i / 16;
-      pts.push(`${xAt(x)},${(inset.top + SAG * W * drop(x)).toFixed(1)}`);
-    }
-    for (let i = 16; i >= 0; i--) {
-      const x = i / 16;
-      const y = H - inset.bottom + SAG * W * drop(x) - inset.rise * drop(x) ** 3;
-      pts.push(`${xAt(x)},${y.toFixed(1)}`);
-    }
-    return pts.join(" ");
-  }
-  const near = ground({ top: 45, right: 12, left: 49, bottom: 4, rise: 55 });
-  const far = ground({ top: 160, right: 46, left: 177, bottom: 30, rise: 185 });
+  // The shadows on the desk (bow.ts GROUNDS, which the WebGL draws too), in
+  // the certificate's design units, each its own blurred SVG.
+  const grounds = GROUNDS.map((g, i) => ({
+    cls: i === 0 ? "near" : "far",
+    points: g.points.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(" "),
+    filter: `blur(${g.blur}cqw)`,
+    opacity: g.opacity === 1 ? undefined : String(g.opacity),
+  }));
+  let sheet: HTMLDivElement;
+  let gl: SheetGL | null = null;
+  let drawn = $state(false);
+
+  onMount(() => {
+    let gone = false;
+    import("$lib/friction-score/sheet-gl")
+      .then(({ mountSheetGL }) => {
+        if (!gone) gl = mountSheetGL(sheet, (ok) => (drawn = ok));
+      })
+      .catch(() => {});
+    return () => {
+      gone = true;
+      gl?.destroy();
+    };
+  });
+
+  // Draw again when the certificate's words, logo or score change. Effects
+  // run after the DOM has been updated, so the strips already hold them.
+  $effect(() => {
+    void [card.name, card.title, card.date, card.logo?.src, card.score];
+    gl?.redraw();
+  });
 </script>
 
-<div class="sheet {className}" role="img" aria-label={name}>
-  <svg class="ground near" viewBox="0 0 {W} {H}" preserveAspectRatio="none" aria-hidden="true">
-    <polygon points={near} />
-  </svg>
-  <svg class="ground far" viewBox="0 0 {W} {H}" preserveAspectRatio="none" aria-hidden="true">
-    <polygon points={far} />
-  </svg>
+<div
+  class="sheet {className}"
+  role="img"
+  aria-label={name}
+  data-gl={drawn ? "" : undefined}
+  bind:this={sheet}
+>
+  {#each grounds as g (g.cls)}
+    <svg
+      class="ground {g.cls}"
+      viewBox="0 0 {W} {H}"
+      preserveAspectRatio="none"
+      aria-hidden="true"
+      style:filter={g.filter}
+      style:opacity={g.opacity}
+    >
+      <polygon points={g.points} />
+    </svg>
+  {/each}
   <div class="paper">
     {#each strips as s, i (i)}
       <div
@@ -154,14 +166,27 @@
     inset: 0;
   }
 
+  /* Once the canvas holds the sheet and its shadows, the paper is not shown
+     and the ground shadows are gone (the canvas draws them too). The paper
+     stays in the document, laid out and visible to style: it is what the
+     canvas is drawn from, and drawn again from when the props or the size
+     change. */
+  .sheet[data-gl] .paper {
+    opacity: 0;
+  }
+
+  .sheet[data-gl] .ground {
+    display: none;
+  }
+
   /* Where the sheet touches the desk: a hairline of shadow hugging the bent
      outline, offset down so the top and left edges barely carry it. */
   .paper {
     filter: drop-shadow(0 0.08cqw 0.1cqw rgb(0 0 0 / 0.3));
   }
 
-  /* The shadow cast on the desk (the polygons above). Blur radii are the
-     right edge's two fitted falloffs, 12.8px and 54px on a 649.5px sheet. */
+  /* The shadow cast on the desk (bow.ts GROUNDS, which sets each one's blur
+     and opacity). */
   .ground {
     position: absolute;
     inset: 0;
@@ -173,15 +198,6 @@
        certificate goes soft: Laplacian variance 110 against 468 with it
        (a 2x crop of the hero at 1440). WebKit is sharp either way. */
     will-change: transform;
-  }
-
-  .near {
-    filter: blur(1.97cqw);
-  }
-
-  .far {
-    opacity: 0.275;
-    filter: blur(8.3cqw);
   }
 
   /* The light: brightest at the upper left, falling off about 6% to the
