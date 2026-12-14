@@ -104,6 +104,8 @@ describe("FrictionScorecard", () => {
       expect(ghost).toContain(`data-text="${words}`);
     }
     expect(ghost).toMatch(/class="mine[^"]*"[^>]*data-text="62"/);
+    expect(text).not.toContain("Saving MedTech");
+    expect(ghost).toContain('data-after=" Saving MedTech');
     // Written as text by default.
     expect(html().replace(/<[^>]*>/g, " ")).toContain("John Hammersmith");
   });
