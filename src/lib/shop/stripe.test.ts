@@ -67,7 +67,7 @@ function fakeStripe(products: object = PRODUCTS_PAGE) {
 const KEY = "sk_test_recorded";
 
 describe("the Stripe catalogue", () => {
-  it("lists active products with a usable default price, oldest first, under their handles", async () => {
+  it("lists active products tagged for the shop with a usable default price, oldest first, under their handles", async () => {
     const { fetch, calls } = fakeStripe();
     const products = await loadStripeProducts(createStripeClient({ secretKey: KEY, fetch }));
     expect(products.map((p) => p.handle)).toEqual([
@@ -152,6 +152,24 @@ describe("a product the account sells elsewhere", () => {
       expect(err).toBeInstanceOf(CartError);
       expect(err.code).toBe("NOT_FOUND");
     }
+  });
+
+  it("drops out of a cart that already held it, so it is never charged", async () => {
+    const { fetch } = fakeStripe();
+    const shop = createStripeAdapter({ secretKey: KEY, fetch });
+    // A cart id from before the tag, or made by hand, naming the product.
+    const held = (lines: [string, number][]) =>
+      "stripe:" + Buffer.from(JSON.stringify({ lines, note: "" })).toString("base64url");
+    const only = await shop.getCart(held([["prod_DesignServices", 1]]));
+    expect(only?.lines ?? []).toEqual([]);
+    const mixed = await shop.getCart(
+      held([
+        ["prod_DesignServices", 1],
+        ["prod_DoorPoster", 1],
+      ]),
+    );
+    expect(mixed?.lines.map((l) => l.variantId)).toEqual([PRICE_POSTER]);
+    expect(mixed?.subtotal).toEqual({ amount: "25.00", currencyCode: "USD" });
   });
 });
 

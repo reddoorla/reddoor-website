@@ -142,7 +142,7 @@ export function mapStripeProduct(node: Json): Product | null {
   };
 }
 
-/** Every active Product with a usable default Price, oldest first. */
+/** Every active Product tagged for the shop with a usable default Price, oldest first. */
 export async function loadStripeProducts(request: StripeRequest): Promise<Product[]> {
   const products: Product[] = [];
   let after: string | undefined;
