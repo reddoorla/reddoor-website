@@ -27,6 +27,14 @@ const esc = (s: string) =>
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;");
 
+/**
+ * What the buyer typed, as indented lines of the text part. Split on every
+ * character a mail client may break a line at, so nothing the buyer typed
+ * starts a line flush left and passes for one of this email's own sections
+ * (review rounds 1 and 2).
+ */
+const typed = (s: string) => s.split(/\r\n|[\n\r\v\f\u0085\u2028\u2029]/).map((l) => `  ${l}`);
+
 export interface OrderEmail {
   subject: string;
   text: string;
@@ -65,14 +73,10 @@ export function orderEmail(order: PackingOrder): OrderEmail {
     ...sums.map(([label, amount]) => `${label}: ${amount}`),
     "",
     "Ship to",
-    ...address.map((l) => `  ${l}`),
+    ...address.flatMap(typed),
     "",
     `Buyer: ${buyer}`,
-    // Every line of the note is indented: a note with line breaks can't pass
-    // for one of this email's own sections (review round 1).
-    ...(order.note
-      ? ["", "Note from the buyer", ...order.note.split(/\r\n|\r|\n/).map((l) => `  ${l}`)]
-      : []),
+    ...(order.note ? ["", "Note from the buyer", ...typed(order.note)] : []),
     ...(order.paymentUrl ? ["", `Payment in Stripe: ${order.paymentUrl}`] : []),
     "",
   ].join("\n");

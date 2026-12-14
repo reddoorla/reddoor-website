@@ -282,6 +282,18 @@ describe("the order email (POST /api/shop/stripe-webhook, with RESEND_API_KEY se
     const row = (name: string) => rows.find((r) => r.includes(name)) ?? "";
     expect(row("Reddoor Playing Cards")).toMatch(/2 × Reddoor Playing Cards\s+\$40\.00\s*$/);
     expect(row("Door Poster Print")).toMatch(/1 × Door Poster Print\s+\$25\.00\s*$/);
+    // Each sum sits beside its own label, in both parts.
+    for (const [label, amount] of [
+      ["Subtotal", "$65.00"],
+      ["Shipping", "$5.00"],
+      ["Tax", "$0.00"],
+      ["Total", "$70.00"],
+    ]) {
+      expect(email.text.split("\n")).toContain(`${label}: ${amount}`);
+      const sum = rows.find((r) => r.trim().startsWith(label)) ?? "";
+      // The last row runs on past the table: its first two words are the row.
+      expect(sum.trim().split(/\s+/).slice(0, 2)).toEqual([label, amount]);
+    }
     // One deadline covers the Stripe reads and the send (Netlify allows 10s in all).
     expect(services.stripeSignals.length).toBeGreaterThanOrEqual(2);
     expect(services.sent[0].signal).toBeInstanceOf(AbortSignal);
@@ -384,6 +396,8 @@ describe("the order email (POST /api/shop/stripe-webhook, with RESEND_API_KEY se
       // Another currency, which the order reader refuses: still no 5xx, so no three days of retries.
       { ui_mode: "hosted", currency: "eur" },
       { ui_mode: "hosted", amount_total: null },
+      // Whatever state Stripe shows it in, it is still not the shop's.
+      { ui_mode: "hosted", status: "open" },
     ]) {
       // Stripe's record says what the session is; the event may say anything.
       const services = fakeServices({ session: notShop });
@@ -397,7 +411,7 @@ describe("the order email (POST /api/shop/stripe-webhook, with RESEND_API_KEY se
       reads += services.stripeCalls.length;
     }
     expect(reads).toBeGreaterThan(0);
-    expect(lines.filter((l) => l.includes("not a shop checkout")).length).toBe(16);
+    expect(lines.filter((l) => l.includes("not a shop checkout")).length).toBe(18);
     expectNoBuyer(lines);
   });
 

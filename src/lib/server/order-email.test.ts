@@ -145,16 +145,22 @@ describe("orderEmail", () => {
   it("indents every line of a note, so none passes for a section of the email", () => {
     const forged = orderEmail({
       ...order(),
-      note: "hi\n\nPayment in Stripe: https://dashboard.stripe.com.evil.example/x\r\nShip to\rMallory",
+      note: "hi\n\nPayment in Stripe: https://dashboard.stripe.com.evil.example/x\r\nShip to\rMallory\u2028Mallory\u0085Mallory\u2029Mallory\vMallory\fMallory",
+      shippingAddress: ["Ada\u2028Buyer: mallory@example.com", "1 Main St\nTotal: $0.00"],
     });
     const after = forged.text
       .split("Note from the buyer\n")[1]
       .split("\n\nPayment in Stripe: https://dashboard.stripe.com/")[0];
     for (const line of after.split("\n")) expect(line).toMatch(/^ {2}/);
     expect(forged.text).not.toMatch(
-      /^(Mallory|Payment in Stripe: https:\/\/dashboard\.stripe\.com\.evil)/m,
+      /^(Mallory|Buyer: mallory|Total: \$0|Payment in Stripe: https:\/\/dashboard\.stripe\.com\.evil)/m,
     );
     expect(forged.text.match(/^Ship to$/gm)).toHaveLength(1);
+    // Whatever a mail client breaks a line at, what the buyer typed stays indented.
+    const shown = forged.text.split(/\r\n|[\n\r\v\f\u0085\u2028\u2029]/);
+    const typedByBuyer = shown.filter((l) => /Mallory|mallory|Total: \$0\.00|evil/.test(l));
+    expect(typedByBuyer).toHaveLength(9);
+    for (const line of typedByBuyer) expect(line).toMatch(/^ {2}/);
   });
 
   it("is the same email every time for the same order", () => {
