@@ -15,6 +15,7 @@ import {
   PRICE_CARDS,
   PRICE_DOOR,
   PRICE_POSTER,
+  PRICE_INVOICE,
   PRICE_RETIRED,
   PRODUCTS_PAGE,
   SESSION_COMPLETE,
@@ -88,6 +89,8 @@ describe("the Stripe catalogue", () => {
     expect(cards.images[0].url).toBe("https://files.stripe.com/links/MDB8YWNjdF8xcards");
     // The archived price's product is never listed.
     expect(products.some((p) => p.variants[0].id === PRICE_RETIRED)).toBe(false);
+    // Nor is the account's untagged product, though it is active and priced.
+    expect(products.some((p) => p.variants[0].id === PRICE_INVOICE)).toBe(false);
     // One call, asking for active products with their prices expanded.
     expect(calls).toHaveLength(1);
     expect(calls[0].url.searchParams.get("active")).toBe("true");
@@ -124,6 +127,31 @@ describe("the Stripe catalogue", () => {
       mapStripeProduct({ ...cards, default_price: { ...cards.default_price!, unit_amount: null } }),
     ).toBeNull();
     expect(mapStripeProduct({ ...cards, default_price: PRICE_CARDS })).toBeNull();
+  });
+});
+
+describe("a product the account sells elsewhere", () => {
+  // The Stripe account also takes Reddoor's invoices. Only a Product tagged
+  // `metadata.shop = "true"` is the shop's (the operator, 12-14).
+  const invoicing = PRODUCTS_PAGE.data.find((p) => p.id === "prod_DesignServices")!;
+
+  it("is never mapped unless it is tagged for the shop", () => {
+    expect(mapStripeProduct(invoicing)).toBeNull();
+    for (const shop of ["false", "TRUE", "yes", "1", ""]) {
+      expect(mapStripeProduct({ ...invoicing, metadata: { shop } })).toBeNull();
+    }
+    expect(mapStripeProduct({ ...invoicing, metadata: { shop: "true" } })).not.toBeNull();
+  });
+
+  it("has no page, and can't be put in a cart by its price or its product id", async () => {
+    const { fetch } = fakeStripe();
+    const shop = createStripeAdapter({ secretKey: KEY, fetch });
+    expect(await shop.getProduct("prod_DesignServices")).toBeNull();
+    for (const variantId of [PRICE_INVOICE, "prod_DesignServices"]) {
+      const err = await shop.createCart([{ variantId, quantity: 1 }]).catch((e) => e);
+      expect(err).toBeInstanceOf(CartError);
+      expect(err.code).toBe("NOT_FOUND");
+    }
   });
 });
 
