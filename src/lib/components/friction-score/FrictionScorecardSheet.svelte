@@ -30,7 +30,16 @@
   // slices meet exactly: a strip's right edge and the next one's left edge
   // land on the same two points. The chord between them is off the curve by
   // SAG / STRIPS² of the width, a tenth of a pixel at the hero's size.
+  //
+  // That is what the server renders, and what shows without JavaScript or
+  // WebGL2. Skewing each copy resamples it, which softens the certificate in
+  // Chromium (#453), so on the client sheet-gl.ts draws the same sheet with
+  // WebGL, bent and turned in one step, reading every position, font and
+  // colour from these strips; the paper is hidden once the canvas holds it.
+  import { onMount } from "svelte";
   import FrictionScorecard from "./FrictionScorecard.svelte";
+  import { SAG, drop } from "$lib/friction-score/bow";
+  import type { SheetGL } from "$lib/friction-score/sheet-gl";
   import { bandLabel, frictionBand, normaliseScore } from "$lib/friction-score/score";
 
   interface Props {
@@ -51,17 +60,12 @@
       `A Brand Friction Scorecard: ${normaliseScore(card.score)} out of 100, ${bandLabel(frictionBand(card.score))}, prepared for ${card.name}, ${card.title}`,
   );
 
-  /** The drop at the middle of the long edges, as a fraction of the width. */
-  const SAG = 0.0106;
   const STRIPS = 8;
   /** Each strip reaches this far (% of the width) back over the one to its
       left (it paints later), so no hairline of the desk shows between two
       antialiased edges. Every copy's paper is opaque, so the overlap is
       invisible. */
   const OVERLAP = 0.4;
-
-  // The drop at x (0 to 1 across the sheet), in units of SAG.
-  const drop = (x: number) => 1 - (2 * x - 1) ** 2;
 
   const strips = Array.from({ length: STRIPS }, (_, i) => {
     const x0 = i / STRIPS;
@@ -112,11 +116,41 @@
     }
     return pts.join(" ");
   }
+  let sheet: HTMLDivElement;
+  let gl: SheetGL | null = null;
+  let drawn = $state(false);
+
+  onMount(() => {
+    let gone = false;
+    import("$lib/friction-score/sheet-gl")
+      .then(({ mountSheetGL }) => {
+        if (!gone) gl = mountSheetGL(sheet, (ok) => (drawn = ok));
+      })
+      .catch(() => {});
+    return () => {
+      gone = true;
+      gl?.destroy();
+    };
+  });
+
+  // Draw again when the certificate's words, logo or score change. Effects
+  // run after the DOM has been updated, so the strips already hold them.
+  $effect(() => {
+    void [card.name, card.title, card.date, card.logo?.src, card.score];
+    gl?.redraw();
+  });
+
   const near = ground({ top: 45, right: 12, left: 49, bottom: 4, rise: 55 });
   const far = ground({ top: 160, right: 46, left: 177, bottom: 30, rise: 185 });
 </script>
 
-<div class="sheet {className}" role="img" aria-label={name}>
+<div
+  class="sheet {className}"
+  role="img"
+  aria-label={name}
+  data-gl={drawn ? "" : undefined}
+  bind:this={sheet}
+>
   <svg class="ground near" viewBox="0 0 {W} {H}" preserveAspectRatio="none" aria-hidden="true">
     <polygon points={near} />
   </svg>
@@ -152,6 +186,14 @@
   .light {
     position: absolute;
     inset: 0;
+  }
+
+  /* Once the canvas holds the sheet, the paper is not shown (the ground
+     shadows still are). It stays in the document, laid out and visible to
+     style: it is what the canvas is drawn from, and drawn again from when the
+     props or the size change. */
+  .sheet[data-gl] .paper {
+    opacity: 0;
   }
 
   /* Where the sheet touches the desk: a hairline of shadow hugging the bent
