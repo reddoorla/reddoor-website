@@ -47,13 +47,13 @@ describe("FrictionScorecard", () => {
   });
 
   it.each([
-    [0, "low", "Low Friction"],
-    [33, "low", "Low Friction"],
+    [0, "high", "High Friction"],
+    [33, "high", "High Friction"],
     [34, "hidden", "Hidden Friction"],
     [62, "hidden", "Hidden Friction"],
     [66, "hidden", "Hidden Friction"],
-    [67, "high", "High Friction"],
-    [100, "high", "High Friction"],
+    [67, "low", "Low Friction"],
+    [100, "low", "Low Friction"],
   ])("a score of %i renders in the %s band", (score, band, label) => {
     const out = html({ score });
     expect(out).toContain(`data-band="${band}"`);

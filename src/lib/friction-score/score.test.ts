@@ -4,27 +4,28 @@ import { BANDS, frictionBand, fillPercent, normaliseScore } from "./score";
 // The scorecard's bar (Figma 5573:192, "Group 9") is drawn as three equal
 // segments: ticks at 0, 245, 490 and 735 of a 735px track. Nothing in the file
 // names the cut points, so the bands are thirds of 0–100 (an assumption stated
-// in the PR body): 0–33 low, 34–66 hidden, 67–100 high.
+// in the PR body). A higher score is less friction (the operator, 2026-12-14):
+// 0–33 high, 34–66 hidden, 67–100 low.
 describe("frictionBand", () => {
   it.each([
-    [0, "low"],
-    [33, "low"],
+    [0, "high"],
+    [33, "high"],
     [34, "hidden"],
     [62, "hidden"],
     [66, "hidden"],
-    [67, "high"],
-    [100, "high"],
+    [67, "low"],
+    [100, "low"],
   ] as const)("a score of %i is %s friction", (score, band) => {
     expect(frictionBand(score)).toBe(band);
   });
 
   it("bands a fractional score by the whole number it shows", () => {
-    expect(frictionBand(33.4)).toBe("low");
+    expect(frictionBand(33.4)).toBe("high");
     expect(frictionBand(33.6)).toBe("hidden");
   });
 
-  it("names the bands with the design's labels, left to right", () => {
-    expect(BANDS.map((b) => b.label)).toEqual(["Low Friction", "Hidden Friction", "High Friction"]);
+  it("names the bands left to right along the bar, which fills with the score", () => {
+    expect(BANDS.map((b) => b.label)).toEqual(["High Friction", "Hidden Friction", "Low Friction"]);
   });
 });
 
