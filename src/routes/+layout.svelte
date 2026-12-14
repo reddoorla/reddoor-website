@@ -17,6 +17,7 @@
   import LandscapeModal from "$lib/components/LandscapeModal.svelte";
   import FunnelConsent from "$lib/components/FunnelConsent.svelte";
   import { trapFocus } from "$lib/actions/trapFocus";
+  import { isFunnelPath } from "$lib/consent/metaPixel";
 
   import rotatingReddoor from "$lib/assets/icons/logos/drawnReddoors.webp";
   import scriptReddoor from "$lib/assets/icons/logos/staticReddoor.png";
@@ -126,7 +127,15 @@
       page.url.pathname.includes("about") ||
       (isIndustryPage && heroBottom !== null ? !onIndustryHero : scrollY > 300),
   );
-  const NAV_LINKS = $derived(isIndustryPage ? INDUSTRY_NAV_LINKS : SITE_NAV_LINKS);
+  // The MedTech funnel (/medtech, /brand-friction-audit, /schedule, /not-a-fit)
+  // carries no site links at all, top or bottom: Tim's MarkUp 2026-12-14 took
+  // Portfolio and About out of the offer page's nav and cut its footer to three
+  // lines, and the operator applied both across the funnel. The industry pages'
+  // "Get Started" button stays, so the only route onward is the funnel itself.
+  const isFunnel = $derived(isFunnelPath(page.url.pathname));
+  const NAV_LINKS = $derived(isFunnel ? [] : isIndustryPage ? INDUSTRY_NAV_LINKS : SITE_NAV_LINKS);
+  // With no links and no CTA there is nothing for the mobile menu to open.
+  const hasMenu = $derived(NAV_LINKS.length > 0 || isIndustryPage);
 
   // Every load resolves meta_image to a URL string (Prismic URLs are absolute;
   // imported-asset paths are root-relative). OG/Twitter need an absolute URL.
@@ -361,15 +370,17 @@
                 />
               </div>
 
-              <button
-                class="lg:hidden flex h-10 items-center opacity-80 hover:opacity-100 transition-all"
-                onclick={toggleOverlayOn}
-                aria-label="Open menu"
-              >
-                {#if !isOverlayVisible}
-                  <Menu class="size-[2em]" strokeWidth={1} />
-                {/if}
-              </button>
+              {#if hasMenu}
+                <button
+                  class="lg:hidden flex h-10 items-center opacity-80 hover:opacity-100 transition-all"
+                  onclick={toggleOverlayOn}
+                  aria-label="Open menu"
+                >
+                  {#if !isOverlayVisible}
+                    <Menu class="size-[2em]" strokeWidth={1} />
+                  {/if}
+                </button>
+              {/if}
             </div>
           </ContentWidth>
         </div>
@@ -413,15 +424,17 @@
                 {/if}
               </div>
 
-              <button
-                class="lg:hidden ml-6 opacity-60 hover:opacity-100 transition-all"
-                onclick={toggleOverlayOn}
-                aria-label="Open menu"
-              >
-                {#if !isOverlayVisible}
-                  <Menu class="size-[2em]" strokeWidth={1} />
-                {/if}
-              </button>
+              {#if hasMenu}
+                <button
+                  class="lg:hidden ml-6 opacity-60 hover:opacity-100 transition-all"
+                  onclick={toggleOverlayOn}
+                  aria-label="Open menu"
+                >
+                  {#if !isOverlayVisible}
+                    <Menu class="size-[2em]" strokeWidth={1} />
+                  {/if}
+                </button>
+              {/if}
             </div>
           </ContentWidth>
         </div>
@@ -464,15 +477,17 @@
                 {/if}
               </div>
 
-              <button
-                class="lg:hidden ml-6 opacity-60 hover:opacity-100 transition-all"
-                onclick={toggleOverlayOn}
-                aria-label="Open menu"
-              >
-                {#if !isOverlayVisible}
-                  <Menu class="size-[2em]" strokeWidth={2} />
-                {/if}
-              </button>
+              {#if hasMenu}
+                <button
+                  class="lg:hidden ml-6 opacity-60 hover:opacity-100 transition-all"
+                  onclick={toggleOverlayOn}
+                  aria-label="Open menu"
+                >
+                  {#if !isOverlayVisible}
+                    <Menu class="size-[2em]" strokeWidth={2} />
+                  {/if}
+                </button>
+              {/if}
             </div>
           </ContentWidth>
         </div>
@@ -484,52 +499,67 @@
         <footer class="relative bg-paper">
           <div class="w-full h-full absolute top-0 left-0 bg-paper"></div>
 
-          <ContentWidth class="pb-4 flex flex-row justify-end items-end z-20 relative">
-            <div class="flex flex-col tracking-wide label gap-8 w-full md:w-1/3 lg:w-1/5">
-              <div class="flex flex-col gap-1">
-                <a href="/" class="translate-x-[-8%] w-3/5 md:w-full">
-                  <img
-                    src={rotatingReddoor}
-                    alt="reddoor drawn in multiple styles"
-                    loading="lazy"
-                    decoding="async"
-                  />
-                </a>
-                <a href="/portfolio" class="text-primary underline">Portfolio</a>
-                <a href="/about" class="text-primary underline">About</a>
-                <a href="/shop" class="text-primary underline">Shop</a>
-                <a href="/contact" class="text-primary underline">Meet with Us</a>
-                <a
-                  href="https://www.linkedin.com/company/reddoor-creative"
-                  class="text-primary underline"
-                >
-                  LinkedIn
-                </a>
-                <a href="https://www.instagram.com/reddoorla/" class="text-primary underline">
-                  Instagram
-                </a>
+          {#if isFunnel}
+            <!-- Tim's three lines (MarkUp 2026-12-14), in his order. -->
+            <ContentWidth class="pt-16 pb-4 flex flex-row justify-end items-end z-20 relative">
+              <div
+                class="flex flex-col tracking-wide label gap-4 w-full md:w-1/3 lg:w-1/5"
+                data-funnel-footer
+              >
+                <div>Reddoor Creative</div>
+                <p>Saving MedTech brands from being overlooked by buyers for 20+ years.</p>
+                <div>© {new Date().getFullYear()}, Reddoor Creative LLC</div>
               </div>
-              <div class="flex flex-col">
-                <div>CONTACT</div>
-                <a href="tel:3103413571" class="text-primary underline">+1 310-341-3571</a>
-                <a href="mailto:info@reddoorla.com" class="text-primary underline">
-                  info@reddoorla.com
-                </a>
-              </div>
-              <div class="flex flex-col">
-                <div>HQ MAILING ADDRESS</div>
-                <div>29027 Dapper Dan Dr.</div>
-                <div>Fair Oaks Ranch, TX 78015</div>
-              </div>
-              <!-- Wraps between words: as one nowrap line (about 335px) it was
+            </ContentWidth>
+          {:else}
+            <ContentWidth class="pb-4 flex flex-row justify-end items-end z-20 relative">
+              <div class="flex flex-col tracking-wide label gap-8 w-full md:w-1/3 lg:w-1/5">
+                <div class="flex flex-col gap-1">
+                  <a href="/" class="translate-x-[-8%] w-3/5 md:w-full">
+                    <img
+                      src={rotatingReddoor}
+                      alt="reddoor drawn in multiple styles"
+                      loading="lazy"
+                      decoding="async"
+                    />
+                  </a>
+                  <a href="/portfolio" class="text-primary underline">Portfolio</a>
+                  <a href="/about" class="text-primary underline">About</a>
+                  <a href="/shop" class="text-primary underline">Shop</a>
+                  <a href="/contact" class="text-primary underline">Meet with Us</a>
+                  <a
+                    href="https://www.linkedin.com/company/reddoor-creative"
+                    class="text-primary underline"
+                  >
+                    LinkedIn
+                  </a>
+                  <a href="https://www.instagram.com/reddoorla/" class="text-primary underline">
+                    Instagram
+                  </a>
+                </div>
+                <div class="flex flex-col">
+                  <div>CONTACT</div>
+                  <a href="tel:3103413571" class="text-primary underline">+1 310-341-3571</a>
+                  <a href="mailto:info@reddoorla.com" class="text-primary underline">
+                    info@reddoorla.com
+                  </a>
+                </div>
+                <div class="flex flex-col">
+                  <div>HQ MAILING ADDRESS</div>
+                  <div>29027 Dapper Dan Dr.</div>
+                  <div>Fair Oaks Ranch, TX 78015</div>
+                </div>
+                <!-- Wraps between words: as one nowrap line (about 335px) it was
                    wider than its column at every width, and every page scrolled
                    sideways (348px at 320, 1130px at 1024). The years stay together. -->
-              <div class="label">
-                © Reddoor Creative <span class="text-nowrap">2006-{new Date().getFullYear()},</span> All
-                Rights Reserved
+                <div class="label">
+                  © Reddoor Creative <span class="text-nowrap">
+                    2006-{new Date().getFullYear()},
+                  </span> All Rights Reserved
+                </div>
               </div>
-            </div>
-          </ContentWidth>
+            </ContentWidth>
+          {/if}
         </footer>
       {/if}
     </div>
