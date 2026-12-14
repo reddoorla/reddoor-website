@@ -2,6 +2,14 @@ import { test, expect, type Page } from "@playwright/test";
 
 const PATH = "/medtech";
 
+// The normal nav's wordmark is a text link; the door nav's is an image link with
+// the same accessible name, and the funnel footer carries the same words as plain
+// text (Tim's MarkUp 2026-12-14), so neither may count as the normal nav.
+const normalNavOf = (page: Page) =>
+  page.getByRole("link", { name: "Reddoor Creative", exact: true }).filter({
+    hasText: /^\s*Reddoor Creative\s*$/,
+  });
+
 const scrollToHeroBottomMinus = (page: Page, offset: number) =>
   expect(async () => {
     const target = await page.evaluate((offset) => {
@@ -30,13 +38,11 @@ test.describe("industry door nav", () => {
     expect(doorBox?.height).toBe(40);
     expect(doorBox?.y).toBe(20);
     expect(ctaBox?.y).toBe(20);
-    await expect(nav.getByRole("link", { name: "Portfolio" })).toBeVisible();
-    await expect(nav.getByRole("link", { name: "About" })).toBeVisible();
-    await expect(page.getByText("Reddoor Creative", { exact: true })).toHaveCount(0);
+    await expect(normalNavOf(page)).toHaveCount(0);
   });
 
   test(
-    "the hero carries the door and the main links in place of the normal nav",
+    "the hero carries the door and Get Started, and no site links, in place of the normal nav",
     { tag: "@smoke" },
     async ({ page }) => {
       await page.setViewportSize({ width: 1440, height: 900 });
@@ -44,17 +50,13 @@ test.describe("industry door nav", () => {
       await page.locator("html[data-hydrated]").waitFor();
       const nav = page.locator("[data-door-nav]");
       await expect(nav.getByRole("img", { name: "Reddoor Creative" })).toBeVisible();
-      await expect(nav.getByRole("link", { name: "Portfolio" })).toHaveAttribute(
-        "href",
-        "/portfolio",
-      );
-      await expect(nav.getByRole("link", { name: "About" })).toHaveAttribute("href", "/about");
-      await expect(nav.getByRole("link", { name: "Portfolio" })).toBeVisible();
-      await expect(nav.getByRole("link", { name: "About" })).toBeVisible();
+      // The MedTech funnel leads only onward (Tim's MarkUp 2026-12-14).
+      await expect(nav.getByRole("link", { name: "Portfolio" })).toHaveCount(0);
+      await expect(nav.getByRole("link", { name: "About" })).toHaveCount(0);
       const cta = nav.getByRole("link", { name: "Get Started" });
       await expect(cta).toBeVisible();
       await expect(cta).toHaveAttribute("href", "/contact#inquire");
-      await expect(page.getByText("Reddoor Creative", { exact: true })).toHaveCount(0);
+      await expect(normalNavOf(page)).toHaveCount(0);
     },
   );
 
@@ -72,7 +74,7 @@ test.describe("industry door nav", () => {
         if (!hero) throw new Error("no industry_hero on the page");
         window.scrollTo(0, Math.round(hero.getBoundingClientRect().bottom + window.scrollY + 50));
       });
-      await expect(page.getByText("Reddoor Creative", { exact: true })).toBeVisible();
+      await expect(normalNavOf(page)).toBeVisible();
       await expect(page.locator("[data-door-nav]")).toHaveCount(0);
     },
   );
@@ -84,7 +86,7 @@ test.describe("industry door nav", () => {
       await page.setViewportSize({ width: 1440, height: 900 });
       await page.goto(PATH);
       await page.locator("html[data-hydrated]").waitFor();
-      const normalNav = page.getByText("Reddoor Creative", { exact: true });
+      const normalNav = normalNavOf(page);
 
       await scrollToHeroBottomMinus(page, 200);
       await expect(normalNav).toHaveCount(0);
@@ -108,7 +110,6 @@ test.describe("industry door nav", () => {
     const doorBox = await nav.getByRole("img", { name: "Reddoor Creative" }).boundingBox();
     expect(doorBox?.height).toBe(40);
     expect(doorBox?.y).toBe(20);
-    await expect(nav.getByRole("link", { name: "Portfolio" })).toBeHidden();
     const menu = nav.getByRole("button", { name: "Open menu" });
     const menuBox = await menu.boundingBox();
     expect(Math.abs((menuBox?.y ?? 0) + (menuBox?.height ?? 0) / 2 - 40)).toBeLessThanOrEqual(1);

@@ -64,7 +64,7 @@ export const variables = defineEnvVars({
   STRIPE_SECRET_KEY: {
     schema: optional,
     description:
-      "The shop's Stripe secret key (sk_live_… or sk_test_…). Server-side only. The shop runs on Stripe once this, STRIPE_PUBLISHABLE_KEY and STRIPE_SHIPPING_RATE are all set; with any of the three unset it serves its placeholder products and checkout says it is not open yet.",
+      "The shop's Stripe secret key (sk_live_… or sk_test_…). Server-side only. The shop runs on Stripe once this, STRIPE_PUBLISHABLE_KEY and STRIPE_SHIPPING_RATE are all set; with any of the three unset it serves its placeholder products and checkout says it is not open yet. On Stripe, the shop lists only Products whose metadata has shop = \"true\"; the account's other Products never appear.",
   },
   STRIPE_PUBLISHABLE_KEY: {
     schema: optional,

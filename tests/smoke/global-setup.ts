@@ -45,6 +45,7 @@ const ROUTES = [
   "/medtech",
   "/boise",
   "/brand-friction-audit",
+  "/friction-score",
   "/twenty-for-twenty",
   "/schedule",
   "/not-a-fit",
