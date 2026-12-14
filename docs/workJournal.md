@@ -2712,6 +2712,10 @@ Recorded, not fixed. A permanently refused send (a revoked key) answers 5xx on e
 
 Not proven: no real email has been sent. No test may reach Resend, the container cannot browser-test the payment step, and the work reaches production only when `staging` is promoted. The proof is one real purchase after promotion and an email arriving at info@reddoorla.com. Nobody has yet looked at a real webhook delivery either; the fields the handler takes from the event (`id`, `payment_status`, `amount_total`, `currency`) are read as present at 2018-02-05 on the evidence that `ui_mode`, a later field, is.
 
+## 2026-12-14 — The order email's markup test ignores letter case (CodeQL alert 14, `claude/order-email-test-regex`)
+
+CodeQL does not run on a PR into `staging`, so #460 never saw it. On the promotion PR (#466) it raised one alert rated high, "Bad HTML filtering regexp", on `src/lib/server/order-email.test.ts` line 138. It read the assertion's regex as an HTML filter that misses an upper-case `<SCRIPT>`. The line is a test, not a filter: it checks that the email's HTML holds none of the tags a buyer typed, and the escaping in `order-email.ts` was not flagged. The alert was still right about the test: a tag written in capitals would have passed it. The regex now carries the `i` flag. Checked both ways: 13 of 13 green as written, and with the `<` escape removed from `order-email.ts` the same test goes red. Nothing in production code changed.
+
 ## 2026-12-14 — `/friction-score`: the certificate is drawn with WebGL, sharp again (#458)
 
 The bow from #452 cost the certificate its sharpness. The HTML draws it as 8 skewed strips, and the skew resamples every copy: WebKit lost a third of its Laplacian variance (574 against 855 for one unskewed strip at 1440@1, and 479 against 702 at 390@2), and Chromium lost 17%. The operator's call at 11:52am PT was "try 1, if that doesn't work we'll use webgl". Option 1 was supersampling, and it did not work. At 12:47pm PT he chose to ship the WebGL to every browser with WebGL2 and to move the ground shadows into it.
