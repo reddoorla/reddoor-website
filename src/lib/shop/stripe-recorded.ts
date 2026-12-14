@@ -16,6 +16,7 @@ export const PRICE_CARDS = "price_1QcArDs2000aBcDeFgHiJkLm";
 export const PRICE_POSTER = "price_1QcPoSt2500aBcDeFgHiJkLm";
 export const PRICE_DOOR = "price_1QcDoOr4000aBcDeFgHiJkLm";
 export const PRICE_RETIRED = "price_1QcOlDh1500aBcDeFgHiJkLm";
+export const PRICE_INVOICE = "price_1QcInVc0100aBcDeFgHiJkLm";
 
 function price(id: string, product: string, unitAmount: number, extra: object = {}) {
   return {
@@ -77,13 +78,14 @@ export const PRODUCTS_PAGE = {
       "prod_RetiredPrice",
       "Old Sticker",
       price(PRICE_RETIRED, "prod_RetiredPrice", 1500, { active: false }),
+      { metadata: { shop: "true" } },
     ),
     // Marked sold out by metadata: listed, but can't be bought.
     product("prod_TheRedDoor", "The Red Door", price(PRICE_DOOR, "prod_TheRedDoor", 4000), {
-      metadata: { handle: "the-red-door", sold_out: "true" },
+      metadata: { shop: "true", handle: "the-red-door", sold_out: "true" },
     }),
     product("prod_DoorPoster", "Door Poster Print", price(PRICE_POSTER, "prod_DoorPoster", 2500), {
-      metadata: { handle: "door-poster-print" },
+      metadata: { shop: "true", handle: "door-poster-print" },
     }),
     product(
       "prod_PlayingCards",
@@ -92,8 +94,15 @@ export const PRODUCTS_PAGE = {
       {
         description: "Custom and one-of-a-kind playing cards.",
         images: ["https://files.stripe.com/links/MDB8YWNjdF8xcards"],
-        metadata: { handle: "reddoor-playing-cards" },
+        metadata: { shop: "true", handle: "reddoor-playing-cards" },
       },
+    ),
+    // Not tagged for the shop: a Product the account uses for an invoice.
+    // Active, one-time, USD, and still never the shop's to sell.
+    product(
+      "prod_DesignServices",
+      "Design Services",
+      price(PRICE_INVOICE, "prod_DesignServices", 100),
     ),
   ],
 };
@@ -107,7 +116,7 @@ export const INACTIVE_PRODUCT = product(
   "prod_Discontinued",
   "Discontinued Mug",
   price("price_1QcMuGg1800aBcDeFgHiJkLm", "prod_Discontinued", 1800),
-  { active: false, metadata: { handle: "mug" } },
+  { active: false, metadata: { shop: "true", handle: "mug" } },
 );
 
 export const SESSION_ID = "cs_test_a1B2c3D4e5F6g7H8i9J0kLmNoPqRsTuVwXyZ";
