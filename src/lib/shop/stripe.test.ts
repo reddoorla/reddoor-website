@@ -15,6 +15,7 @@ import {
   PRICE_CARDS,
   PRICE_DOOR,
   PRICE_POSTER,
+  PRICE_INVOICE,
   PRICE_RETIRED,
   PRODUCTS_PAGE,
   SESSION_COMPLETE,
@@ -66,7 +67,7 @@ function fakeStripe(products: object = PRODUCTS_PAGE) {
 const KEY = "sk_test_recorded";
 
 describe("the Stripe catalogue", () => {
-  it("lists active products with a usable default price, oldest first, under their handles", async () => {
+  it("lists active products tagged for the shop with a usable default price, oldest first, under their handles", async () => {
     const { fetch, calls } = fakeStripe();
     const products = await loadStripeProducts(createStripeClient({ secretKey: KEY, fetch }));
     expect(products.map((p) => p.handle)).toEqual([
@@ -88,6 +89,8 @@ describe("the Stripe catalogue", () => {
     expect(cards.images[0].url).toBe("https://files.stripe.com/links/MDB8YWNjdF8xcards");
     // The archived price's product is never listed.
     expect(products.some((p) => p.variants[0].id === PRICE_RETIRED)).toBe(false);
+    // Nor is the account's untagged product, though it is active and priced.
+    expect(products.some((p) => p.variants[0].id === PRICE_INVOICE)).toBe(false);
     // One call, asking for active products with their prices expanded.
     expect(calls).toHaveLength(1);
     expect(calls[0].url.searchParams.get("active")).toBe("true");
@@ -124,6 +127,51 @@ describe("the Stripe catalogue", () => {
       mapStripeProduct({ ...cards, default_price: { ...cards.default_price!, unit_amount: null } }),
     ).toBeNull();
     expect(mapStripeProduct({ ...cards, default_price: PRICE_CARDS })).toBeNull();
+  });
+});
+
+describe("a product the account sells elsewhere", () => {
+  // The Stripe account also takes Reddoor's invoices. Only a Product tagged
+  // `metadata.shop = "true"` is the shop's (the operator, 12-14).
+  const invoicing = PRODUCTS_PAGE.data.find((p) => p.id === "prod_DesignServices")!;
+
+  it("is never mapped unless it is tagged for the shop", () => {
+    expect(mapStripeProduct(invoicing)).toBeNull();
+    for (const shop of ["false", "TRUE", "yes", "1", ""]) {
+      expect(mapStripeProduct({ ...invoicing, metadata: { shop } })).toBeNull();
+    }
+    expect(mapStripeProduct({ ...invoicing, metadata: { shop: "true" } })).not.toBeNull();
+    // A pasted space around the value still counts.
+    expect(mapStripeProduct({ ...invoicing, metadata: { shop: " true " } })).not.toBeNull();
+  });
+
+  it("has no page, and can't be put in a cart by its price or its product id", async () => {
+    const { fetch } = fakeStripe();
+    const shop = createStripeAdapter({ secretKey: KEY, fetch });
+    expect(await shop.getProduct("prod_DesignServices")).toBeNull();
+    for (const variantId of [PRICE_INVOICE, "prod_DesignServices"]) {
+      const err = await shop.createCart([{ variantId, quantity: 1 }]).catch((e) => e);
+      expect(err).toBeInstanceOf(CartError);
+      expect(err.code).toBe("NOT_FOUND");
+    }
+  });
+
+  it("drops out of a cart that already held it, so it is never charged", async () => {
+    const { fetch } = fakeStripe();
+    const shop = createStripeAdapter({ secretKey: KEY, fetch });
+    // A cart id from before the tag, or made by hand, naming the product.
+    const held = (lines: [string, number][]) =>
+      "stripe:" + Buffer.from(JSON.stringify({ lines, note: "" })).toString("base64url");
+    const only = await shop.getCart(held([["prod_DesignServices", 1]]));
+    expect(only?.lines ?? []).toEqual([]);
+    const mixed = await shop.getCart(
+      held([
+        ["prod_DesignServices", 1],
+        ["prod_DoorPoster", 1],
+      ]),
+    );
+    expect(mixed?.lines.map((l) => l.variantId)).toEqual([PRICE_POSTER]);
+    expect(mixed?.subtotal).toEqual({ amount: "25.00", currencyCode: "USD" });
   });
 });
 
