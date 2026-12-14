@@ -83,4 +83,30 @@ describe("FrictionScorecard", () => {
     expect(out).toContain("John Hammersmith");
     expect(out).toContain('data-band="hidden"');
   });
+
+  it("emits its ink filter unless told not to", () => {
+    expect(html().match(/id="scorecard-ink"/g)).toHaveLength(1);
+    const bare = render(Scorecard, { props: { ...base, inkFilter: false } as Props }).body;
+    expect(bare).not.toContain('id="scorecard-ink"');
+    expect(bare).toContain("John Hammersmith");
+  });
+
+  it("in ghost mode draws its words without writing them as text", () => {
+    const ghost = render(Scorecard, { props: { ...base, ghost: true } as Props }).body;
+    const text = ghost.replace(/<[^>]*>/g, " ");
+    for (const words of [
+      "John Hammersmith",
+      "VP of Marketing",
+      "12 December 2026",
+      "Prepared by",
+    ]) {
+      expect(text).not.toContain(words);
+      expect(ghost).toContain(`data-text="${words}`);
+    }
+    expect(ghost).toMatch(/class="mine[^"]*"[^>]*data-text="62"/);
+    expect(text).not.toContain("Saving MedTech");
+    expect(ghost).toContain('data-after=" Saving MedTech');
+    // Written as text by default.
+    expect(html().replace(/<[^>]*>/g, " ")).toContain("John Hammersmith");
+  });
 });

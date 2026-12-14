@@ -17,6 +17,9 @@ vi.mock("$lib/components/Buttons/DefaultButton.svelte", async () => ({
 vi.mock("$lib/components/friction-score/FrictionScorecard.svelte", async () => ({
   default: await ssr("src/lib/components/friction-score/FrictionScorecard.svelte"),
 }));
+vi.mock("$lib/components/friction-score/FrictionScorecardSheet.svelte", async () => ({
+  default: await ssr("src/lib/components/friction-score/FrictionScorecardSheet.svelte"),
+}));
 
 const Page = await ssr<Record<string, never>>("src/routes/friction-score/+page.svelte");
 const body = render(Page, { props: {} }).body;
