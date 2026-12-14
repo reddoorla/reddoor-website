@@ -135,6 +135,8 @@ export const SESSION_CREATED = {
   currency: "usd",
 };
 
+export const PAYMENT_INTENT = "pi_3QcPaYiNt0aBcDeFgHiJkLm";
+
 /** [shaped] GET /v1/checkout/sessions/{id}?expand[]=line_items once paid. */
 export const SESSION_COMPLETE = {
   id: SESSION_ID,
@@ -143,6 +145,8 @@ export const SESSION_COMPLETE = {
   ui_mode: "elements",
   status: "complete",
   payment_status: "paid",
+  livemode: false,
+  payment_intent: PAYMENT_INTENT,
   amount_subtotal: 6500,
   amount_total: 7000,
   currency: "usd",
@@ -218,3 +222,17 @@ export function completedEvent(object: object = { ...SESSION_COMPLETE, line_item
     data: { object },
   };
 }
+
+// Resend's answers to POST /emails, as its reference shows them
+// (resend.com/docs/api-reference/emails/send-email and /errors, read
+// 2026-12-14). No test reaches Resend.
+
+/** [shaped] 200: the email was accepted. */
+export const RESEND_SENT = { id: "49a3999c-0ce1-4ea6-ab68-afcd6dc2e794" };
+
+/** [built] An error body: `name` is the error's type in the errors reference. */
+export const RESEND_ERROR = {
+  statusCode: 500,
+  name: "application_error",
+  message: "An unexpected error occurred.",
+};

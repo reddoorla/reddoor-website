@@ -81,6 +81,11 @@ export const variables = defineEnvVars({
     description:
       "The signing secret (whsec_…) of the Stripe webhook endpoint /api/shop/stripe-webhook. Unset, the endpoint refuses every delivery.",
   },
+  RESEND_API_KEY: {
+    schema: optional,
+    description:
+      "Resend API key (re_…) for the email that tells info@reddoorla.com a shop order is paid. Server-side only. Unset, the shop takes orders and sends no email.",
+  },
   STRIPE_AUTOMATIC_TAX: {
     schema: optional,
     description:
