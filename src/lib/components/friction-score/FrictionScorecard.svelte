@@ -226,6 +226,8 @@
     display: flex;
     align-items: center;
     justify-content: center;
+    /* The inset the comp's card gave the logo (5573:205); the card is gone,
+       the logo keeps its size. */
     padding: 0.8cqw 1.2cqw;
   }
 
@@ -255,10 +257,10 @@
     stroke-width: 1;
   }
 
-  /* The labels sit where the comp sets them, not centred in thirds: "Low"
-     starts at x 210.6 of 997, "Hidden" is centred on 512.8, and "High" ends at
-     812 (5573:200, 5573:203, 5573:202). As percentages of the bar's span
-     (135.4 to 870): 10.23%, 51.38% and 92.11%. */
+  /* The labels sit where the comp sets them, not centred in thirds: the first
+     starts at x 210.6 of 997, the middle is centred on 512.8, and the last
+     ends at 812 (5573:200, 5573:203, 5573:202). As percentages of the bar's
+     span (135.4 to 870): 10.23%, 51.38% and 92.11%. */
   .bands {
     left: 13.579%;
     top: 70.67%;
