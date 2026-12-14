@@ -847,9 +847,11 @@ export function mountSheetGL(
   onState: (drawn: boolean) => void,
 ): SheetGL | null {
   // Forced colours (Windows High Contrast) give the HTML backplates the
-  // canvas cannot draw: keep the HTML.
+  // canvas cannot draw: while they are on, draw() keeps the HTML, and
+  // onForced (below) draws when they turn off, also when the page loaded
+  // with them on.
   const forced = matchMedia("(forced-colors: active)");
-  if (forced.matches || !placement(sheet)) return null;
+  if (!placement(sheet)) return null;
   const canvas = document.createElement("canvas");
   canvas.setAttribute("aria-hidden", "true");
   canvas.dataset.sheetGl = "";
@@ -951,9 +953,10 @@ export function mountSheetGL(
       return;
     }
 
-    if (!prog) setup();
-    // Clear any earlier error, so the check after the draw reads this one's.
+    // Clear any earlier error, so the check after the draw reads this one's
+    // (setup's included).
     for (let n = 0; n < 8 && gl!.getError() !== gl!.NO_ERROR; n++);
+    if (!prog) setup();
     for (const t of textures) gl!.deleteTexture(t);
     textures = [texture(gl!, 0, base), texture(gl!, 1, ink), texture(gl!, 2, grounds)];
     if (canvas.parentElement !== place.host) place.host.insertBefore(canvas, place.before);
@@ -1026,7 +1029,7 @@ export function mountSheetGL(
     // picture drawn since.
     const ticket = pending + 1;
     draw().catch(() => {
-      if (ticket === pending) showHtml();
+      if (!dead && ticket === pending) showHtml();
     });
   }
 
