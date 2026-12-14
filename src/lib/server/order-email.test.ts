@@ -135,7 +135,11 @@ describe("orderEmail", () => {
       email: 'a"onmouseover="x@example.com',
       lines: [{ description: "<i>Cards</i>", quantity: 1, total: "20.00" }],
     });
-    expect(hostile.html).not.toMatch(/<(img|script|b|i|a href="https:\/\/evil)[ >]/i);
+    // No tag the buyer typed opens in the HTML, in any letter case.
+    const lowered = hostile.html.toLowerCase();
+    for (const typed of ["<img", "<script", "<b>", "<i>", '<a href="https://evil']) {
+      expect(lowered).not.toContain(typed);
+    }
     expect(hostile.html).toContain("&lt;img src=x onerror=alert(1)&gt; &amp; &quot;quoted&quot;");
     expect(hostile.html).not.toContain('a"onmouseover="x');
     // Plain text carries it as typed.
