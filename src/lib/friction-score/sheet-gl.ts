@@ -11,6 +11,11 @@
  * one canvas, and the HTML stays as the fallback (no JS, no WebGL2, a
  * cross-origin logo that will not load with CORS, a lost context).
  *
+ * Only below 1.5× (gl-gate.ts, after #469). Measured again on an
+ * edge-width instrument, the HTML's softness came from its #scorecard-ink
+ * filter, not the strips; at 2× and 3× this canvas was ahead at some widths
+ * and behind at others (gl-gate.ts has the numbers).
+ *
  * How it draws:
  * 1. The certificate is drawn flat into two Canvas 2D surfaces at the
  *    device's resolution and more: the paper and the logo card on one, the

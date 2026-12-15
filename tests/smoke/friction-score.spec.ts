@@ -90,3 +90,51 @@ test("nothing inside the page scrolls in its own box", { tag: "@smoke" }, async 
     expect(scrollers, `at ${width}px`).toEqual([]);
   }
 });
+
+// Scaffold tier (untagged): the GL sheet draws only on 1× screens; on denser
+// ones the HTML sheet stays and the GL is never set up (gl-gate.ts, the
+// operator's split of 2026-12-14). It needs WebGL2 in the browser, so it stays
+// out of the gate.
+for (const [dpr, gl] of [
+  [1, true],
+  [2, false],
+  [3, false],
+] as const) {
+  test(`at ${dpr}x the certificate is drawn ${gl ? "with WebGL" : "as HTML"}`, async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({
+      viewport: { width: 1440, height: 1200 },
+      deviceScaleFactor: dpr,
+    });
+    try {
+      const page = await context.newPage();
+      await page.addInitScript(() => {
+        (globalThis as { __gl2?: number }).__gl2 = 0;
+        const get = HTMLCanvasElement.prototype.getContext;
+        HTMLCanvasElement.prototype.getContext = function (
+          this: HTMLCanvasElement,
+          kind: string,
+          ...rest: unknown[]
+        ) {
+          if (kind === "webgl2") (globalThis as { __gl2?: number }).__gl2! += 1;
+          return (get as (...a: unknown[]) => unknown).call(this, kind, ...rest);
+        } as typeof get;
+      });
+      await page.goto(PATH);
+      const sheet = page.locator(".sheet");
+      if (gl) {
+        await expect(sheet).toHaveAttribute("data-gl", "", { timeout: 15_000 });
+      } else {
+        await page.waitForLoadState("networkidle");
+        await page.evaluate(() => document.fonts.ready);
+        await page.waitForTimeout(1500);
+        await expect(sheet).not.toHaveAttribute("data-gl");
+        await expect(page.locator("canvas[data-sheet-gl]")).toHaveCount(0);
+        expect(await page.evaluate(() => (globalThis as { __gl2?: number }).__gl2)).toBe(0);
+      }
+    } finally {
+      await context.close();
+    }
+  });
+}
