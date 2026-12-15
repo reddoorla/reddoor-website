@@ -20,9 +20,11 @@
  *    the certificate and this module only copies it.
  * 2. WebGL bends the two textures on the same parabola as the strips (bow.ts),
  *    as a 64-column mesh, sampling through mipmaps. The ink is printed in the
- *    shader: laid down at its own opacity, displaced by a hair of noise as
- *    FrictionScorecard's #scorecard-ink does, then the light is multiplied
- *    over both, as the HTML's .light does.
+ *    shader: laid down at its own opacity, then the light is multiplied over
+ *    both, as the HTML's .light does. It is not roughened as
+ *    FrictionScorecard's #scorecard-ink roughens the HTML: a noise stand-in
+ *    for that filter speckled every glyph at DPR 2 and above (removed after
+ *    #458).
  * 3. The shadows are drawn in the same pass, under the sheet and through the
  *    same turn: the two cast on the desk (bow.ts GROUNDS, blurred once on the
  *    CPU into a small texture in the sheet's plane) and the contact shadow.
@@ -46,10 +48,6 @@ const TEXTURE_SCALE = 3;
 /** No texture wider than this, whatever the device. */
 const MAX_TEXTURE = 2048;
 const MESH = bowMesh();
-/** The ink's roughness, as a multiple of #scorecard-ink's 0.8 px. Its
-    nominal value; the noise differs in kind (see FRAG), so it is not a
-    measured match. */
-const ROUGH = 1;
 /** How far, in the sheet's CSS pixels, the sheet's mesh reaches past its
     edge, so the pixels the edge crosses are drawn and faded by coverage.
     Two CSS pixels are more than one device pixel at any size it is shown. */
@@ -612,48 +610,24 @@ void main() {
   v_px = uv * u_sheet;
 }`;
 
-// The ink's roughness copies #scorecard-ink: fractal noise at 0.9 cycles per
-// CSS pixel of the certificate, displacing it by up to 0.8 px times the noise
-// less a half, across and down. Value noise spreads wider than the filter's
-// feTurbulence, which keeps near a half; u_rough (ROUGH) is left at its
-// nominal 1, not a measured match.
+// No noise displaces the ink. The value-noise stand-in for #scorecard-ink
+// that was here speckled every glyph fill at DPR 2 and above, in Chromium and
+// WebKit, and a sharpness measure that counted noise as detail read the
+// speckle as sharpness (found after #458).
 const FRAG = `#version 300 es
 precision highp float;
-// The noise hash needs 32-bit uints; a fragment shader's default int
-// precision is mediump (16 bits on some mobile GPUs).
-precision highp int;
 #define TAPS ${TEXTURE_SCALE}
 uniform sampler2D u_base;
 uniform sampler2D u_ink;
 uniform sampler2D u_grounds;
 uniform bool u_ground;
 uniform vec2 u_sheet;
-uniform float u_rough;
 uniform float u_shadow;
 uniform float u_spread;
 uniform float u_shadowAlpha;
 in vec2 v_uv;
 in vec2 v_px;
 out vec4 o;
-uint hash(uvec2 p) {
-  uint h = p.x * 1597334677u ^ p.y * 3812015801u;
-  h ^= h >> 16; h *= 2246822519u; h ^= h >> 13; h *= 3266489917u; h ^= h >> 16;
-  return h;
-}
-float value(vec2 p, uint seed) {
-  vec2 i = floor(p);
-  vec2 f = p - i;
-  f = f * f * (3.0 - 2.0 * f);
-  uvec2 c = uvec2(ivec2(i) + 4096) + uvec2(seed, seed * 7u);
-  float a = float(hash(c)) / 4294967295.0;
-  float b = float(hash(c + uvec2(1u, 0u))) / 4294967295.0;
-  float e = float(hash(c + uvec2(0u, 1u))) / 4294967295.0;
-  float d = float(hash(c + uvec2(1u, 1u))) / 4294967295.0;
-  return mix(mix(a, b, f.x), mix(e, d, f.x), f.y);
-}
-float fractal(vec2 p, uint seed) {
-  return (value(p, seed) * 2.0 + value(p * 2.0, seed + 31u)) / 3.0;
-}
 void main() {
   if (u_ground) {
     o = vec4(0.0, 0.0, 0.0, texture(u_grounds, v_uv).r);
@@ -667,8 +641,6 @@ void main() {
     o = vec4(0.0, 0.0, 0.0, 1.0) * u_shadowAlpha * smoothstep(-u_spread, u_spread, inside);
     return;
   }
-  vec2 n = vec2(fractal(v_px * 0.9, 1u), fractal(v_px * 0.9, 2u)) - 0.5;
-  vec2 d = u_rough * 0.8 * n / u_sheet;
   // TAPS × TAPS samples over the pixel's footprint, each through the mip
   // level that suits its share of it: level 0 while the textures hold TAPS
   // texels per canvas pixel.
@@ -679,7 +651,7 @@ void main() {
   for (int j = 0; j < TAPS; j++) {
     for (int i = 0; i < TAPS; i++) {
       vec2 off = (float(i) + 0.5 - float(TAPS) * 0.5) * dx + (float(j) + 0.5 - float(TAPS) * 0.5) * dy;
-      ink += textureGrad(u_ink, v_uv + d + off, dx, dy);
+      ink += textureGrad(u_ink, v_uv + off, dx, dy);
       base += textureGrad(u_base, v_uv + off, dx, dy);
     }
   }
@@ -993,7 +965,6 @@ export function mountSheetGL(
     // GLSL's mat3 is column-major: transpose.
     gl!.uniformMatrix3fv(u("u_h"), true, h);
     gl!.uniform2f(u("u_canvas"), cw, ch);
-    gl!.uniform1f(u("u_rough"), ROUGH);
     gl!.clearColor(0, 0, 0, 0);
     gl!.clear(gl!.COLOR_BUFFER_BIT);
     gl!.enable(gl!.BLEND);

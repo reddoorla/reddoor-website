@@ -2670,6 +2670,8 @@ A first attempt at that fit matched each model point to a contour point by its f
 
 ### 2026-12-14 — `/friction-score`: the certificate is drawn with WebGL, sharp again (#458)
 
+> Superseded in part by 2026-12-15 — `/friction-score`: the WebGL ink is no longer roughened, which speckled it on retina screens (#469).
+
 The bow from #452 cost the certificate its sharpness. The HTML draws it as 8 skewed strips, and the skew resamples every copy: WebKit lost a third of its Laplacian variance (574 against 855 for one unskewed strip at 1440@1, and 479 against 702 at 390@2), and Chromium lost 17%. The operator's call at 11:52am PT was "try 1, if that doesn't work we'll use webgl". Option 1 was supersampling, and it did not work. At 12:47pm PT he chose to ship the WebGL to every browser with WebGL2 and to move the ground shadows into it.
 
 **What it is.** `src/lib/friction-score/sheet-gl.ts` is lazy-loaded on mount, 13.9 KB (6.0 KB gzipped) before the shadow and fill code; that code was not re-measured. It reads the server-rendered certificate's computed styles and draws the certificate in Canvas 2D at three times the canvas's resolution, capped at 2048 texels wide. It then draws that as a WebGL2 mesh, bent by the same parabola as the strips (`bow.ts`'s `SAG` and `drop()`), and turns and projects it with the homography of the page's own CSS turn. The canvas sits beside `.tilt`, screen-aligned, never inside the turn. The HTML sheet stays as the server render, the no-JS view, and the view where there is no WebGL2. `data-gl` hides its paper by opacity, not visibility, because the GL reads text out of it. The ground shadows are two polygons in `bow.ts`, read by both the SVG and the GL. The GL fills them on a 256-per-width grid, blurs them on the CPU (three box passes per axis, at Kovesi's widths), and samples them as a 327 × 264 R8 texture through the same homography.
@@ -2721,6 +2723,18 @@ Minors filed: #463 (canvas line breaks ignore hyphens, dashes and CJK), #464 (no
 - Firefox in the cloud container has no GL driver ("Exhausted GL driver options"), so only its HTML fallback was exercised. Its WebGL path is unseen. The operator's own Firefox, or a runner with a GPU, is the check.
 - The GL redraws on a width, DPR, font, prop or forced-colours change and on a context restore, but not on a turn that changes with no width change. The live page always changes width with its turn.
 - At 390, Chromium breaks "John / Hammersmith" (its HTML lays the name out at 87.96px in an 84.75px box), and WebKit doesn't (83.4px). That was so before this PR. `wrapRuns` measures at the page's size, so a dynamic name near its box's width can break differently from Chromium's HTML by a pixel.
+
+### 2026-12-15 — `/friction-score`: the WebGL ink is no longer roughened, which speckled it on retina screens (#469)
+
+> Corrects in part "the certificate is drawn with WebGL, sharp again (#458)" above.
+
+On 12-14 the operator saw "what looks like pixelation on everything" on staging after #458. It was the shader's ink roughness: value noise at 0.9 cycles per CSS pixel, displacing the ink by up to 0.8px, a stand-in for the HTML's `#scorecard-ink` filter. At 1440 wide at 2× (a retina Mac) it flecked every glyph fill and ragged every edge, in Chromium and WebKit alike. Retina desktop had never been measured: #458's table has 1440@1× and 390@2× only. Round 2's `precision highp int` made it worse in WebKit, where the collapsed 16-bit hash had been dropping the roughness.
+
+The noise is removed, not set to zero: the hash, the value noise, `fractal()`, `u_rough` and `ROUGH`, and the `precision highp int` that existed only for the hash. Nothing else in the shader changed. The GL ink is now plain, with none of the HTML filter's roughness, and in the crops at 1440@2× and 390@3× it is clean. The operator chose this at 4:36pm PT on 12-14 ("Fix speckle, then split by data").
+
+**Evidence**, GL before (`ae3a965`), GL after and the HTML, at 1440@2× and 390@3× in Chromium and WebKit: the workspace's `briefs/2026-12-14-friction-score-sharpness/images/s1-noise-*`. No unit test can run the shader (#464), so the screenshots are the only check that would catch the noise coming back.
+
+**#458's sharpness table overstated the GL.** Its instrument, the Laplacian variance of the crop, counts noise as detail, so the readings above 1.0 (Chromium 1.378 at 1440@1×, 1.083 at 390@2×) were partly the speckle. A new instrument and the desktop/mobile numbers follow in the next entry.
 
 ## 2026-12-14 — The Stripe shop lists only Products tagged for it (`claude/shop-opt-in-tag`)
 
