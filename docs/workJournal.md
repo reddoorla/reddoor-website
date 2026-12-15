@@ -2670,7 +2670,7 @@ A first attempt at that fit matched each model point to a contour point by its f
 
 ### 2026-12-14 — `/friction-score`: the certificate is drawn with WebGL, sharp again (#458)
 
-> Superseded in part by 2026-12-15 — `/friction-score`: the WebGL ink is no longer roughened, which speckled it on retina screens.
+> Superseded in part by 2026-12-15 — `/friction-score`: the WebGL ink is no longer roughened, which speckled it on retina screens (#469).
 
 The bow from #452 cost the certificate its sharpness. The HTML draws it as 8 skewed strips, and the skew resamples every copy: WebKit lost a third of its Laplacian variance (574 against 855 for one unskewed strip at 1440@1, and 479 against 702 at 390@2), and Chromium lost 17%. The operator's call at 11:52am PT was "try 1, if that doesn't work we'll use webgl". Option 1 was supersampling, and it did not work. At 12:47pm PT he chose to ship the WebGL to every browser with WebGL2 and to move the ground shadows into it.
 
