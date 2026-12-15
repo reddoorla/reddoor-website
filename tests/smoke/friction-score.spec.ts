@@ -273,12 +273,17 @@ for (const [name, options, plain] of [
     try {
       const page = await context.newPage();
       await page.goto(PATH);
-      const filter = await page
-        .locator(".sheet .strip .scorecard > h2")
+      // Every printed element of the first strip (not the paper, the logo or the filter's own svg).
+      const filters = await page
+        .locator(".sheet .strip")
         .first()
-        .evaluate((el) => getComputedStyle(el).filter);
-      if (plain) expect(filter).toBe("none");
-      else expect(filter).toContain("scorecard-ink");
+        .locator(".scorecard > :not(.paper, .ink-filter, .logo)")
+        .evaluateAll((els) => els.map((el) => getComputedStyle(el).filter));
+      expect(filters.length).toBeGreaterThan(0);
+      for (const filter of filters) {
+        if (plain) expect(filter).toBe("none");
+        else expect(filter).toContain("scorecard-ink");
+      }
     } finally {
       await context.close();
     }
