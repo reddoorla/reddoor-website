@@ -2672,6 +2672,8 @@ A first attempt at that fit matched each model point to a contour point by its f
 
 > Superseded in part by 2026-12-15 — `/friction-score`: the WebGL ink is no longer roughened, which speckled it on retina screens (#469).
 
+> Superseded in part by 2026-12-15 — `/friction-score`: the WebGL draws only on 1× screens; the HTML's softness was its ink filter, not the bow.
+
 The bow from #452 cost the certificate its sharpness. The HTML draws it as 8 skewed strips, and the skew resamples every copy: WebKit lost a third of its Laplacian variance (574 against 855 for one unskewed strip at 1440@1, and 479 against 702 at 390@2), and Chromium lost 17%. The operator's call at 11:52am PT was "try 1, if that doesn't work we'll use webgl". Option 1 was supersampling, and it did not work. At 12:47pm PT he chose to ship the WebGL to every browser with WebGL2 and to move the ground shadows into it.
 
 **What it is.** `src/lib/friction-score/sheet-gl.ts` is lazy-loaded on mount, 13.9 KB (6.0 KB gzipped) before the shadow and fill code; that code was not re-measured. It reads the server-rendered certificate's computed styles and draws the certificate in Canvas 2D at three times the canvas's resolution, capped at 2048 texels wide. It then draws that as a WebGL2 mesh, bent by the same parabola as the strips (`bow.ts`'s `SAG` and `drop()`), and turns and projects it with the homography of the page's own CSS turn. The canvas sits beside `.tilt`, screen-aligned, never inside the turn. The HTML sheet stays as the server render, the no-JS view, and the view where there is no WebGL2. `data-gl` hides its paper by opacity, not visibility, because the GL reads text out of it. The ground shadows are two polygons in `bow.ts`, read by both the SVG and the GL. The GL fills them on a 256-per-width grid, blurs them on the CPU (three box passes per axis, at Kovesi's widths), and samples them as a 327 × 264 R8 texture through the same homography.
@@ -2735,6 +2737,31 @@ The noise is removed, not set to zero: the hash, the value noise, `fractal()`, `
 **Evidence**, GL before (`ae3a965`), GL after and the HTML, at 1440@2× and 390@3× in Chromium and WebKit: the workspace's `briefs/2026-12-14-friction-score-sharpness/images/s1-noise-*`. No unit test can run the shader (#464), so the screenshots are the only check that would catch the noise coming back.
 
 **#458's sharpness table overstated the GL.** Its instrument, the Laplacian variance of the crop, counts noise as detail, so the readings above 1.0 (Chromium 1.378 at 1440@1×, 1.083 at 390@2×) were partly the speckle. A new instrument and the desktop/mobile numbers follow in the next entry.
+
+### 2026-12-15 — `/friction-score`: the WebGL draws only on 1× screens; the HTML's softness was its ink filter, not the bow (`claude/friction-score-gl-1x-only`)
+
+> Corrects "the certificate is drawn with WebGL, sharp again (#458)" above: its sharpness table overstated the GL, and its account of why the HTML was soft was wrong.
+
+**The instrument that rewarded noise.** #458 measured sharpness as the Laplacian variance of an ink crop. Variance counts noise as detail, so the shader's speckle (removed in #469) read as sharpness, and the GL's readings above 1.0 were partly speckle. Retina desktop was never measured either: only 1440@1× and 390@2×. The new instrument measures edges: on the registered ink crop it finds strong edges, samples each one's profile along its gradient, and takes the 10–90% rise distance in device pixels. The reading is the median width, against one flat, unskewed HTML strip (higher is sharper). It was proved before use. A second run reads 1.000 (within 0.2%). A 1px CSS blur on the flat strip reads 0.35–0.54, and a σ 0.5px blur on the GL crop 0.64–0.93. Staging's speckled GL (`ae3a965`) reads no sharper than #469's clean one (within 0.5%), where the old instrument gave the speckle +6–8%. Chromium ignores a 1px CSS blur on the canvas at 1×, so the GL's blur control is applied to the crop instead. The scripts and the proof are in the workspace's `briefs/2026-12-14-friction-score-sharpness/instrument-3.md`. Two full runs agreed within 0.1%.
+
+**The numbers** (ink only; against the flat strip with the ink filter on; 1512@2 and 1728@2 read as 1440@2, since the certificate's stage stops at 1440 CSS px):
+
+|               | Chromium HTML | Chromium HTML, no filter | Chromium GL | WebKit HTML | WebKit HTML, no filter | WebKit GL |
+| ------------- | ------------- | ------------------------ | ----------- | ----------- | ---------------------- | --------- |
+| 1440 @1×      | 1.001         | 1.002                    | 1.169       | 1.006       | 1.186                  | 1.118     |
+| 1280 @1×      | 0.992         | —                        | 1.150       | 1.000       | —                      | 1.097     |
+| 1440–1728 @2× | 0.905         | 0.993                    | 0.896       | 1.004       | 1.220                  | 0.758     |
+| 900 @2×       | 0.892         | 0.954                    | 1.146       | 1.002       | 1.262                  | 1.106     |
+| 390 @2×       | 0.913         | 0.999                    | 1.051       | 0.996       | 1.213                  | 0.987     |
+| 390 @3×       | 0.935         | 0.999                    | 0.886       | 1.003       | 1.304                  | 0.856     |
+
+**Belief corrected: the bow never softened the HTML.** #458 put the HTML's softness down to the skewed strips resampling each copy. On this instrument, the bowed HTML with `#scorecard-ink` turned off is as sharp as the flat strip in Chromium (0.95–1.00), and in WebKit it reads 1.19–1.30, sharper than anything else measured. What softens the HTML, where it is soft at all, is the ink filter's displacement. By eye, the GL and the filter-off HTML look the same at every size. The filter-on HTML differs in look more than in sharpness: its designed ragged edges show at 390@3×. The GL's measured lead at 1× is slight to the eye.
+
+**What a draw costs** (Chromium, V8's sampling profiler on the GL chunk). About 190ms of main thread for the first draw and 75–100ms for the font-swap redraw, unthrottled. With the CPU throttled 4× to stand in for a phone, it is one draw of 0.6–0.7s in one burst: the fonts were already in, so there was no second draw. 55–60% of that is the texture upload (`texImage2D` of the two canvases).
+
+**The split.** The operator was offered four ways (12-14, 5:20pm PT): remove the GL and drop the filter (my pick); remove the GL and keep the filter; GL on 1× screens only; or the GL everywhere. He chose the 1× split. `gl-gate.ts`'s `drawsGL()` is true only for a device pixel ratio below 1.5, read once in `onMount` before the GL's module is imported, so a denser screen never fetches it. Everywhere else the server-rendered HTML sheet stays, with its ink filter. So a 1× screen shows the GL's plain ink, and every other screen the HTML's roughened ink. A window moved to another screen keeps what it loaded with.
+
+**Tests and mutations.** `gl-gate.test.ts` pins the gate (1 and 1.25 draw; 1.5, 2, 2.625, 3 and 4 do not; 0, negative, NaN and infinity do not). A scaffold spec in `friction-score.spec.ts` loads the page at 1×, 2× and 3×: the sheet gets `data-gl` at 1×, and at 2× and 3× no WebGL2 context is ever asked for. It needs WebGL2, so it stays out of the gate. Inverting the gate turned 2 unit tests red. Moving the threshold to 2.5 turned 1 red. Removing the gate's call from the component turned the 2× and 3× specs red.
 
 ## 2026-12-14 — The Stripe shop lists only Products tagged for it (`claude/shop-opt-in-tag`)
 

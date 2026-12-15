@@ -32,14 +32,15 @@
   // SAG / STRIPS² of the width, a tenth of a pixel at the hero's size.
   //
   // That is what the server renders, and what shows without JavaScript or
-  // WebGL2. Skewing each copy resamples it, which softens the certificate in
-  // Chromium (#453), so on the client sheet-gl.ts draws the same sheet with
-  // WebGL, bent and turned in one step, reading every position, font and
-  // colour from these strips; the paper is hidden once the canvas holds it.
+  // WebGL2, and on every screen denser than 1× (gl-gate.ts). On a 1× screen
+  // sheet-gl.ts draws the same sheet with WebGL, bent and turned in one step,
+  // reading every position, font and colour from these strips; the paper is
+  // hidden once the canvas holds it.
   import { onMount } from "svelte";
   import FrictionScorecard from "./FrictionScorecard.svelte";
   import { DESIGN_H as H, DESIGN_W as W, GROUNDS, SAG, drop } from "$lib/friction-score/bow";
   import type { SheetGL } from "$lib/friction-score/sheet-gl";
+  import { drawsGL } from "$lib/friction-score/gl-gate";
   import { bandLabel, frictionBand, normaliseScore } from "$lib/friction-score/score";
 
   interface Props {
@@ -96,6 +97,8 @@
   let drawn = $state(false);
 
   onMount(() => {
+    // Once per load; on a denser screen the GL's module is never fetched.
+    if (!drawsGL(window.devicePixelRatio)) return;
     let gone = false;
     import("$lib/friction-score/sheet-gl")
       .then(({ mountSheetGL }) => {
