@@ -141,9 +141,10 @@ for (const [dpr, gl] of [
 }
 
 // Scaffold tier (untagged; it needs WebGL2): the GL draws the logo even when
-// the logo arrives after everything else (#472). It has a fixed wait: the
-// window in which a draw without the logo would have happened. Before the logo loads its
+// the logo arrives after everything else (#472). Before the logo loads its
 // <img> is 0×0, and a draw that measured it then left the white card empty.
+// The logo is released a fixed 1.5s after the GL mounts and the fonts are in:
+// the window in which a draw without it would have happened.
 test("the WebGL certificate draws a logo that loads late", async ({ browser }) => {
   const context = await browser.newContext({
     viewport: { width: 1440, height: 1200 },
@@ -161,10 +162,27 @@ test("the WebGL certificate draws a logo that loads late", async ({ browser }) =
       if (route.request().resourceType() === "image") await held;
       await route.continue();
     });
+    // Counts WebGL2 contexts: the GL's module has loaded and mounted once one
+    // is asked for, so the release below comes after its first draw began.
+    await page.addInitScript(() => {
+      (globalThis as { __gl2?: number }).__gl2 = 0;
+      const get = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function (
+        this: HTMLCanvasElement,
+        kind: string,
+        ...rest: unknown[]
+      ) {
+        if (kind === "webgl2") (globalThis as { __gl2?: number }).__gl2! += 1;
+        return (get as (...a: unknown[]) => unknown).call(this, kind, ...rest);
+      } as typeof get;
+    });
     // Not "load": that waits for the held logo.
     await page.goto(PATH, { waitUntil: "domcontentloaded" });
+    await page.waitForFunction(() => ((globalThis as { __gl2?: number }).__gl2 ?? 0) > 0, null, {
+      timeout: 20_000,
+    });
     await page.evaluate(() => document.fonts.ready);
-    await page.waitForTimeout(3000);
+    await page.waitForTimeout(1500);
     release();
     await expect(page.locator(".sheet")).toHaveAttribute("data-gl", "", { timeout: 20_000 });
     await page.waitForFunction(
@@ -196,7 +214,9 @@ test("the WebGL certificate draws a logo that loads late", async ({ browser }) =
 });
 
 // And a logo that never loads leaves the HTML sheet, which shows the browser's
-// own broken-image fallback, rather than a WebGL card drawn without it.
+// own broken-image fallback, rather than a WebGL card drawn without it. This
+// checks the fallback only: it cannot tell a draw that rejected from one still
+// waiting (sheet-gl.test.ts's imagesSettled tests pin that it settles).
 test("a logo that fails to load leaves the HTML certificate", async ({ browser }) => {
   const context = await browser.newContext({
     viewport: { width: 1440, height: 1200 },
