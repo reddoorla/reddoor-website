@@ -237,3 +237,55 @@ test("a logo that fails to load leaves the HTML certificate", async ({ browser }
     await context.close();
   }
 });
+
+// Scaffold tier (untagged; computed style): the HTML sheet's ink is plain on a
+// desktop and roughened (#scorecard-ink) on phones and tablets (the operator,
+// 2026-12-14: "Drop filter on desktop"). A desktop is a fine pointer that
+// hovers, at least 1024 px wide.
+for (const [name, options, plain] of [
+  ["a retina desktop", { viewport: { width: 1440, height: 1200 }, deviceScaleFactor: 2 }, true],
+  ["a 1× desktop", { viewport: { width: 1280, height: 1200 }, deviceScaleFactor: 1 }, true],
+  [
+    "a desktop window under 1024",
+    { viewport: { width: 900, height: 1100 }, deviceScaleFactor: 2 },
+    false,
+  ],
+  [
+    "a phone",
+    { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true },
+    false,
+  ],
+  [
+    "a tablet in landscape",
+    {
+      viewport: { width: 1180, height: 820 },
+      deviceScaleFactor: 2,
+      isMobile: true,
+      hasTouch: true,
+    },
+    false,
+  ],
+] as const) {
+  test(`on ${name} the HTML certificate's ink is ${plain ? "plain" : "roughened"}`, async ({
+    browser,
+  }) => {
+    const context = await browser.newContext(options);
+    try {
+      const page = await context.newPage();
+      await page.goto(PATH);
+      // Every printed element of the first strip (not the paper, the logo or the filter's own svg).
+      const filters = await page
+        .locator(".sheet .strip")
+        .first()
+        .locator(".scorecard > :not(.paper, .ink-filter, .logo)")
+        .evaluateAll((els) => els.map((el) => getComputedStyle(el).filter));
+      expect(filters.length).toBeGreaterThan(0);
+      for (const filter of filters) {
+        if (plain) expect(filter).toBe("none");
+        else expect(filter).toContain("scorecard-ink");
+      }
+    } finally {
+      await context.close();
+    }
+  });
+}
