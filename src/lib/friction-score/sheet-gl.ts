@@ -304,6 +304,21 @@ async function drawable(img: HTMLImageElement): Promise<HTMLImageElement> {
   return fresh;
 }
 
+/** Resolves once every image in `root` has loaded or failed. A failed one
+    stays failed: drawable() then rejects, and the HTML sheet stays. */
+export function imagesSettled(root: Element): Promise<void> {
+  const waiting = [...root.querySelectorAll("img")].filter((img) => !img.complete);
+  return Promise.all(
+    waiting.map(
+      (img) =>
+        new Promise<void>((done) => {
+          img.addEventListener("load", () => done(), { once: true });
+          img.addEventListener("error", () => done(), { once: true });
+        }),
+    ),
+  ).then(() => {});
+}
+
 /** Whether the HTML paints the element (the sheet hides its paper with
     opacity, which this does not read, so a hidden sheet can still be drawn). */
 const shown = (el: Element) => getComputedStyle(el).visibility !== "hidden";
@@ -342,7 +357,14 @@ async function paint(card: HTMLElement, scale: number, stale: () => boolean = ()
   // Fonts at the size the page laid them out: lines break where the HTML's do
   // (glyph advances do not scale exactly with the font size).
   const allRuns = blocks.map((el) => blockRuns(el, 1));
-  await Promise.all(allRuns.flat().map((r) => document.fonts.load(r.font, r.text).catch(() => [])));
+  // And the card's images settled before any box is read: the logo has no
+  // size of its own in CSS (max-width and max-height only), so until it
+  // loads its box is 0×0, and a draw that measured it then drew the logo
+  // into nothing. No later event redrew it (#472).
+  await Promise.all([
+    ...allRuns.flat().map((r) => document.fonts.load(r.font, r.text).catch(() => [])),
+    imagesSettled(card),
+  ]);
   // A newer draw has started (a window drag): don't rasterise this one.
   if (stale()) {
     base.width = base.height = ink.width = ink.height = 0;

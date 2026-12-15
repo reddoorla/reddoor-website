@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import sharp from "sharp";
 
 // /friction-score, the Brand Friction lead-gen landing page (staging only; the
 // dev server the suite runs on counts as staging). What is asserted is what a
@@ -138,3 +139,81 @@ for (const [dpr, gl] of [
     }
   });
 }
+
+// Scaffold tier (untagged; it needs WebGL2): the GL draws the logo even when
+// the logo arrives after everything else (#472). It has a fixed wait: the
+// window in which a draw without the logo would have happened. Before the logo loads its
+// <img> is 0×0, and a draw that measured it then left the white card empty.
+test("the WebGL certificate draws a logo that loads late", async ({ browser }) => {
+  const context = await browser.newContext({
+    viewport: { width: 1440, height: 1200 },
+    deviceScaleFactor: 1,
+  });
+  try {
+    const page = await context.newPage();
+    // The logo is held until the page's fonts are in and the WebGL has had
+    // time to draw without it, then released.
+    let release!: () => void;
+    const held = new Promise<void>((r) => (release = r));
+    await page.route(/sample-logo-medtech/, async (route) => {
+      // Only the image: the dev server also serves the import as a module,
+      // and holding that holds the page's hydration.
+      if (route.request().resourceType() === "image") await held;
+      await route.continue();
+    });
+    // Not "load": that waits for the held logo.
+    await page.goto(PATH, { waitUntil: "domcontentloaded" });
+    await page.evaluate(() => document.fonts.ready);
+    await page.waitForTimeout(3000);
+    release();
+    await expect(page.locator(".sheet")).toHaveAttribute("data-gl", "", { timeout: 20_000 });
+    await page.waitForFunction(
+      () =>
+        [...document.querySelectorAll(".sheet .logo img")].every(
+          (i) => (i as HTMLImageElement).complete,
+        ),
+      null,
+      { timeout: 20_000 },
+    );
+    await page.evaluate(() => document.fonts.ready);
+    await page.waitForTimeout(1000);
+    const box = await page.locator(".sheet .strip .logo").first().boundingBox();
+    expect(box).not.toBeNull();
+    // The middle of the card: the logo's dark ink, not a uniform white card.
+    const png = await page.screenshot({
+      clip: {
+        x: box!.x + box!.width / 4,
+        y: box!.y + box!.height / 4,
+        width: box!.width / 2,
+        height: box!.height / 2,
+      },
+    });
+    const { channels } = await sharp(png).greyscale().stats();
+    expect(channels[0].min, "darkest grey in the logo card's middle").toBeLessThan(150);
+  } finally {
+    await context.close();
+  }
+});
+
+// And a logo that never loads leaves the HTML sheet, which shows the browser's
+// own broken-image fallback, rather than a WebGL card drawn without it.
+test("a logo that fails to load leaves the HTML certificate", async ({ browser }) => {
+  const context = await browser.newContext({
+    viewport: { width: 1440, height: 1200 },
+    deviceScaleFactor: 1,
+  });
+  try {
+    const page = await context.newPage();
+    await page.route(/sample-logo-medtech/, (route) =>
+      route.request().resourceType() === "image"
+        ? route.fulfill({ status: 404, body: "" })
+        : route.continue(),
+    );
+    await page.goto(PATH);
+    await page.evaluate(() => document.fonts.ready);
+    await page.waitForTimeout(3000);
+    await expect(page.locator(".sheet")).not.toHaveAttribute("data-gl");
+  } finally {
+    await context.close();
+  }
+});
