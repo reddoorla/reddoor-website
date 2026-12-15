@@ -107,31 +107,34 @@ for (const [dpr, gl] of [
       viewport: { width: 1440, height: 1200 },
       deviceScaleFactor: dpr,
     });
-    const page = await context.newPage();
-    await page.addInitScript(() => {
-      (globalThis as { __gl2?: number }).__gl2 = 0;
-      const get = HTMLCanvasElement.prototype.getContext;
-      HTMLCanvasElement.prototype.getContext = function (
-        this: HTMLCanvasElement,
-        kind: string,
-        ...rest: unknown[]
-      ) {
-        if (kind === "webgl2") (globalThis as { __gl2?: number }).__gl2! += 1;
-        return (get as (...a: unknown[]) => unknown).call(this, kind, ...rest);
-      } as typeof get;
-    });
-    await page.goto(PATH);
-    const sheet = page.locator(".sheet");
-    if (gl) {
-      await expect(sheet).toHaveAttribute("data-gl", "", { timeout: 15_000 });
-    } else {
-      await page.waitForLoadState("networkidle");
-      await page.evaluate(() => document.fonts.ready);
-      await page.waitForTimeout(1500);
-      await expect(sheet).not.toHaveAttribute("data-gl");
-      await expect(page.locator("canvas[data-sheet-gl]")).toHaveCount(0);
-      expect(await page.evaluate(() => (globalThis as { __gl2?: number }).__gl2)).toBe(0);
+    try {
+      const page = await context.newPage();
+      await page.addInitScript(() => {
+        (globalThis as { __gl2?: number }).__gl2 = 0;
+        const get = HTMLCanvasElement.prototype.getContext;
+        HTMLCanvasElement.prototype.getContext = function (
+          this: HTMLCanvasElement,
+          kind: string,
+          ...rest: unknown[]
+        ) {
+          if (kind === "webgl2") (globalThis as { __gl2?: number }).__gl2! += 1;
+          return (get as (...a: unknown[]) => unknown).call(this, kind, ...rest);
+        } as typeof get;
+      });
+      await page.goto(PATH);
+      const sheet = page.locator(".sheet");
+      if (gl) {
+        await expect(sheet).toHaveAttribute("data-gl", "", { timeout: 15_000 });
+      } else {
+        await page.waitForLoadState("networkidle");
+        await page.evaluate(() => document.fonts.ready);
+        await page.waitForTimeout(1500);
+        await expect(sheet).not.toHaveAttribute("data-gl");
+        await expect(page.locator("canvas[data-sheet-gl]")).toHaveCount(0);
+        expect(await page.evaluate(() => (globalThis as { __gl2?: number }).__gl2)).toBe(0);
+      }
+    } finally {
+      await context.close();
     }
-    await context.close();
   });
 }

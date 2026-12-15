@@ -32,10 +32,10 @@
   // SAG / STRIPS² of the width, a tenth of a pixel at the hero's size.
   //
   // That is what the server renders, and what shows without JavaScript or
-  // WebGL2, and on every screen denser than 1× (gl-gate.ts). On a 1× screen
-  // sheet-gl.ts draws the same sheet with WebGL, bent and turned in one step,
-  // reading every position, font and colour from these strips; the paper is
-  // hidden once the canvas holds it.
+  // WebGL2, and at a device pixel ratio of 1.5 and up (gl-gate.ts). Below
+  // that, sheet-gl.ts draws the same sheet with WebGL, bent and turned in one
+  // step, reading every position, font and colour from these strips; the
+  // paper is hidden once the canvas holds it.
   import { onMount } from "svelte";
   import FrictionScorecard from "./FrictionScorecard.svelte";
   import { DESIGN_H as H, DESIGN_W as W, GROUNDS, SAG, drop } from "$lib/friction-score/bow";
