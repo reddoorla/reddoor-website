@@ -237,3 +237,25 @@ test(
     expect(errors, "console errors on /twenty-for-twenty").toEqual([]);
   },
 );
+
+// P1-150: what a search engine or a buyer's assistant reads about the studio.
+// The Organization block must parse, say the studio builds websites, and link
+// the GitHub org; the home page must have a non-empty <title> naming Reddoor.
+// Copy may change, so this asserts the facts a reader relies on, not wording.
+test(
+  "home page carries a parseable Organization JSON-LD that names web work and links GitHub",
+  { tag: "@smoke" },
+  async ({ page }) => {
+    await page.goto("/");
+    const blocks = await page.locator('script[type="application/ld+json"]').allTextContents();
+    const orgs = blocks
+      .map((text) => JSON.parse(text) as Record<string, unknown>)
+      .filter((block) => block["@type"] === "Organization");
+    expect(orgs.length).toBeGreaterThan(0);
+    const org = orgs[0];
+    expect(org.sameAs).toContain("https://github.com/reddoorla");
+    expect(org.knowsAbout).toEqual(expect.arrayContaining(["Website design"]));
+    expect(String(org.description)).toMatch(/website/i);
+    await expect(page).toHaveTitle(/Reddoor/);
+  },
+);

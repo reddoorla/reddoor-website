@@ -64,9 +64,24 @@
     "@type": "Organization",
     name: "Reddoor Creative",
     url: "https://reddoorla.com",
+    // Names the web practice as well as the brand work, so a search engine or
+    // an assistant reading this block learns Reddoor builds websites (P1-150:
+    // a buyer's assistant could not tell from the site). The GitHub org is
+    // where the client sites' code lives.
+    description:
+      "A brand identity and website studio. Reddoor designs brands, and designs, builds and maintains the websites that carry them.",
+    foundingDate: "2006",
+    knowsAbout: [
+      "Brand identity",
+      "Website design",
+      "Website development",
+      "Search and AI search visibility",
+      "Website maintenance",
+    ],
     sameAs: [
       "https://www.linkedin.com/company/reddoor-creative",
       "https://www.instagram.com/reddoorla/",
+      "https://github.com/reddoorla",
     ],
     contactPoint: {
       "@type": "ContactPoint",
