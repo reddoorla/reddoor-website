@@ -28,7 +28,7 @@
 <svelte:head>
   <!-- The home document's Meta Title, so the title is copy an editor can change
        in Prismic; the old literal is the fallback for an empty field. -->
-  <title>{data.meta_title || "Reddoor Creative | Home"}</title>
+  <title>{data.meta_title?.trim() || "Reddoor Creative | Home"}</title>
 </svelte:head>
 <OpeningAnimation slides={data.openingAnimation.data.slides} />
 

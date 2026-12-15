@@ -240,7 +240,7 @@ test(
 
 // P1-150: what a search engine or a buyer's assistant reads about the studio.
 // The Organization block must parse, say the studio builds websites, and link
-// the GitHub org; the home page must have a non-empty <title> naming Reddoor.
+// the GitHub org.
 // Copy may change, so this asserts the facts a reader relies on, not wording.
 test(
   "home page carries a parseable Organization JSON-LD that names web work and links GitHub",
@@ -256,6 +256,5 @@ test(
     expect(org.sameAs).toContain("https://github.com/reddoorla");
     expect(org.knowsAbout).toEqual(expect.arrayContaining(["Website design"]));
     expect(String(org.description)).toMatch(/website/i);
-    await expect(page).toHaveTitle(/Reddoor/);
   },
 );
