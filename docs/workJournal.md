@@ -2857,3 +2857,15 @@ CodeQL does not run on a PR into `staging`, so #460 never saw it. On the promoti
 ## 2026-12-14 — The order email's markup test no longer uses a regex (CodeQL alert 14 again, `claude/order-email-test-no-regex`)
 
 The `i` flag (#467, the entry above) did not clear the alert. On the promotion PR's next head CodeQL raised the same rule on the same line with a new message: the regex "does not match script tags where tabs are used between attributes", because it ended in `[ >]`. The rule (`js/bad-tag-filter`) has a list of ways a tag-matching regex can be incomplete, and patching it one message at a time is patching the patch. The assertion never needed a regex: it now lower-cases the HTML and checks that none of the five things the buyer typed (`<img`, `<script`, `<b>`, `<i>`, the hostile link) appears in it. That is stricter for `<img` and `<script`, which no longer need a space or `>` after them. 13 of 13 green; with the `<` escape removed from `order-email.ts` the test goes red. The belief corrected: I read the first message as the whole finding, and the fix as one character.
+
+## 2026-12-15 — The site names its web practice to machines: Organization JSON-LD and a Prismic-driven home title (#475)
+
+P1-150, from the 12-10 exterior review: a buyer's assistant reading reddoorla.com could not tell that Reddoor builds websites, and `/services` was a 404. The JSON-LD block in the layout now carries a description naming websites, `foundingDate` 2006, `knowsAbout`, and the GitHub org in `sameAs`. The home `<title>` was a literal in `+page.svelte`, so the Prismic home document's Meta Title had only ever reached `og:title`; it now drives the `<title>` too, trimmed, with the old literal as fallback. The copy itself sits in Prismic release `ayGK4hEAACwYUGFY`, unpublished, for Erik and Tim.
+
+**Belief corrected: the Websites page already existed.** The `industry` document `digital`, built 2026-09-17 to the spec in `docs/superpowers/specs/2026-09-17-digital-funnel-design.md`, was never published and sat only in the Migration API release `afJ6WBAAABH-VhYH`, which `list_releases` does not return. The 11-05 entry's release `auvXFhEAAAL2GQq2` is gone. The new release restages `digital` rather than building a second page. Publishing the migration release after it would put the older `digital` back.
+
+**Ordering.** Promoted alone, this PR changes the live title from "Reddoor Creative | Home" to "Reddoor Creative", which is today's Meta Title and no improvement. The release's Meta Title is what names web work. So: promote, then publish.
+
+**Measured.** The smoke test went red with the GitHub `sameAs` entry removed. Review round 1 was clean: one `decision` (the ordering above) and two minors, both folded in `8c421ae`. A `toHaveTitle(/Reddoor/)` assertion I had added could not fail on any version of the code, so it went.
+
+**Also measured, not fixed here:** reddoor-website's own `main` requires only `ci / ci`. No `main-gate` is required, and `staging`'s ruleset is `deletion` only. So this repo does not enforce the staging flow it documents. Ruleset writes are the operator's.
