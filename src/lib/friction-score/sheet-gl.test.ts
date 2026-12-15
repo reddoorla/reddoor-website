@@ -6,6 +6,7 @@ import {
   gaussBlur,
   groundRect,
   groundTexture,
+  imagesSettled,
   localScale,
   planeOf,
   project,
@@ -223,5 +224,41 @@ describe("the shadows on the desk", () => {
     // Its rectangle is exactly its texels: w texels at 64 per sheet width.
     expect(t.rect.w).toBeCloseTo(t.w / 64, 12);
     expect(t.rect.h).toBeCloseTo(t.h / 64, 12);
+  });
+});
+
+describe("imagesSettled", () => {
+  // Stand-ins for <img>: an EventTarget with `complete`.
+  class Img extends EventTarget {
+    constructor(public complete: boolean) {
+      super();
+    }
+  }
+  const root = (...imgs: Img[]) => ({ querySelectorAll: () => imgs }) as unknown as Element;
+  const settledYet = async (p: Promise<void>) => {
+    let done = false;
+    void p.then(() => (done = true));
+    for (let i = 0; i < 5; i++) await Promise.resolve();
+    return done;
+  };
+
+  it("resolves at once when every image is complete", async () => {
+    expect(await settledYet(imagesSettled(root(new Img(true), new Img(true))))).toBe(true);
+  });
+
+  it("waits for an image still loading, until it loads", async () => {
+    const late = new Img(false);
+    const p = imagesSettled(root(new Img(true), late));
+    expect(await settledYet(p)).toBe(false);
+    late.dispatchEvent(new Event("load"));
+    expect(await settledYet(p)).toBe(true);
+  });
+
+  it("settles on an image that fails, too", async () => {
+    const broken = new Img(false);
+    const p = imagesSettled(root(broken));
+    expect(await settledYet(p)).toBe(false);
+    broken.dispatchEvent(new Event("error"));
+    expect(await settledYet(p)).toBe(true);
   });
 });
