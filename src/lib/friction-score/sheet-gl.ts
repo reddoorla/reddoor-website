@@ -45,13 +45,11 @@ import { DESIGN_W, GROUNDS, SAG, bowMesh, drop, type Ground } from "./bow";
 /** The textures' resolution, as a multiple of the canvas's. The shader takes
     TEXTURE_SCALE × TEXTURE_SCALE samples per canvas pixel (nine), one per
     texel, so each pixel is the average of the certificate over its own
-    footprint, as a browser rasterises text. MAX_TEXTURE caps it: at DPR 2 and
-    above the cap, not this, sets the resolution (about 1.5 to 2 texels per
-    device pixel). A 1:1 bilinear sample instead blurs by up to half a pixel
+    footprint, as a browser rasterises text. The caller's texture cap
+    (gl-gate.ts textureCap) limits it: where the cap binds, it, not this, sets
+    the resolution. A 1:1 bilinear sample instead blurs by up to half a pixel
     wherever the bow shifts the sheet by a fraction of one. */
 const TEXTURE_SCALE = 3;
-/** No texture wider than this, whatever the device. */
-const MAX_TEXTURE = 2048;
 const MESH = bowMesh();
 /** How far, in the sheet's CSS pixels, the sheet's mesh reaches past its
     edge, so the pixels the edge crosses are drawn and faded by coverage.
@@ -844,6 +842,8 @@ const SHADOW = { dy: 0.0008, blur: 0.001, alpha: 0.3 };
 export function mountSheetGL(
   sheet: HTMLElement,
   onState: (drawn: boolean) => void,
+  /** No texture wider than this (and never wider than the GPU allows). */
+  maxTexture = 2048,
 ): SheetGL | null {
   // Forced colours (Windows High Contrast) give the HTML backplates the
   // canvas cannot draw: while they are on, draw() keeps the HTML, and
@@ -939,7 +939,7 @@ export function mountSheetGL(
 
     // TEXTURE_SCALE texels per device pixel where the turn draws the sheet
     // largest.
-    const cap = Math.min(MAX_TEXTURE, gl!.getParameter(gl!.MAX_TEXTURE_SIZE) as number);
+    const cap = Math.min(maxTexture, gl!.getParameter(gl!.MAX_TEXTURE_SIZE) as number);
     const cardW = num(getComputedStyle(card).width);
     const onScreen = Math.max(1, localScale(place.h, sw, sh));
     const texScale = Math.min(dpr * TEXTURE_SCALE * onScreen * (sw / cardW), cap / cardW);
