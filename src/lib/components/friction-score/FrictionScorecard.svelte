@@ -184,6 +184,21 @@
     filter: url(#scorecard-ink);
   }
 
+  /* On a desktop the ink is plain (the operator, 2026-12-14: "Drop filter on
+     desktop"). Drawing text through an SVG filter softens it, whatever the
+     filter does: with its displacement at 0 the ink read as soft as at 0.8,
+     on an edge-width measure against one flat strip (retina, 1440@2: 0.906
+     in Chromium and 1.004 in WebKit with the filter, 0.993 and 1.220
+     without). A desktop is a mouse or trackpad that hovers, at least 1024
+     px wide, the test the 2026-12-15 measurements used; phones and tablets
+     keep the roughened ink. The WebGL sheet, which draws on 1× screens,
+     never drew the filter. */
+  @media (pointer: fine) and (hover: hover) and (min-width: 1024px) {
+    .scorecard > :not(.paper, .ink-filter, .logo) {
+      filter: none;
+    }
+  }
+
   .ghost::before {
     content: attr(data-text);
   }

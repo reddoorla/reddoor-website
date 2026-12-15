@@ -2775,6 +2775,33 @@ In #469's browser check (Chromium, 900@2×, one load in about seven), the GL cer
 
 **Tests and mutations.** Two scaffold specs (untagged, they need WebGL2): a logo released late is drawn (red with `imagesSettled` removed from `paint()`), and a logo that 404s leaves the HTML (red when `drawable()` swallows the error). Three unit tests pin `imagesSettled` with stand-in images: complete images settle at once, a loading one waits for `load`, a failing one settles on `error`. Dropping the `error` listener turned 1 red; waiting for nothing turned 2 red.
 
+### 2026-12-15 — `/friction-score`: on a desktop the certificate's ink is plain; a raised-cap WebGL was built, measured and not shipped (`claude/friction-score-desktop-plain-ink`)
+
+On 12-14 at about 8:50pm PT the operator said the text still read fuzzy at a glance on his desktop: "still better but what if we assume at least modern performance on desktop". Since #470 a retina desktop gets the HTML sheet with its `#scorecard-ink` filter.
+
+**Tried first: the WebGL on desktops at any DPR, with the texture cap raised.** A desktop was `(pointer: fine) and (hover: hover) and (min-width: 1024px)`, read once per load. The pointer test leaves out phones and tablets, whose primary pointer is coarse. The width leaves out the 900 and 390 layouts and any phone that reports a fine pointer. At 1× the GL already asks for 2040 texels across, so 3 texels per device pixel at 2× needs 4081: the cap went from 2048 to 4096 there. Measured on instrument-3 (ink only, against one flat strip with the filter on):
+
+|               | Chromium HTML | Chromium GL, 2048 | Chromium GL, 4096 | WebKit HTML | WebKit GL, 2048 | WebKit GL, 4096 |
+| ------------- | ------------- | ----------------- | ----------------- | ----------- | --------------- | --------------- |
+| 1440–1728 @2× | 0.906         | 0.896             | 0.941             | 1.004       | 0.758           | 0.792           |
+
+The full texture bought Chromium +4% over the HTML and left WebKit 21% behind it, visibly softer to the eye. It cost 511ms of main thread for the first draw at 1440@2 and 280–390ms per redraw (2–3 draws a load), in this container's Chromium, which probably renders WebGL in software. Textures came to about 128 MB with mipmaps during a draw. It is kept, unmerged, on `claude/friction-score-desktop-gl` (`b687162`). Reviving it would take a different filter in the shader, not more texels: at full resolution, its 3×3 box average is softer than the browsers' own text raster.
+
+**Belief corrected: the filter's roughness is not what softens the text.** A lighter filter was the next idea. A filter injected under its own id at the shipped scale (0.8) matched the page pixel for pixel, so the control held. At 0.4, and even at 0, with no displacement at all, the reading did not move (Chromium 0.906, WebKit 1.003–1.004): the mean pixel change was 0.004 grey levels, against 0.19–0.22 for no filter. What softens the text is drawing it through an SVG filter at all. So the choice was on or off, and at 2× the "printed" roughness was barely there to see. (Changing the `scale` attribute of the page's own filter after load did not re-render in either engine, a trap for anyone retrying this.)
+
+**What shipped.** The operator chose "Drop filter on desktop" at about 9:48pm PT (the workspace's `decisions/2026-12-15-0539-friction-score-desktop-crisp-filter.md`). It is one media query in `FrictionScorecard.svelte`, on the same desktop test, setting the ink's `filter` to `none`. It is CSS, server-rendered and live: a desktop window narrowed under 1024 gets the roughened ink back. Phones and tablets keep it. The 1× WebGL never drew the filter, so it is unchanged, and so is the share card, which `scripts/og/friction-score.mjs` draws through it at 1200 wide at DPR 1.
+
+| ink, against the flat strip      | Chromium before     | Chromium after | WebKit before       | WebKit after |
+| -------------------------------- | ------------------- | -------------- | ------------------- | ------------ |
+| 1440, 1512, 1728 @2×             | 0.906               | 0.993          | 1.004               | 1.220        |
+| 1280 @1× (the HTML under the GL) | 0.993               | 0.994          | 1.000               | 1.157        |
+| 1440 @1× (the HTML under the GL) | 1.001               | 1.002          | 1.006               | 1.186        |
+| 900 @2×, 390 @2×, 390 @3×        | 0.892, 0.913, 0.935 | the same       | 1.002, 0.996, 1.003 | the same     |
+
+Two runs agreed to three places. Crops: the workspace's `briefs/2026-12-14-friction-score-sharpness/images/s4-plain-ink-crops/` and `s3-desktop-crops/`.
+
+**Tests and mutations.** Five scaffold specs (computed style, so untagged) read the ink's `filter` in five contexts. A retina desktop and a 1× desktop must have `none`. A desktop window at 900, a phone (`isMobile`, touch, 390@3) and a tablet in landscape (1180 wide, touch) must have `#scorecard-ink`. Inverting the pointer test turned 2 red. Testing the width alone, which lets tablets through, turned 1 red. Dropping the width test turned 1 red. A rule that never applies turned 2 red.
+
 ## 2026-12-14 — The Stripe shop lists only Products tagged for it (`claude/shop-opt-in-tag`)
 
 The shop's Stripe account turned out not to be the shop's alone: Reddoor already takes invoices through it. Until now the catalogue was every active Product with a one-time USD default Price, which was right for an account that held nothing else. On go-live day the live account held one Product, "Design Services Test" at $1.00, made for invoicing, and the shop would have opened with it listed first, ahead of the six shop products. The operator asked for a way to hide a Product and then chose the opposite switch: a Product is the shop's only when its metadata says `shop = "true"`.
