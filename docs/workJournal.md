@@ -2724,7 +2724,7 @@ Minors filed: #463 (canvas line breaks ignore hyphens, dashes and CJK), #464 (no
 - The GL redraws on a width, DPR, font, prop or forced-colours change and on a context restore, but not on a turn that changes with no width change. The live page always changes width with its turn.
 - At 390, Chromium breaks "John / Hammersmith" (its HTML lays the name out at 87.96px in an 84.75px box), and WebKit doesn't (83.4px). That was so before this PR. `wrapRuns` measures at the page's size, so a dynamic name near its box's width can break differently from Chromium's HTML by a pixel.
 
-### 2026-12-15 — `/friction-score`: the WebGL ink is no longer roughened, which speckled it on retina screens
+### 2026-12-15 — `/friction-score`: the WebGL ink is no longer roughened, which speckled it on retina screens (#469)
 
 > Corrects in part "the certificate is drawn with WebGL, sharp again (#458)" above.
 
