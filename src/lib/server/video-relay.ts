@@ -6,8 +6,9 @@ import { withTimeout } from "./video-renditions";
 const RELAY_FETCH_TIMEOUT_MS = 3_000;
 /**
  * The whole webhook gets this long, across every video. The library handles the
- * videos one after another, each with up to two calls, so per-call limits alone
- * add up past Netlify's 10 s synchronous-function limit.
+ * videos one after another, each with up to two calls (on the GitHub App path the
+ * first dispatch adds an installation lookup and a token mint, once per webhook),
+ * so per-call limits alone add up past Netlify's 10 s synchronous-function limit.
  */
 const RELAY_OVERALL_TIMEOUT_MS = 8_000;
 
