@@ -48,8 +48,9 @@ export type RelayDeps = {
 };
 
 /**
- * The relay's configuration: the site's constants, the three secrets and
- * variables read from `env`, and the two effects passed in. Kept out of the
+ * The relay's configuration: the site's constants, the secrets and
+ * variables read from `env` (the webhook secret, and the dispatch credential:
+ * the GitHub App's id and key when set, else the PAT), and the two effects passed in. Kept out of the
  * `.mts` adapter so a test can run the whole webhook through it. Every fetch
  * the relay makes is aborted after a few seconds, and every fetch of one
  * webhook after the overall budget, so a read that never settles is treated as
@@ -67,6 +68,9 @@ export function buildRelayConfig(
     site: VIDEO_SITE,
     repo: VIDEO_REPO,
     dispatchToken: env.VIDEO_DISPATCH_TOKEN,
+    // The org GitHub App, from Netlify team shared variables. When either is set the
+    // library dispatches through the App and never reads the PAT above.
+    app: { appId: env.VIDEO_DISPATCH_APP_ID, privateKey: env.VIDEO_DISPATCH_APP_KEY },
     mediaBase: VIDEO_MEDIA_BASE,
     rules: VIDEO_RULES,
     // Prismic's read runs before any bounded call, so it is bounded by the same budget.

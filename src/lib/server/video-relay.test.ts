@@ -1,3 +1,4 @@
+import { generateKeyPairSync } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { handlePrismicWebhook, videoKey } from "@reddoorla/maintenance/video-pipeline";
 import type { DocLike } from "@reddoorla/maintenance/video-pipeline";
@@ -70,6 +71,62 @@ describe("buildRelayConfig", () => {
     const cfg = buildRelayConfig({}, { fetch: fakeFetch(), getDocuments: async () => [] });
     expect(cfg.secret).toBeUndefined();
     expect(cfg.dispatchToken).toBeUndefined();
+    expect(cfg.app).toEqual({ appId: undefined, privateKey: undefined });
+  });
+
+  it("reads the GitHub App's id and key from the environment", () => {
+    const cfg = buildRelayConfig(
+      { ...env, VIDEO_DISPATCH_APP_ID: "123", VIDEO_DISPATCH_APP_KEY: "pem" },
+      { fetch: fakeFetch(), getDocuments: async () => [] },
+    );
+    expect(cfg.app).toEqual({ appId: "123", privateKey: "pem" });
+  });
+});
+
+describe("the relay through a GitHub App", () => {
+  const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const PEM = privateKey.export({ type: "pkcs1", format: "pem" }).toString();
+
+  it("mints a token for this repo and dispatches with it, not with the PAT", async () => {
+    const fetch = vi.fn(async (input: string | URL | Request, _init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith("/installation")) return Response.json({ id: 7 });
+      if (url.endsWith("/access_tokens"))
+        return Response.json({ token: "ghs_app" }, { status: 201 });
+      if (url.startsWith("https://api.github.com/")) return new Response(null, { status: 204 });
+      return new Response(null, { status: 404 });
+    });
+    const cfg = buildRelayConfig(
+      { ...env, VIDEO_DISPATCH_APP_ID: "123", VIDEO_DISPATCH_APP_KEY: PEM },
+      { fetch, getDocuments: async () => [offerDoc] },
+    );
+    const r = await handlePrismicWebhook({ method: "POST", body: webhook() }, cfg);
+    expect(r.status).toBe(200);
+    expect(JSON.parse(r.body).dispatched).toEqual([videoKey("reddoor-website", VIDEO_URL)]);
+    const calls = fetch.mock.calls.map(([u, init]) => ({
+      url: String(u),
+      auth: new Headers(init?.headers).get("authorization"),
+      body: init?.body ? JSON.parse(String(init.body)) : undefined,
+    }));
+    const mint = calls.find((c) => c.url.endsWith("/access_tokens"));
+    expect(calls.find((c) => c.url.endsWith("/installation"))?.url).toBe(
+      "https://api.github.com/repos/reddoorla/reddoor-website/installation",
+    );
+    expect(mint?.body).toEqual({
+      repositories: ["reddoor-website"],
+      permissions: { actions: "write" },
+    });
+    const dispatch = calls.find((c) => c.url.endsWith("/dispatches"));
+    expect(dispatch?.auth).toBe("Bearer ghs_app");
+  });
+
+  it("a half-set App is a 500 naming the missing variable, even with the PAT set", async () => {
+    const cfg = buildRelayConfig(
+      { ...env, VIDEO_DISPATCH_APP_ID: "123" },
+      { fetch: fakeFetch(), getDocuments: async () => [offerDoc] },
+    );
+    const r = await handlePrismicWebhook({ method: "POST", body: webhook() }, cfg);
+    expect(r).toEqual({ status: 500, body: "VIDEO_DISPATCH_APP_KEY is not set" });
   });
 });
 
