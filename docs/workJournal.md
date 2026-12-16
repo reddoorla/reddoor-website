@@ -2670,6 +2670,10 @@ A first attempt at that fit matched each model point to a contour point by its f
 
 ### 2026-12-14 — `/friction-score`: the certificate is drawn with WebGL, sharp again (#458)
 
+> Superseded in part by 2026-12-15 — `/friction-score`: the WebGL ink is no longer roughened, which speckled it on retina screens (#469).
+
+> Superseded in part by 2026-12-15 — `/friction-score`: the WebGL draws only on 1× screens; the HTML's softness was its ink filter, not the bow.
+
 The bow from #452 cost the certificate its sharpness. The HTML draws it as 8 skewed strips, and the skew resamples every copy: WebKit lost a third of its Laplacian variance (574 against 855 for one unskewed strip at 1440@1, and 479 against 702 at 390@2), and Chromium lost 17%. The operator's call at 11:52am PT was "try 1, if that doesn't work we'll use webgl". Option 1 was supersampling, and it did not work. At 12:47pm PT he chose to ship the WebGL to every browser with WebGL2 and to move the ground shadows into it.
 
 **What it is.** `src/lib/friction-score/sheet-gl.ts` is lazy-loaded on mount, 13.9 KB (6.0 KB gzipped) before the shadow and fill code; that code was not re-measured. It reads the server-rendered certificate's computed styles and draws the certificate in Canvas 2D at three times the canvas's resolution, capped at 2048 texels wide. It then draws that as a WebGL2 mesh, bent by the same parabola as the strips (`bow.ts`'s `SAG` and `drop()`), and turns and projects it with the homography of the page's own CSS turn. The canvas sits beside `.tilt`, screen-aligned, never inside the turn. The HTML sheet stays as the server render, the no-JS view, and the view where there is no WebGL2. `data-gl` hides its paper by opacity, not visibility, because the GL reads text out of it. The ground shadows are two polygons in `bow.ts`, read by both the SVG and the GL. The GL fills them on a 256-per-width grid, blurs them on the CPU (three box passes per axis, at Kovesi's widths), and samples them as a 327 × 264 R8 texture through the same homography.
@@ -2722,6 +2726,86 @@ Minors filed: #463 (canvas line breaks ignore hyphens, dashes and CJK), #464 (no
 - The GL redraws on a width, DPR, font, prop or forced-colours change and on a context restore, but not on a turn that changes with no width change. The live page always changes width with its turn.
 - At 390, Chromium breaks "John / Hammersmith" (its HTML lays the name out at 87.96px in an 84.75px box), and WebKit doesn't (83.4px). That was so before this PR. `wrapRuns` measures at the page's size, so a dynamic name near its box's width can break differently from Chromium's HTML by a pixel.
 
+### 2026-12-15 — `/friction-score`: the WebGL ink is no longer roughened, which speckled it on retina screens (#469)
+
+> Corrects in part "the certificate is drawn with WebGL, sharp again (#458)" above.
+
+On 12-14 the operator saw "what looks like pixelation on everything" on staging after #458. It was the shader's ink roughness: value noise at 0.9 cycles per CSS pixel, displacing the ink by up to 0.8px, a stand-in for the HTML's `#scorecard-ink` filter. At 1440 wide at 2× (a retina Mac) it flecked every glyph fill and ragged every edge, in Chromium and WebKit alike. Retina desktop had never been measured: #458's table has 1440@1× and 390@2× only. Round 2's `precision highp int` made it worse in WebKit, where the collapsed 16-bit hash had been dropping the roughness.
+
+The noise is removed, not set to zero: the hash, the value noise, `fractal()`, `u_rough` and `ROUGH`, and the `precision highp int` that existed only for the hash. Nothing else in the shader changed. The GL ink is now plain, with none of the HTML filter's roughness, and in the crops at 1440@2× and 390@3× it is clean. The operator chose this at 4:36pm PT on 12-14 ("Fix speckle, then split by data").
+
+**Evidence**, GL before (`ae3a965`), GL after and the HTML, at 1440@2× and 390@3× in Chromium and WebKit: the workspace's `briefs/2026-12-14-friction-score-sharpness/images/s1-noise-*`. No unit test can run the shader (#464), so the screenshots are the only check that would catch the noise coming back.
+
+**#458's sharpness table overstated the GL.** Its instrument, the Laplacian variance of the crop, counts noise as detail, so the readings above 1.0 (Chromium 1.378 at 1440@1×, 1.083 at 390@2×) were partly the speckle. A new instrument and the desktop/mobile numbers follow in the next entry.
+
+### 2026-12-15 — `/friction-score`: the WebGL draws only on 1× screens; the HTML's softness was its ink filter, not the bow (`claude/friction-score-gl-1x-only`)
+
+> Superseded in part by 2026-12-15 — `/friction-score`: on a desktop the certificate's ink is plain; a raised-cap WebGL was built, measured and not shipped.
+
+> Corrects "the certificate is drawn with WebGL, sharp again (#458)" above: its sharpness table overstated the GL, and its account of why the HTML was soft was wrong.
+
+**The instrument that rewarded noise.** #458 measured sharpness as the Laplacian variance of an ink crop. Variance counts noise as detail, so the shader's speckle (removed in #469) read as sharpness, and the GL's readings above 1.0 were partly speckle. Retina desktop was never measured either: only 1440@1× and 390@2×. The new instrument measures edges: on the registered ink crop it finds strong edges, samples each one's profile along its gradient, and takes the 10–90% rise distance in device pixels. The reading is the median width, against one flat, unskewed HTML strip (higher is sharper). It was proved before use. A second run reads 1.000 (within 0.2%). A 1px CSS blur on the flat strip reads 0.35–0.54, and a σ 0.5px blur on the GL crop 0.64–0.93. Staging's speckled GL (`ae3a965`) reads no sharper than #469's clean one (within 0.5%), where the old instrument gave the speckle +6–8%. Chromium ignores a 1px CSS blur on the canvas at 1×, so the GL's blur control is applied to the crop instead. The scripts and the proof are in the workspace's `briefs/2026-12-14-friction-score-sharpness/instrument-3.md`. Two full runs agreed within 0.1%.
+
+**The numbers** (ink only; against the flat strip with the ink filter on; 1512@2 and 1728@2 read as 1440@2, since the certificate's stage stops at 1440 CSS px):
+
+|               | Chromium HTML | Chromium HTML, no filter | Chromium GL | WebKit HTML | WebKit HTML, no filter | WebKit GL |
+| ------------- | ------------- | ------------------------ | ----------- | ----------- | ---------------------- | --------- |
+| 1440 @1×      | 1.001         | 1.002                    | 1.169       | 1.006       | 1.186                  | 1.118     |
+| 1280 @1×      | 0.992         | —                        | 1.150       | 1.000       | —                      | 1.097     |
+| 1440–1728 @2× | 0.905         | 0.993                    | 0.896       | 1.004       | 1.220                  | 0.758     |
+| 900 @2×       | 0.892         | 0.954                    | 1.146       | 1.002       | 1.262                  | 1.106     |
+| 390 @2×       | 0.913         | 0.999                    | 1.051       | 0.996       | 1.213                  | 0.987     |
+| 390 @3×       | 0.935         | 0.999                    | 0.886       | 1.003       | 1.304                  | 0.856     |
+
+**Belief corrected: the bow never softened the HTML.** #458 put the HTML's softness down to the skewed strips resampling each copy. On this instrument, the bowed HTML with `#scorecard-ink` turned off is as sharp as the flat strip in Chromium (0.95–1.00), and in WebKit it reads 1.19–1.30, sharper than anything else measured. What softens the HTML, where it is soft at all, is the ink filter's displacement. By eye, the GL and the filter-off HTML look the same at every size. The filter-on HTML differs in look more than in sharpness: its designed ragged edges show at 390@3×. The GL's measured lead at 1× is slight to the eye.
+
+**What a draw costs** (Chromium, V8's sampling profiler on the GL chunk). About 190ms of main thread for the first draw and 75–100ms for the font-swap redraw, unthrottled. With the CPU throttled 4× to stand in for a phone, it is one draw of 0.6–0.7s in one burst: the fonts were already in, so there was no second draw. 55–60% of that is the texture upload (`texImage2D` of the two canvases).
+
+**The split.** The operator was offered four ways (12-14, 5:20pm PT): remove the GL and drop the filter (my pick); remove the GL and keep the filter; GL on 1× screens only; or the GL everywhere. He chose the 1× split. `gl-gate.ts`'s `drawsGL()` is true only for a device pixel ratio below 1.5, read once in `onMount` before the GL's module is imported, so a denser screen never fetches it. Everywhere else the server-rendered HTML sheet stays, with its ink filter. So a 1× screen shows the GL's plain ink, and every other screen the HTML's roughened ink. A window moved to another screen keeps what it loaded with.
+
+**Tests and mutations.** `gl-gate.test.ts` pins the gate (1 and 1.25 draw; 1.5, 2, 2.625, 3 and 4 do not; 0, negative, NaN and infinity do not). A scaffold spec in `friction-score.spec.ts` loads the page at 1×, 2× and 3×: the sheet gets `data-gl` at 1×, and at 2× and 3× no WebGL2 context is ever asked for. It needs WebGL2, so it stays out of the gate. Inverting the gate turned 2 unit tests red. Moving the threshold to 2.5 turned 1 red. Removing the gate's call from the component turned the 2× and 3× specs red.
+
+### 2026-12-15 — `/friction-score`: the WebGL waits for the logo before it measures it (#472, `fix/friction-score-logo-race`)
+
+In #469's browser check (Chromium, 900@2×, one load in about seven), the GL certificate drew the logo's white card empty. The cause: the logo's `<img>` has no size of its own in CSS (`max-width` and `max-height: 100%` only), so until it loads its box is 0×0, in Chromium and WebKit alike (it reads 129.3 × 32.0 at 1440@1× once loaded). `paint()` read that box, then awaited `drawable()`, which loads the image itself, and drew the loaded logo scaled into 0×0. Nothing redrew it: the GL redraws on the sheet's width, the DPR, font loads and forced colours, and an image arriving changes none of them. Most loads hid it because the logo, 24 KB and same-origin, beat the GL's lazy chunk and its fonts.
+
+**Made deterministic first.** Holding the logo's response for 1.5s, staging (`e23302f`) drew an empty card on every load at 1440@1× in both engines: the darkest grey in the middle of the card read 206 in Chromium and 208 in WebKit, against 38 with the logo drawn. Evidence: the workspace's `briefs/2026-12-14-friction-score-sharpness/images/race472-*`.
+
+**The fix.** `paint()` awaits the card's images settling (`imagesSettled()`: each `<img>` not yet `complete` resolves on `load` or `error`) beside the fonts, before it reads any box. A logo that fails stays failed: `drawable()` rejects, the draw throws, and the HTML sheet stays, as before. With the logo held for 0, 1.5 and 4s, the fixed build draws it every time in both engines.
+
+**A test that first proved nothing.** The scaffold spec delays the logo and reads the darkest grey in the card's middle. Delayed by a fixed 1.5s on the dev server, it passed with the fix reverted: the dev server is slower, so a later draw measured the loaded logo. Holding the logo until 3s after the fonts were in then deadlocked, because `goto` waits for `load`, which waits for the held logo. And the route also held Vite's `sample-logo-medtech.webp?import` module, which held hydration, so no draw happened at all before the release. Holding only the image request, and loading to `domcontentloaded`, it reads 209 with the fix reverted (red) and passes with it.
+
+**Tests and mutations.** Two scaffold specs (untagged, they need WebGL2): a logo released late is drawn (red with `imagesSettled` removed from `paint()`), and a logo that 404s leaves the HTML (red when `drawable()` swallows the error). Three unit tests pin `imagesSettled` with stand-in images: complete images settle at once, a loading one waits for `load`, a failing one settles on `error`. Dropping the `error` listener turned 1 red; waiting for nothing turned 2 red.
+
+### 2026-12-15 — `/friction-score`: on a desktop the certificate's ink is plain; a raised-cap WebGL was built, measured and not shipped (#474, `claude/friction-score-desktop-plain-ink`)
+
+> Corrects in part "the WebGL draws only on 1× screens; the HTML's softness was its ink filter, not the bow" above: what softens the text is drawing it through the filter at all, not the filter's displacement.
+
+On 12-14 at about 8:50pm PT the operator said the text still read fuzzy at a glance on his desktop: "still better but what if we assume at least modern performance on desktop". Since #470 a retina desktop gets the HTML sheet with its `#scorecard-ink` filter.
+
+**Tried first: the WebGL on desktops at any DPR, with the texture cap raised.** A desktop was `(pointer: fine) and (hover: hover) and (min-width: 1024px)`, read once per load. The pointer test leaves out phones and tablets, whose primary pointer is coarse. The width leaves out the 900 and 390 layouts and any phone that reports a fine pointer. At 1× the GL already asks for 2040 texels across, so 3 texels per device pixel at 2× needs 4081: the cap went from 2048 to 4096 there. Measured on instrument-3 (ink only, against one flat strip with the filter on):
+
+|               | Chromium HTML | Chromium GL, 2048 | Chromium GL, 4096 | WebKit HTML | WebKit GL, 2048 | WebKit GL, 4096 |
+| ------------- | ------------- | ----------------- | ----------------- | ----------- | --------------- | --------------- |
+| 1440–1728 @2× | 0.906         | 0.896             | 0.941             | 1.004       | 0.758           | 0.792           |
+
+The full texture bought Chromium +4% over the HTML and left WebKit 21% behind it, visibly softer to the eye. It cost 511ms of main thread for the first draw at 1440@2 and 280–390ms per redraw (2–3 draws a load), in this container's Chromium, which probably renders WebGL in software. Textures came to about 128 MB with mipmaps during a draw. It is kept, unmerged, on `claude/friction-score-desktop-gl` (`b687162`). Reviving it would take a different filter in the shader, not more texels: at full resolution, its 3×3 box average is softer than the browsers' own text raster.
+
+**Belief corrected: the filter's roughness is not what softens the text.** A lighter filter was the next idea. A filter injected under its own id at the shipped scale (0.8) matched the page pixel for pixel, so the control held. At 0.4, and even at 0, with no displacement at all, the reading did not move (Chromium 0.906, WebKit 1.003–1.004): the mean pixel change was 0.002–0.004 grey levels, against 0.19–0.22 for no filter. What softens the text is drawing it through an SVG filter at all. So the choice was on or off, and at 2× the "printed" roughness was barely there to see. Readings and crops: the workspace's `briefs/2026-12-14-friction-score-sharpness/images/s4-filter-scale/`. (Changing the `scale` attribute of the page's own filter after load did not re-render in either engine, a trap for anyone retrying this.)
+
+**What shipped.** The operator chose "Drop filter on desktop" at about 9:49pm PT (the workspace's `decisions/2026-12-15-0539-friction-score-desktop-crisp-filter.md`). It is one media query in `FrictionScorecard.svelte`, on the same desktop test, setting the ink's `filter` to `none`. It is CSS, server-rendered and live: a desktop window narrowed under 1024 gets the roughened ink back. Phones and tablets keep it. The 1× WebGL never drew the filter, so it is unchanged, and so is the share card, which `scripts/og/friction-score.mjs` draws through it at 1200 wide at DPR 1.
+
+| ink, against the flat strip      | Chromium before     | Chromium after | WebKit before       | WebKit after |
+| -------------------------------- | ------------------- | -------------- | ------------------- | ------------ |
+| 1440, 1512, 1728 @2×             | 0.906               | 0.993          | 1.004               | 1.220        |
+| 1280 @1× (the HTML under the GL) | 0.993               | 0.994          | 1.000               | 1.157        |
+| 1440 @1× (the HTML under the GL) | 1.001               | 1.002          | 1.006               | 1.186        |
+| 900 @2×, 390 @2×, 390 @3×        | 0.892, 0.913, 0.935 | the same       | 1.002, 0.996, 1.003 | the same     |
+
+Two runs agreed to three places. Crops: the workspace's `briefs/2026-12-14-friction-score-sharpness/images/s4-plain-ink-crops/` and `s3-desktop-crops/`.
+
+**Tests and mutations.** Five scaffold specs (computed style, so untagged) read the ink's `filter` in five contexts. A retina desktop and a 1× desktop must have `none`. A desktop window at 900, a phone (`isMobile`, touch, 390@3) and a tablet in landscape (1180 wide, touch) must have `#scorecard-ink`. Inverting the pointer test turned 2 red. Testing the width alone, which lets tablets through, turned 1 red. Dropping the width test turned 1 red. A rule that never applies turned 2 red. The pointer and hover tests are guarded only together: Playwright's touch contexts change both at once, so dropping either half alone leaves the specs green.
+
 ## 2026-12-14 — The Stripe shop lists only Products tagged for it (`claude/shop-opt-in-tag`)
 
 The shop's Stripe account turned out not to be the shop's alone: Reddoor already takes invoices through it. Until now the catalogue was every active Product with a one-time USD default Price, which was right for an account that held nothing else. On go-live day the live account held one Product, "Design Services Test" at $1.00, made for invoicing, and the shop would have opened with it listed first, ahead of the six shop products. The operator asked for a way to hide a Product and then chose the opposite switch: a Product is the shop's only when its metadata says `shop = "true"`.
@@ -2773,3 +2857,15 @@ CodeQL does not run on a PR into `staging`, so #460 never saw it. On the promoti
 ## 2026-12-14 — The order email's markup test no longer uses a regex (CodeQL alert 14 again, `claude/order-email-test-no-regex`)
 
 The `i` flag (#467, the entry above) did not clear the alert. On the promotion PR's next head CodeQL raised the same rule on the same line with a new message: the regex "does not match script tags where tabs are used between attributes", because it ended in `[ >]`. The rule (`js/bad-tag-filter`) has a list of ways a tag-matching regex can be incomplete, and patching it one message at a time is patching the patch. The assertion never needed a regex: it now lower-cases the HTML and checks that none of the five things the buyer typed (`<img`, `<script`, `<b>`, `<i>`, the hostile link) appears in it. That is stricter for `<img` and `<script`, which no longer need a space or `>` after them. 13 of 13 green; with the `<` escape removed from `order-email.ts` the test goes red. The belief corrected: I read the first message as the whole finding, and the fix as one character.
+
+## 2026-12-16 — The video relay reads an org GitHub App's id and key (`claude/video-dispatch-app`)
+
+The relay at `/.netlify/functions/prismic-video` dispatched `video-encode.yml` with `VIDEO_DISPATCH_TOKEN`, a fine-grained PAT tied to the operator that expires. On 12-15 he picked an org GitHub App instead (reddoorla/reddoor-workspace `decisions/2026-12-15-1945-video-r2-fleet-shared-secrets.md`, pick 2(b)), so the fleet's video sites share one key in a Netlify team shared variable and nothing lapses on a date. The library side is reddoorla/reddoor-maintenance#2395, released in `@reddoorla/maintenance` 0.125.0: given an App id and key, the relay signs a JWT, finds the App's installation on this repo, and mints a one-hour token narrowed to `reddoor-website` and Actions: write, once per webhook.
+
+This site's part is one line in `buildRelayConfig`: it passes `VIDEO_DISPATCH_APP_ID` and `VIDEO_DISPATCH_APP_KEY` from the environment as `app`. The library decides which credential is used: the App when either variable is set, else the PAT. So this deploys safely before the operator sets the variables (the PAT keeps dispatching), and once both are set the PAT is not read and can be revoked. A half-set App is a 500 naming the missing variable even with the PAT present, on purpose: falling back to a PAT that is about to be revoked would hide the mistake until it broke.
+
+The bump goes from `^0.117.0` to `^0.125.0`, so it also carries 0.118 to 0.124. The whole unit suite (2110 tests), `svelte-check` and lint pass on it. Three new relay tests and one extended assertion each went red with the `app` line removed (12 passing became 8).
+
+Not proven here: a real dispatch through the App, which needs the App installed and its key in Netlify. **A belief corrected in review (round 1 of #476):** the plan, and the brief before it, was to prove the App with a signed test POST naming a video already on R2, "whose run must start and then SKIP". That proves nothing. The relay reads the manifest before it mints, and `needsEncode` is false for a video on R2 in its class, so the relay answers `200 {"dispatched":[],"skipped":[…]}` without one call to GitHub, whether the App is installed or not. An honest proof needs a video the relay will dispatch (one not yet on R2): the relay's answer lists it under `dispatched`, and the `video-encode` run it starts shows the App's bot (`<app-slug>[bot]`) as its actor. That alone tells the two paths apart, because with the App variables set the PAT is never read, and a run the PAT started shows the PAT's user instead. Until one such run exists, the PAT stays. Round 1's fix also proposed a negative control (the same publish with a wrong key, expecting a 502); round 2 cut it. Run after the proof, the video is already on R2 and the control skips without calling GitHub. A garbled key gives a different 500 before any video; only a valid key from another App reaches the 502, and only for a video that needs encoding. And it costs two production deploys, during which a real publish fails.
+
+Two cautions for the key, also from review, neither checked from here: Netlify team shared variables reach every site on the team and, unless limited, every deploy context, deploy previews included. So `VIDEO_DISPATCH_APP_KEY` should be marked as containing a secret, scoped to Functions, and limited to production if the shared-variable form offers per-context values (not verified). And Netlify has documented AWS Lambda's 4 KB limit on a function's environment variables; this site's functions already carry many, and an RSA PEM is about 1.7 KB, so if the next deploy fails on the variables' size, that is the cause.

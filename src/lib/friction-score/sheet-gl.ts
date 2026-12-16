@@ -11,6 +11,11 @@
  * one canvas, and the HTML stays as the fallback (no JS, no WebGL2, a
  * cross-origin logo that will not load with CORS, a lost context).
  *
+ * Only below 1.5× (gl-gate.ts, after #469). Measured again on an
+ * edge-width instrument, the HTML's softness came from its #scorecard-ink
+ * filter, not the strips; at 2× and 3× this canvas was ahead at some widths
+ * and behind at others (gl-gate.ts has the numbers).
+ *
  * How it draws:
  * 1. The certificate is drawn flat into two Canvas 2D surfaces at the
  *    device's resolution and more: the paper and the logo card on one, the
@@ -20,9 +25,11 @@
  *    the certificate and this module only copies it.
  * 2. WebGL bends the two textures on the same parabola as the strips (bow.ts),
  *    as a 64-column mesh, sampling through mipmaps. The ink is printed in the
- *    shader: laid down at its own opacity, displaced by a hair of noise as
- *    FrictionScorecard's #scorecard-ink does, then the light is multiplied
- *    over both, as the HTML's .light does.
+ *    shader: laid down at its own opacity, then the light is multiplied over
+ *    both, as the HTML's .light does. It is not roughened as
+ *    FrictionScorecard's #scorecard-ink roughens the HTML: a noise stand-in
+ *    for that filter speckled every glyph at DPR 2 and above (removed after
+ *    #458).
  * 3. The shadows are drawn in the same pass, under the sheet and through the
  *    same turn: the two cast on the desk (bow.ts GROUNDS, blurred once on the
  *    CPU into a small texture in the sheet's plane) and the contact shadow.
@@ -46,10 +53,6 @@ const TEXTURE_SCALE = 3;
 /** No texture wider than this, whatever the device. */
 const MAX_TEXTURE = 2048;
 const MESH = bowMesh();
-/** The ink's roughness, as a multiple of #scorecard-ink's 0.8 px. Its
-    nominal value; the noise differs in kind (see FRAG), so it is not a
-    measured match. */
-const ROUGH = 1;
 /** How far, in the sheet's CSS pixels, the sheet's mesh reaches past its
     edge, so the pixels the edge crosses are drawn and faded by coverage.
     Two CSS pixels are more than one device pixel at any size it is shown. */
@@ -301,6 +304,21 @@ async function drawable(img: HTMLImageElement): Promise<HTMLImageElement> {
   return fresh;
 }
 
+/** Resolves once every image in `root` has loaded or failed. A failed one
+    stays failed: drawable() then rejects, and the HTML sheet stays. */
+export function imagesSettled(root: Element): Promise<void> {
+  const waiting = [...root.querySelectorAll("img")].filter((img) => !img.complete);
+  return Promise.all(
+    waiting.map(
+      (img) =>
+        new Promise<void>((done) => {
+          img.addEventListener("load", () => done(), { once: true });
+          img.addEventListener("error", () => done(), { once: true });
+        }),
+    ),
+  ).then(() => {});
+}
+
 /** Whether the HTML paints the element (the sheet hides its paper with
     opacity, which this does not read, so a hidden sheet can still be drawn). */
 const shown = (el: Element) => getComputedStyle(el).visibility !== "hidden";
@@ -339,7 +357,14 @@ async function paint(card: HTMLElement, scale: number, stale: () => boolean = ()
   // Fonts at the size the page laid them out: lines break where the HTML's do
   // (glyph advances do not scale exactly with the font size).
   const allRuns = blocks.map((el) => blockRuns(el, 1));
-  await Promise.all(allRuns.flat().map((r) => document.fonts.load(r.font, r.text).catch(() => [])));
+  // And the card's images settled before any box is read: the logo has no
+  // size of its own in CSS (max-width and max-height only), so until it
+  // loads its box is 0×0, and a draw that measured it then drew the logo
+  // into nothing. No later event redrew it (#472).
+  await Promise.all([
+    ...allRuns.flat().map((r) => document.fonts.load(r.font, r.text).catch(() => [])),
+    imagesSettled(card),
+  ]);
   // A newer draw has started (a window drag): don't rasterise this one.
   if (stale()) {
     base.width = base.height = ink.width = ink.height = 0;
@@ -612,48 +637,24 @@ void main() {
   v_px = uv * u_sheet;
 }`;
 
-// The ink's roughness copies #scorecard-ink: fractal noise at 0.9 cycles per
-// CSS pixel of the certificate, displacing it by up to 0.8 px times the noise
-// less a half, across and down. Value noise spreads wider than the filter's
-// feTurbulence, which keeps near a half; u_rough (ROUGH) is left at its
-// nominal 1, not a measured match.
+// No noise displaces the ink. The value-noise stand-in for #scorecard-ink
+// that was here speckled every glyph fill at DPR 2 and above, in Chromium and
+// WebKit, and a sharpness measure that counted noise as detail read the
+// speckle as sharpness (found after #458).
 const FRAG = `#version 300 es
 precision highp float;
-// The noise hash needs 32-bit uints; a fragment shader's default int
-// precision is mediump (16 bits on some mobile GPUs).
-precision highp int;
 #define TAPS ${TEXTURE_SCALE}
 uniform sampler2D u_base;
 uniform sampler2D u_ink;
 uniform sampler2D u_grounds;
 uniform bool u_ground;
 uniform vec2 u_sheet;
-uniform float u_rough;
 uniform float u_shadow;
 uniform float u_spread;
 uniform float u_shadowAlpha;
 in vec2 v_uv;
 in vec2 v_px;
 out vec4 o;
-uint hash(uvec2 p) {
-  uint h = p.x * 1597334677u ^ p.y * 3812015801u;
-  h ^= h >> 16; h *= 2246822519u; h ^= h >> 13; h *= 3266489917u; h ^= h >> 16;
-  return h;
-}
-float value(vec2 p, uint seed) {
-  vec2 i = floor(p);
-  vec2 f = p - i;
-  f = f * f * (3.0 - 2.0 * f);
-  uvec2 c = uvec2(ivec2(i) + 4096) + uvec2(seed, seed * 7u);
-  float a = float(hash(c)) / 4294967295.0;
-  float b = float(hash(c + uvec2(1u, 0u))) / 4294967295.0;
-  float e = float(hash(c + uvec2(0u, 1u))) / 4294967295.0;
-  float d = float(hash(c + uvec2(1u, 1u))) / 4294967295.0;
-  return mix(mix(a, b, f.x), mix(e, d, f.x), f.y);
-}
-float fractal(vec2 p, uint seed) {
-  return (value(p, seed) * 2.0 + value(p * 2.0, seed + 31u)) / 3.0;
-}
 void main() {
   if (u_ground) {
     o = vec4(0.0, 0.0, 0.0, texture(u_grounds, v_uv).r);
@@ -667,8 +668,6 @@ void main() {
     o = vec4(0.0, 0.0, 0.0, 1.0) * u_shadowAlpha * smoothstep(-u_spread, u_spread, inside);
     return;
   }
-  vec2 n = vec2(fractal(v_px * 0.9, 1u), fractal(v_px * 0.9, 2u)) - 0.5;
-  vec2 d = u_rough * 0.8 * n / u_sheet;
   // TAPS × TAPS samples over the pixel's footprint, each through the mip
   // level that suits its share of it: level 0 while the textures hold TAPS
   // texels per canvas pixel.
@@ -679,7 +678,7 @@ void main() {
   for (int j = 0; j < TAPS; j++) {
     for (int i = 0; i < TAPS; i++) {
       vec2 off = (float(i) + 0.5 - float(TAPS) * 0.5) * dx + (float(j) + 0.5 - float(TAPS) * 0.5) * dy;
-      ink += textureGrad(u_ink, v_uv + d + off, dx, dy);
+      ink += textureGrad(u_ink, v_uv + off, dx, dy);
       base += textureGrad(u_base, v_uv + off, dx, dy);
     }
   }
@@ -993,7 +992,6 @@ export function mountSheetGL(
     // GLSL's mat3 is column-major: transpose.
     gl!.uniformMatrix3fv(u("u_h"), true, h);
     gl!.uniform2f(u("u_canvas"), cw, ch);
-    gl!.uniform1f(u("u_rough"), ROUGH);
     gl!.clearColor(0, 0, 0, 0);
     gl!.clear(gl!.COLOR_BUFFER_BIT);
     gl!.enable(gl!.BLEND);
