@@ -2,7 +2,14 @@ import type { RequestHandler } from "./$types";
 import { createClient } from "$lib/prismicio";
 import { SITE_URL } from "$lib/site";
 
-const STATIC_ROUTES = ["/", "/portfolio", "/about", "/contact", "/twenty-for-twenty"];
+const STATIC_ROUTES = [
+  "/",
+  "/portfolio",
+  "/about",
+  "/contact",
+  "/twenty-for-twenty",
+  "/friction-score",
+];
 
 export const prerender = true;
 

@@ -9,12 +9,18 @@
   // headline.
   //
   // Every "Get My Friction Score" button takes FRICTION_SCORE_CTA_HREF from
-  // $lib/friction-score/config and nothing else, so pointing them at the quiz
-  // is one line there.
+  // $lib/friction-score/config and nothing else: a link to
+  // #brand-friction-survey, which opens the Brand Friction Survey pop-up
+  // (FrictionSurvey). Without JS it reaches the <noscript> note below.
   import DefaultButton from "$lib/components/Buttons/DefaultButton.svelte";
   import FrictionScorecardSheet from "$lib/components/friction-score/FrictionScorecardSheet.svelte";
+  import FrictionSurvey from "$lib/components/friction-score/FrictionSurvey.svelte";
   import sampleLogo from "$lib/assets/friction-score/sample-logo-medtech.webp";
-  import { FALLBACK_ANCHOR, FRICTION_SCORE_CTA_HREF } from "$lib/friction-score/config";
+  import {
+    FALLBACK_ANCHOR,
+    FRICTION_SCORE_CTA_HREF,
+    SURVEY_ANCHOR,
+  } from "$lib/friction-score/config";
 
   const CTA = "Get My Friction Score";
 
@@ -96,9 +102,31 @@
       <p>PS. It’s free and takes less than 5 minutes.</p>
     </div>
   </section>
+
+  <!-- The survey needs JS. Without it, every CTA lands here. -->
+  <noscript>
+    <section class="no-js" id={SURVEY_ANCHOR}>
+      <p>
+        The Brand Friction Survey needs JavaScript. Turn it on and reload, or email
+        <a href="mailto:info@reddoorla.com">info@reddoorla.com</a> and we’ll send it to you.
+      </p>
+    </section>
+  </noscript>
 </div>
 
+<FrictionSurvey />
+
 <style>
+  .no-js {
+    padding: 40px var(--edge);
+    font-size: 17px;
+    font-weight: 300;
+  }
+  .no-js a {
+    color: #d71920;
+    text-decoration: underline;
+  }
+
   /* The design is 1440 wide with an 80px gutter (the header sits 10px further
      in); the gutter scales with the page so 1280 keeps the same proportions,
      and bottoms out at 20px on a phone. */

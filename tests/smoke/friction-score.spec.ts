@@ -1,11 +1,13 @@
 import { test, expect } from "@playwright/test";
 import sharp from "sharp";
+import { LOW_ANSWER_TELLS } from "../../src/lib/server/friction-survey-notes";
 
-// /friction-score, the Brand Friction lead-gen landing page (staging only; the
-// dev server the suite runs on counts as staging). What is asserted is what a
-// visitor or a crawler meets: the headline, buttons that go somewhere real,
-// noindex, no route in from the site's own pages, and nothing inside the page
-// that scrolls in a box (the operator's style rule, 2026-12-08).
+// /friction-score, the Brand Friction lead-gen landing page and its survey
+// pop-up. What is asserted is what a visitor or a crawler meets: the headline,
+// buttons that open the survey (or, without JS, reach a note), a page that may
+// be indexed, the survey run to a scorecard, no route in from the site's own
+// pages, and nothing inside the page that scrolls in a box (the operator's
+// style rule, 2026-12-08).
 const PATH = "/friction-score";
 const CTA = "Get My Friction Score";
 
@@ -16,29 +18,105 @@ test("the headline is the page's level-one heading", { tag: "@smoke" }, async ({
   ).toBeVisible();
 });
 
-test("the page asks not to be indexed", { tag: "@smoke" }, async ({ page }) => {
+// Launched with the survey: the staging-only gate and its noindex are gone.
+test("the page renders and may be indexed", { tag: "@smoke" }, async ({ page }) => {
   const res = await page.goto(PATH);
-  expect(res?.headers()["x-robots-tag"]).toContain("noindex");
-  await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
+  expect(res?.status()).toBe(200);
+  expect(res?.headers()["x-robots-tag"] ?? "").not.toContain("noindex");
+  await expect(page.locator('meta[name="robots"][content*="noindex"]')).toHaveCount(0);
+});
+
+test("every Get My Friction Score button opens the survey", { tag: "@smoke" }, async ({ page }) => {
+  await page.goto(PATH);
+  const links = page.getByRole("link", { name: CTA });
+  const count = await links.count();
+  expect(count).toBeGreaterThanOrEqual(3);
+  for (let i = 0; i < count; i++) {
+    await links.nth(i).click();
+    const dialog = page.getByRole("dialog", { name: "Brand Friction Survey" });
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+  }
+});
+
+test.describe("without JavaScript", () => {
+  test.use({ javaScriptEnabled: false });
+  test(
+    "every Get My Friction Score button lands on the page's note",
+    { tag: "@smoke" },
+    async ({ page }) => {
+      await page.goto(PATH);
+      const hrefs = new Set(
+        await page
+          .getByRole("link", { name: CTA })
+          .evaluateAll((els) => els.map((a) => a.getAttribute("href"))),
+      );
+      for (const href of hrefs) {
+        expect(href!.startsWith("#"), `${href} is on the page`).toBe(true);
+        await expect(page.locator(href!)).toContainText("needs JavaScript");
+      }
+    },
+  );
 });
 
 test(
-  "every Get My Friction Score button leads somewhere real",
+  "the survey runs from the intro to the visitor's own scorecard",
   { tag: "@smoke" },
-  async ({ page, request }) => {
-    await page.goto(PATH);
-    const links = page.getByRole("link", { name: CTA });
-    expect(await links.count()).toBeGreaterThanOrEqual(3);
-    const hrefs = new Set(await links.evaluateAll((els) => els.map((a) => a.getAttribute("href"))));
-    for (const href of hrefs) {
-      expect(href, "a CTA has a destination").toBeTruthy();
-      if (href!.startsWith("#")) {
-        await expect(page.locator(href!), `${href} is on the page`).toHaveCount(1);
-      } else {
-        const res = await request.get(new URL(href!, page.url()).href);
-        expect(res.status(), `${href} answers`).toBeLessThan(400);
-      }
+  async ({ page }) => {
+    let posted: Record<string, unknown> | undefined;
+    await page.route("**/api/friction-survey", async (route) => {
+      posted = route.request().postDataJSON();
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: '{"success":true}',
+      });
+    });
+    await page.route("**/challenges.cloudflare.com/**", (route) => route.abort());
+    await page.goto(`${PATH}?utm_source=ig`);
+    await page.getByRole("link", { name: CTA }).first().click();
+    // The dialog is named by each screen's heading, so it is found by role
+    // alone once open.
+    await expect(page.getByRole("dialog", { name: "Brand Friction Survey" })).toBeVisible();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("button", { name: "Start" }).click();
+
+    // Next without an answer is refused, and says why.
+    await dialog.getByRole("button", { name: "Next Question" }).click();
+    await expect(dialog.getByRole("alert")).toBeVisible();
+
+    // 1 everywhere, then 5 for the last three: (15 + 15 − 18) / 72 = 16.7, so 17.
+    for (let i = 1; i <= 18; i++) {
+      await expect(
+        dialog.getByRole("heading", { name: new RegExp(`Statement ${i} of 18`) }),
+      ).toBeVisible();
+      await dialog.getByRole("radio", { name: i > 15 ? /^5 / : /^1 / }).check();
+      await dialog.getByRole("button", { name: i < 18 ? "Next Question" : "Finish" }).click();
     }
+
+    await expect(
+      dialog.getByRole("heading", { name: "Your Brand Friction Scorecard is ready." }),
+    ).toBeVisible();
+    await dialog.getByLabel("First name").fill("Ada");
+    await dialog.getByLabel("Email").fill("ada@example.com");
+    await dialog.getByLabel("Company", { exact: false }).first().fill("Lovelace Medical");
+    await dialog.getByLabel("Your role").selectOption("Founder or CEO");
+    await dialog.getByRole("button", { name: "Show my Scorecard" }).click();
+
+    await expect(
+      dialog.getByRole("heading", { name: "Your Brand Friction Scorecard" }),
+    ).toBeVisible();
+    await expect(
+      dialog.getByRole("img", { name: /17 out of 100.*Ada, Lovelace Medical/ }),
+    ).toBeAttached();
+    await expect(dialog).toContainText("Visual Consistency");
+    expect(posted?.answers).toEqual([...Array(15).fill(1), 5, 5, 5]);
+    expect(String(posted?.sourceUrl)).toContain("utm_source=ig");
+
+    // What a low answer tells Reddoor is for Reddoor only (Tim, 2026-12-14).
+    const html = await page.content();
+    for (const tell of Object.values(LOW_ANSWER_TELLS)) expect(html).not.toContain(tell);
   },
 );
 

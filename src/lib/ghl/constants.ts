@@ -125,3 +125,8 @@ export const TAG_SCHEDULED_A_CALL = "scheduled a call";
  * "Z-002-1. Cancelled Meeting > Let's Reschedule", which must keep running.
  */
 export const GHL_WORKFLOW_APPOINTMENT_BOOKED = "16c2a705-040c-49ae-9c96-3bfe7f8dbbb9";
+
+/** A contact who finished the Brand Friction Survey on /friction-score. Added
+ *  through POST /contacts/{id}/tags, so it appends; a CRM workflow keyed on it
+ *  can send the follow-ups the survey's email gate promises. */
+export const TAG_FRICTION_SURVEY = "brand friction survey";

@@ -1,17 +1,17 @@
 /**
  * Where every "Get My Friction Score" button on /friction-score goes.
  *
- * The quiz behind it is not built yet (Nicole is designing the questionnaire),
- * so until it is, the buttons scroll to the page's own "What you'll learn"
- * section: never a 404. When the quiz has a URL, set `QUIZ_URL` here and every
- * button follows; nothing else on the page names a destination.
- *
- * The quiz must keep the landing page's query string when it takes over:
- * campaign tags (utm_*) reach the CRM through the funnel form's `location.href`.
+ * The Brand Friction Survey is a pop-up on the page itself
+ * ($lib/components/friction-score/FrictionSurvey.svelte), opened by any link to
+ * `#brand-friction-survey`. The link stays a real fragment, so the page's query
+ * string (campaign utm_* tags, which reach the CRM through the survey's
+ * `location.href`) is never dropped, and without JS it reaches the page's
+ * <noscript> note instead of doing nothing.
  */
-export const QUIZ_URL: string | null = null;
+export const SURVEY_ANCHOR = "brand-friction-survey";
 
-/** The in-page fallback while there is no quiz. */
+/** The page's "What you'll learn" section, which the buttons used to scroll
+ *  to before the survey existed. */
 export const FALLBACK_ANCHOR = "what-youll-learn";
 
-export const FRICTION_SCORE_CTA_HREF: string = QUIZ_URL ?? `#${FALLBACK_ANCHOR}`;
+export const FRICTION_SCORE_CTA_HREF: string = `#${SURVEY_ANCHOR}`;
