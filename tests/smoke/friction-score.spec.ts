@@ -52,6 +52,7 @@ test.describe("without JavaScript", () => {
           .getByRole("link", { name: CTA })
           .evaluateAll((els) => els.map((a) => a.getAttribute("href"))),
       );
+      expect(hrefs.size).toBeGreaterThan(0);
       for (const href of hrefs) {
         expect(href!.startsWith("#"), `${href} is on the page`).toBe(true);
         await expect(page.locator(href!)).toContainText("needs JavaScript");

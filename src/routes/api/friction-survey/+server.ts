@@ -41,8 +41,6 @@ const MAX_LEN = {
 
 /** The ingest message's first words. */
 const SOURCE = "Brand Friction Survey";
-/** The CRM `funnel` value for a survey lead (attributionFields). */
-const FUNNEL = "friction-score";
 
 const scaleLabel = (v: number) => SCALE.find((s) => s.value === v)?.full ?? String(v);
 
@@ -248,8 +246,11 @@ export const POST: RequestHandler = async ({ request, fetch, url, getClientAddre
         email,
         name: firstName,
         timezone,
-        // lead_source and funnel, the two attribution fields the CRM keeps.
-        customFields: attributionFields(FUNNEL),
+        // lead_source only. `funnel` is left alone: it holds an industry page's
+        // uid, which the CRM's chase emails send people back to (/inquiry
+        // falls back to /medtech for anything else), so the survey must not
+        // overwrite it (review round 2 cut round 1's funnel write).
+        customFields: attributionFields(""),
       });
       if (!contact.ok) {
         console.error(`[friction-survey] CRM upsert failed (${contact.status}): ${contact.error}`);

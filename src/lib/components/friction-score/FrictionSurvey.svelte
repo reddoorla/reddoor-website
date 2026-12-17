@@ -343,8 +343,14 @@
     const lead = leadTag;
     const token = await takeTurnstileToken();
     if (token === null) {
-      status = "error";
-      error = INTERRUPTED;
+      // Closed mid-wait: nothing was sent, and the gate waits as they left it.
+      // Only a wait that hit its cap with the survey open says so.
+      if (open) {
+        status = "error";
+        error = INTERRUPTED;
+      } else {
+        status = "idle";
+      }
       return;
     }
     try {
@@ -440,7 +446,13 @@
         </div>
 
         <form class="question" onsubmit={next} novalidate>
-          <h3 class="statement" id="survey-statement" tabindex="-1" bind:this={heading}>
+          <h3
+            class="statement"
+            id="survey-statement"
+            tabindex="-1"
+            data-autofocus
+            bind:this={heading}
+          >
             <span class="sr-only">
               Statement {qIndex + 1} of {STATEMENTS.length}, {categoryLabel}:
             </span>
@@ -484,7 +496,9 @@
           </div>
         </form>
       {:else if screen === "gate"}
-        <h2 id="survey-title" class="title" tabindex="-1" bind:this={heading}>{GATE.thanks}</h2>
+        <h2 id="survey-title" class="title" tabindex="-1" data-autofocus bind:this={heading}>
+          {GATE.thanks}
+        </h2>
         <div class="progress">
           <p class="progress-text"><span class="count">{GATE.kicker}</span></p>
           <span class="track"><span class="fill" style="width:100%"></span></span>
@@ -498,6 +512,9 @@
             <input
               id="survey-first-name"
               aria-invalid={invalid === "survey-first-name" || undefined}
+              oninput={() => {
+                if (invalid === "survey-first-name") invalid = "";
+              }}
               aria-describedby={invalid === "survey-first-name" ? "survey-gate-error" : undefined}
               class="input"
               type="text"
@@ -511,6 +528,9 @@
             <input
               id="survey-email"
               aria-invalid={invalid === "survey-email" || undefined}
+              oninput={() => {
+                if (invalid === "survey-email") invalid = "";
+              }}
               aria-describedby={invalid === "survey-email" ? "survey-gate-error" : undefined}
               class="input"
               type="email"
@@ -524,6 +544,9 @@
             <input
               id="survey-company"
               aria-invalid={invalid === "survey-company" || undefined}
+              oninput={() => {
+                if (invalid === "survey-company") invalid = "";
+              }}
               aria-describedby={invalid === "survey-company" ? "survey-gate-error" : undefined}
               class="input"
               type="text"
@@ -537,6 +560,9 @@
             <select
               id="survey-role"
               aria-invalid={invalid === "survey-role" || undefined}
+              oninput={() => {
+                if (invalid === "survey-role") invalid = "";
+              }}
               aria-describedby={invalid === "survey-role" ? "survey-gate-error" : undefined}
               class="input select"
               class:is-empty={!role}
@@ -590,7 +616,7 @@
           <div class="cf-turnstile" bind:this={turnstileEl}></div>
         </form>
       {:else if screen === "result" && result && printed}
-        <h2 id="survey-title" class="title" tabindex="-1" bind:this={heading}>
+        <h2 id="survey-title" class="title" tabindex="-1" data-autofocus bind:this={heading}>
           Your Brand Friction Scorecard
         </h2>
         <div class="progress">
@@ -659,6 +685,8 @@
     max-width: 880px;
     max-height: calc(100dvh - 40px);
     overflow-y: auto;
+    /* The sticky × sits in the padding; nothing scrolls sideways. */
+    overflow-x: clip;
     padding: 56px 60px 56px;
     border-radius: 24px;
     background: #fff;
@@ -693,6 +721,9 @@
     z-index: 1;
     float: right;
     margin: -40px -44px 0 0;
+    border-radius: 50%;
+    /* Opaque, so text scrolling under it never shows through its strokes. */
+    background: #fff;
     display: flex;
     align-items: center;
     justify-content: center;

@@ -11,7 +11,7 @@ import * as env from "$app/env/private";
 // value could forge a whole line of that message (e.g. a fake "SMS consent:
 // yes"), so collapse every newline to a space before the value is trusted —
 // the CRM option strings and the website field never contain one legitimately.
-export const oneLine = (s: string) => s.replace(/[\r\n]+/g, " ").trim();
+export const oneLine = (s: string) => s.replace(/[\r\n\v\f\u0085\u2028\u2029]+/g, " ").trim();
 
 // crypto.randomUUID() on the client; the same bound the pixel endpoint uses.
 const LEAD_EVENT_ID = /^[A-Za-z0-9-]{8,64}$/;

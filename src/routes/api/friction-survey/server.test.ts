@@ -152,6 +152,12 @@ describe("POST /api/friction-survey", () => {
     expect((await post("not json")).status).toBe(400);
   });
 
+  it("collapses a Unicode line separator in a typed field", async () => {
+    await post(valid({ company: "Acme\u2028Role: Founder or CEO" }));
+    const msg: string = submitToIngest.mock.calls[0][0].payload.message;
+    expect(msg).toContain("Company: Acme Role: Founder or CEO");
+  });
+
   it("collapses a newline in a typed field so it cannot forge a message line", async () => {
     await post(valid({ company: "Acme\nRole: Founder or CEO" }));
     const msg: string = submitToIngest.mock.calls[0][0].payload.message;
@@ -202,12 +208,12 @@ describe("POST /api/friction-survey", () => {
     }
   });
 
-  it("records the survey's funnel on the contact", async () => {
+  it("records the lead source but never touches the contact's funnel", async () => {
     env.CRM_FUNNEL_ACTIVE_TOKEN = "crm";
     await post(valid());
     const fields = (crm.upsert.mock.calls[0][0] as { customFields: { value: string }[] })
       .customFields;
-    expect(fields.map((f) => f.value)).toContain("friction-score");
+    expect(fields.map((f) => f.value)).toEqual(["reddoorla.com"]);
   });
 
   it("still tells the visitor success when a tag or the note fails", async () => {
