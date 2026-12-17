@@ -10,8 +10,7 @@
  */
 export const SURVEY_ANCHOR = "brand-friction-survey";
 
-/** The page's "What you'll learn" section, which the buttons used to scroll
- *  to before the survey existed. */
+/** The id of the page's "What you'll learn" section. */
 export const FALLBACK_ANCHOR = "what-youll-learn";
 
 export const FRICTION_SCORE_CTA_HREF: string = `#${SURVEY_ANCHOR}`;

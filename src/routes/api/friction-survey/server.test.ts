@@ -132,6 +132,18 @@ describe("POST /api/friction-survey", () => {
     expect(submitToIngest).not.toHaveBeenCalled();
   });
 
+  it("silently accepts a fill faster than a person could and forwards nothing", async () => {
+    const r = await post(valid({ ts: Date.now() }));
+    expect(r).toEqual({ status: 200, body: { success: true } });
+    expect(submitToIngest).not.toHaveBeenCalled();
+  });
+
+  it("cuts an over-long campaign URL rather than refusing 18 answers", async () => {
+    const long = `https://reddoorla.com/friction-score?utm_source=ig&fbclid=${"x".repeat(600)}`;
+    expect((await post(valid({ sourceUrl: long }))).status).toBe(200);
+    expect(submitToIngest.mock.calls[0][0].payload.sourceUrl.length).toBe(500);
+  });
+
   it("accepts a blank company stage, which is optional", async () => {
     expect((await post(valid({ stage: "" }))).status).toBe(200);
   });
@@ -188,6 +200,29 @@ describe("POST /api/friction-survey", () => {
       expect(toVisitor).not.toContain(tell);
       expect(msg).not.toContain(tell);
     }
+  });
+
+  it("records the survey's funnel on the contact", async () => {
+    env.CRM_FUNNEL_ACTIVE_TOKEN = "crm";
+    await post(valid());
+    const fields = (crm.upsert.mock.calls[0][0] as { customFields: { value: string }[] })
+      .customFields;
+    expect(fields.map((f) => f.value)).toContain("friction-score");
+  });
+
+  it("still tells the visitor success when a tag or the note fails", async () => {
+    env.CRM_FUNNEL_ACTIVE_TOKEN = "crm";
+    crm.tags.mockResolvedValueOnce({ ok: false, status: 500, error: "x" } as never);
+    crm.note.mockResolvedValueOnce({ ok: false, status: 500, error: "x" } as never);
+    expect((await post(valid())).status).toBe(200);
+  });
+
+  it("writes no tags or note when the upsert names no contact", async () => {
+    env.CRM_FUNNEL_ACTIVE_TOKEN = "crm";
+    crm.upsert.mockResolvedValueOnce({ ok: true, data: { contactId: "" } } as never);
+    expect((await post(valid())).status).toBe(200);
+    expect(crm.tags).not.toHaveBeenCalled();
+    expect(crm.note).not.toHaveBeenCalled();
   });
 
   it("still tells the visitor success when the CRM fails", async () => {

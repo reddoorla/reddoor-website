@@ -1,7 +1,15 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 // Launched with the Brand Friction Survey: the staging-only gate and both
 // noindex guards are gone, so the page renders everywhere and may be indexed.
+// The visibility rule is mocked to say what it says on production ("hidden
+// content is not shown"), so a gate put back fails here on a 404, not on an
+// import (review round 1).
+vi.mock("$lib/server/content-visibility", () => ({
+  PREVIEW_COOKIE: "io.prismic.preview",
+  currentlyShowsHidden: () => false,
+}));
+
 const { load } = await import("./+page.server");
 
 function call() {
@@ -17,6 +25,7 @@ function call() {
 describe("/friction-score", () => {
   it("renders with no gate, as on production", () => {
     const { run, headers } = call();
+    expect(run).not.toThrow();
     const data = run();
     expect(headers["x-robots-tag"]).toBeUndefined();
     expect(data.meta_robots ?? "").not.toContain("noindex");

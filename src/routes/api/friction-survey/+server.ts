@@ -1,6 +1,12 @@
 import { json } from "@sveltejs/kit";
 import { submitToIngest, screenSubmission } from "@reddoorla/maintenance/forms";
-import { addCrmNote, addCrmTags, attributionLines, upsertCrmContact } from "$lib/ghl/client";
+import {
+  addCrmNote,
+  addCrmTags,
+  attributionFields,
+  attributionLines,
+  upsertCrmContact,
+} from "$lib/ghl/client";
 import { TAG_FRICTION_SURVEY } from "$lib/ghl/constants";
 import { eventTags } from "$lib/ghl/events";
 import { normalizeZone } from "$lib/schedule/timezone";
@@ -33,8 +39,10 @@ const MAX_LEN = {
   turnstileToken: 2048,
 };
 
-/** The CRM's `source` and the ingest message's first words. */
+/** The ingest message's first words. */
 const SOURCE = "Brand Friction Survey";
+/** The CRM `funnel` value for a survey lead (attributionFields). */
+const FUNNEL = "friction-score";
 
 const scaleLabel = (v: number) => SCALE.find((s) => s.value === v)?.full ?? String(v);
 
@@ -107,8 +115,10 @@ export const POST: RequestHandler = async ({ request, fetch, url, getClientAddre
   const company = str(body.company);
   const role = str(body.role);
   const stage = str(body.stage);
-  const sourceUrl = str(body.sourceUrl);
-  const referrer = str(body.referrer);
+  // Neither is the visitor's to fix: a long campaign URL is cut, never refused,
+  // so it cannot cost them 18 answers (review round 1).
+  const sourceUrl = str(body.sourceUrl).slice(0, MAX_LEN.sourceUrl);
+  const referrer = str(body.referrer).slice(0, MAX_LEN.referrer);
   const timezone = normalizeZone(body.timezone);
 
   if (!firstName) return json({ error: "Please tell us your first name." }, { status: 400 });
@@ -126,9 +136,7 @@ export const POST: RequestHandler = async ({ request, fetch, url, getClientAddre
   if (
     email.length > MAX_LEN.email ||
     firstName.length > MAX_LEN.firstName ||
-    company.length > MAX_LEN.company ||
-    sourceUrl.length > MAX_LEN.sourceUrl ||
-    referrer.length > MAX_LEN.referrer
+    company.length > MAX_LEN.company
   ) {
     return json({ error: "One of the fields is too long — please shorten it." }, { status: 400 });
   }
@@ -234,9 +242,20 @@ export const POST: RequestHandler = async ({ request, fetch, url, getClientAddre
       console.warn("[friction-survey] CRM_FUNNEL_ACTIVE_TOKEN not set — skipping CRM sync");
     } else {
       const token = env.CRM_FUNNEL_ACTIVE_TOKEN;
-      const contact = await upsertCrmContact({ token, fetch, email, name: firstName, timezone });
+      const contact = await upsertCrmContact({
+        token,
+        fetch,
+        email,
+        name: firstName,
+        timezone,
+        // lead_source and funnel, the two attribution fields the CRM keeps.
+        customFields: attributionFields(FUNNEL),
+      });
       if (!contact.ok) {
         console.error(`[friction-survey] CRM upsert failed (${contact.status}): ${contact.error}`);
+      } else if (!contact.data.contactId) {
+        // An upsert that names no contact: tags and a note would go nowhere.
+        console.error("[friction-survey] CRM upsert returned no contact id");
       } else {
         const contactId = contact.data.contactId;
         const [tagged, noted] = await Promise.all([

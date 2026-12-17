@@ -110,7 +110,11 @@ test(
     await expect(
       dialog.getByRole("img", { name: /17 out of 100.*Ada, Lovelace Medical/ }),
     ).toBeAttached();
-    await expect(dialog).toContainText("Visual Consistency");
+    // Five categories tie at 0; the Biggest Barrier is the earliest of them.
+    await expect(dialog.getByText(/^Biggest Barrier$/).first()).toBeVisible();
+    await expect(dialog.locator("li", { hasText: "Biggest Barrier" })).toContainText(
+      "Message Clarity",
+    );
     expect(posted?.answers).toEqual([...Array(15).fill(1), 5, 5, 5]);
     expect(String(posted?.sourceUrl)).toContain("utm_source=ig");
 

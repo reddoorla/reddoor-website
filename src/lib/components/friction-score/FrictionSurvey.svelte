@@ -31,6 +31,7 @@
   import * as publicEnv from "$app/env/public";
   import { SURVEY_ANCHOR } from "$lib/friction-score/config";
   import { scoreSurvey, type SurveyResult } from "$lib/friction-score/score";
+  import { waitForToken, type TokenWidget } from "$lib/friction-score/token-wait";
   import {
     CATEGORIES,
     GATE,
@@ -57,6 +58,8 @@
   let status = $state<"idle" | "sending" | "error">("idle");
   let error = $state("");
   let result = $state<SurveyResult | null>(null);
+  /** The gate field that failed the last check, for aria-invalid. */
+  let invalid = $state("");
   /** What the certificate prints, frozen at submit. */
   let printed = $state<{ name: string; title: string; date: string } | null>(null);
   let openedAt = 0;
@@ -99,7 +102,7 @@
       if (e.defaultPrevented || e.button !== 0) return;
       if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
       const link = (e.target as Element | null)?.closest?.(`a[href$="#${SURVEY_ANCHOR}"]`);
-      if (!link) return;
+      if (!link || (link as HTMLAnchorElement).pathname !== location.pathname) return;
       e.preventDefault();
       void show();
     };
@@ -146,8 +149,16 @@
   let turnstileToken = "";
   let turnstileWidget: string | undefined;
   let turnstileDown = false;
+  /** Cloudflare asked for a click and no token has come since: wait on. */
   let turnstileChallenged = false;
+  /** Bumped when the widget is torn down, so a wait can tell it outlived it. */
+  let turnstileGeneration = 0;
+  /** How long a submit waits on a widget that neither mints nor asks for a
+   *  click (a stalled api.js); past it the widget counts as down. */
   const TOKEN_WAIT_MS = 15_000;
+  /** However a challenge behaves, a submit never waits longer than this. */
+  const TOKEN_WAIT_CAP_MS = 180_000;
+  const INTERRUPTED = "The security check was interrupted. Please try again.";
 
   $effect(() => {
     const el = turnstileEl;
@@ -177,6 +188,13 @@
           "error-callback": () => {
             turnstileToken = "";
           },
+          "timeout-callback": () => {
+            try {
+              if (id !== undefined) turnstile.reset(id);
+            } catch {
+              // the wait's own timer decides
+            }
+          },
         });
         turnstileWidget = id;
         if (id === undefined) turnstileDown = true;
@@ -190,6 +208,7 @@
       turnstileWidget = undefined;
       turnstileDown = false;
       turnstileChallenged = false;
+      turnstileGeneration++;
       try {
         if (id !== undefined) window.turnstile?.remove(id);
       } catch {
@@ -198,25 +217,51 @@
     };
   });
 
-  async function takeTurnstileToken(): Promise<string | undefined> {
+  /**
+   * The token for the submit about to go up, as InquiryModal takes it (review
+   * round 1). `undefined` sends tokenless: no sitekey, or a widget that cannot
+   * mint. `null` means the survey closed or the widget went away mid-wait, or
+   * the cap passed: the submit must not go up at all, because ingest files a
+   * tokenless post as spam and emails nobody.
+   */
+  async function takeTurnstileToken(): Promise<string | undefined | null> {
     if (!siteKey) return undefined;
-    const started = Date.now();
-    while (
-      open &&
-      !turnstileToken &&
-      !turnstileDown &&
-      (turnstileChallenged || Date.now() - started < TOKEN_WAIT_MS)
-    ) {
-      await new Promise((r) => setTimeout(r, 200));
+    // A live view of the widget's state for the pure wait (token-wait.ts).
+    const w = {
+      get token() {
+        return turnstileToken;
+      },
+      set token(v: string) {
+        turnstileToken = v;
+      },
+      get down() {
+        return turnstileDown;
+      },
+      set down(v: boolean) {
+        turnstileDown = v;
+      },
+      get challenged() {
+        return turnstileChallenged;
+      },
+      get generation() {
+        return turnstileGeneration;
+      },
+      get open() {
+        return open;
+      },
+    };
+    const token = await waitForToken(w as TokenWidget, {
+      waitMs: TOKEN_WAIT_MS,
+      capMs: TOKEN_WAIT_CAP_MS,
+    });
+    if (token) {
+      try {
+        if (turnstileWidget !== undefined) window.turnstile?.reset(turnstileWidget);
+      } catch {
+        // the next submit waits for a fresh token or falls through as down
+      }
     }
-    const token = turnstileToken;
-    turnstileToken = "";
-    try {
-      if (turnstileWidget !== undefined) window.turnstile?.reset(turnstileWidget);
-    } catch {
-      // the next submit fails open
-    }
-    return token || undefined;
+    return token;
   }
 
   function decideLead() {
@@ -235,7 +280,9 @@
   function next(e: SubmitEvent) {
     e.preventDefault();
     if (answers[qIndex] === undefined) {
-      error = "Choose how true this is to continue.";
+      // Cleared first, so a second press is announced again.
+      error = "";
+      void tick().then(() => (error = "Choose how true this is to continue."));
       return;
     }
     if (qIndex < STATEMENTS.length - 1) {
@@ -274,9 +321,14 @@
           : !role
             ? ["survey-role", "Please choose your role."]
             : null;
+    invalid = "";
     if (missing) {
+      status = "idle";
+      error = "";
+      await tick();
       status = "error";
       error = missing[1];
+      invalid = missing[0];
       document.getElementById(missing[0])?.focus();
       return;
     }
@@ -290,6 +342,11 @@
     const complete = answers as number[];
     const lead = leadTag;
     const token = await takeTurnstileToken();
+    if (token === null) {
+      status = "error";
+      error = INTERRUPTED;
+      return;
+    }
     try {
       const res = await fetch("/api/friction-survey", {
         method: "POST",
@@ -354,7 +411,13 @@
       </button>
 
       {#if screen === "intro"}
-        <h2 id="survey-title" class="title display" tabindex="-1" bind:this={heading}>
+        <h2
+          id="survey-title"
+          class="title display"
+          tabindex="-1"
+          data-autofocus
+          bind:this={heading}
+        >
           {INTRO.headline}
         </h2>
         <p class="kicker">{INTRO.subhead}</p>
@@ -434,6 +497,8 @@
             <label class="sr-only" for="survey-first-name">First name (required)</label>
             <input
               id="survey-first-name"
+              aria-invalid={invalid === "survey-first-name" || undefined}
+              aria-describedby={invalid === "survey-first-name" ? "survey-gate-error" : undefined}
               class="input"
               type="text"
               autocomplete="given-name"
@@ -445,6 +510,8 @@
             <label class="sr-only" for="survey-email">Email (required)</label>
             <input
               id="survey-email"
+              aria-invalid={invalid === "survey-email" || undefined}
+              aria-describedby={invalid === "survey-email" ? "survey-gate-error" : undefined}
               class="input"
               type="email"
               autocomplete="email"
@@ -456,6 +523,8 @@
             <label class="sr-only" for="survey-company">Company (required)</label>
             <input
               id="survey-company"
+              aria-invalid={invalid === "survey-company" || undefined}
+              aria-describedby={invalid === "survey-company" ? "survey-gate-error" : undefined}
               class="input"
               type="text"
               autocomplete="organization"
@@ -467,6 +536,8 @@
             <label class="sr-only" for="survey-role">Your role (required)</label>
             <select
               id="survey-role"
+              aria-invalid={invalid === "survey-role" || undefined}
+              aria-describedby={invalid === "survey-role" ? "survey-gate-error" : undefined}
               class="input select"
               class:is-empty={!role}
               required
@@ -508,7 +579,7 @@
             {status === "sending" ? "Sending…" : GATE.button}
           </button>
           {#if status === "error"}
-            <p class="error" role="alert">{error}</p>
+            <p id="survey-gate-error" class="error" role="alert">{error}</p>
           {/if}
           <p class="fine">{GATE.fine}</p>
           {#if leadTag}
@@ -605,12 +676,23 @@
       border-radius: 0;
       padding: 64px 20px 32px;
     }
+    /* The × sits 16px from the corner: the phone's padding is 64 / 20. */
+    .survey .survey-close {
+      top: -48px;
+      margin: -48px -4px 0 0;
+    }
   }
 
+  /* Sticky, so it stays in reach when a long screen scrolls (on a phone it is
+     the only way out besides Escape); the negative margins hold it in the
+     corner without taking a line of its own. */
   .survey-close {
-    position: absolute;
-    top: 16px;
-    right: 16px;
+    position: sticky;
+    /* Sticky offsets count from inside the card's padding (56px on top). */
+    top: -40px;
+    z-index: 1;
+    float: right;
+    margin: -40px -44px 0 0;
     display: flex;
     align-items: center;
     justify-content: center;

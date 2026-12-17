@@ -5,7 +5,7 @@
  * hand-drawn card was not.
  *
  * Run from the repo root, against a server that serves the page (dev serves
- * it; production 404s it until the quiz ships):
+ * it, and since the survey launched so does every deploy):
  *   pnpm dev                                   # in another shell
  *   node scripts/og/friction-score.mjs [http://localhost:5173]
  * Output: src/lib/assets/og/friction-score.jpg (1200×630), committed like any
