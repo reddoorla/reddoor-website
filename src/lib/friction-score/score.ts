@@ -1,3 +1,5 @@
+import { CATEGORIES, STATEMENTS, type CategoryId } from "./survey";
+
 /**
  * The Brand Friction Score's arithmetic, kept out of the certificate component
  * so the band boundaries have one definition and one test.
@@ -36,4 +38,51 @@ export function fillPercent(score: number): number {
 
 export function bandLabel(band: FrictionBand): string {
   return BANDS.find((b) => b.id === band)?.label ?? "";
+}
+
+// ---- The Brand Friction Survey ---------------------------------------------
+// 18 answers on one 1–5 scale, where a higher number is always less friction.
+// A score is (sum − n) / (4n) × 100, rounded: every 1 scores 0, every 5 scores
+// 100. The overall score runs over all 18 answers; each category's over its
+// three. The brief (workspace briefs/2026-12-16-rd-offer-funnel-dev) set this.
+
+export type SurveyResult = {
+  overall: number;
+  band: FrictionBand;
+  categories: { id: CategoryId; label: string; score: number }[];
+  /** The lowest-scoring category; a tie goes to the earlier one in the doc. */
+  biggestBarrier: { id: CategoryId; label: string };
+};
+
+/** True for exactly 18 whole answers from 1 to 5. */
+export function isCompleteAnswers(answers: unknown): answers is number[] {
+  return (
+    Array.isArray(answers) &&
+    answers.length === STATEMENTS.length &&
+    answers.every((a) => Number.isInteger(a) && a >= 1 && a <= 5)
+  );
+}
+
+function scaled(values: number[]): number {
+  const sum = values.reduce((s, v) => s + v, 0);
+  return Math.round(((sum - values.length) / (4 * values.length)) * 100);
+}
+
+/** Scores a complete set of answers, in STATEMENTS order. Throws on any other. */
+export function scoreSurvey(answers: readonly number[]): SurveyResult {
+  if (!isCompleteAnswers(answers)) throw new Error("scoreSurvey: 18 answers of 1–5 required");
+  const overall = scaled(answers);
+  const categories = CATEGORIES.map(({ id, label }) => ({
+    id,
+    label,
+    score: scaled(answers.filter((_, i) => STATEMENTS[i].category === id)),
+  }));
+  // Strictly lower only, walking in the doc's order, so a tie keeps the earlier.
+  const lowest = categories.reduce((min, c) => (c.score < min.score ? c : min));
+  return {
+    overall,
+    band: frictionBand(overall),
+    categories,
+    biggestBarrier: { id: lowest.id, label: lowest.label },
+  };
 }

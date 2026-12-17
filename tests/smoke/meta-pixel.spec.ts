@@ -71,7 +71,13 @@ async function clientNavigate(page: Page, path: string) {
   await page.waitForURL((u) => u.pathname === path);
 }
 
-for (const path of ["/medtech", "/brand-friction-audit", "/schedule", "/not-a-fit"]) {
+for (const path of [
+  "/medtech",
+  "/brand-friction-audit",
+  "/schedule",
+  "/not-a-fit",
+  "/friction-score",
+]) {
   test(
     `${path}: nothing reaches Facebook before Accept; after it, Tim's pixel gets a PageView`,
     { tag: "@smoke" },

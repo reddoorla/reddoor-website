@@ -14,10 +14,14 @@ import {
 } from "./metaPixel";
 
 describe("isFunnelPath", () => {
-  it.each(["/medtech", "/brand-friction-audit", "/schedule", "/not-a-fit", "/medtech/"])(
-    "%s is on the MedTech funnel",
-    (p) => expect(isFunnelPath(p)).toBe(true),
-  );
+  it.each([
+    "/medtech",
+    "/brand-friction-audit",
+    "/schedule",
+    "/not-a-fit",
+    "/friction-score",
+    "/medtech/",
+  ])("%s is on the MedTech funnel", (p) => expect(isFunnelPath(p)).toBe(true));
 
   it.each([
     "/",

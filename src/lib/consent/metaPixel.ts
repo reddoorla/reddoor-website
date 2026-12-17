@@ -28,7 +28,7 @@ export const META_PIXEL_SRC = "https://connect.facebook.net/en_US/fbevents.js";
 /**
  * The MedTech funnel, in order: the landing page, the offer page, the booking
  * page the inquiry hands over to, and the page an unqualified applicant lands
- * on. Exact paths — `/boise` is another funnel's front door and is not Tim's
+ * on; then the Brand Friction landing page and its survey. Exact paths — `/boise` is another funnel's front door and is not Tim's
  * pixel's to see, and a Prismic preview (`/preview/...`) is an editor, not a
  * visitor.
  */
@@ -37,6 +37,9 @@ export const FUNNEL_PATHS: readonly string[] = [
   "/brand-friction-audit",
   "/schedule",
   "/not-a-fit",
+  // The Brand Friction landing page and its survey (the operator, 2026-12-17:
+  // Tim links it from Instagram). It keeps the site footer (siteFooter).
+  "/friction-score",
 ];
 
 export function isFunnelPath(pathname: string): boolean {

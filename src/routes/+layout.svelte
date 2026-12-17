@@ -127,7 +127,8 @@
       page.url.pathname.includes("about") ||
       (isIndustryPage && heroBottom !== null ? !onIndustryHero : scrollY > 300),
   );
-  // The MedTech funnel (/medtech, /brand-friction-audit, /schedule, /not-a-fit)
+  // The MedTech funnel (/medtech, /brand-friction-audit, /schedule, /not-a-fit,
+  // and /friction-score, which keeps the site footer through siteFooter)
   // carries no site links at all, top or bottom: Tim's MarkUp 2026-12-14 took
   // Portfolio and About out of the offer page's nav and cut its footer to three
   // lines, and the operator applied both across the funnel. The industry pages'
@@ -504,7 +505,9 @@
         <footer class="relative bg-paper">
           <div class="w-full h-full absolute top-0 left-0 bg-paper"></div>
 
-          {#if isFunnel}
+          <!-- A funnel page may keep the site footer: /friction-score does
+               (siteFooter: true; the operator, 2026-12-10 and 2026-12-17). -->
+          {#if isFunnel && page.data.siteFooter !== true}
             <!-- Tim's three lines (MarkUp 2026-12-14), in his order. -->
             <ContentWidth class="pt-16 pb-4 flex flex-row justify-end items-end z-20 relative">
               <div
