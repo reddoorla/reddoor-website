@@ -127,15 +127,19 @@
       page.url.pathname.includes("about") ||
       (isIndustryPage && heroBottom !== null ? !onIndustryHero : scrollY > 300),
   );
-  // The MedTech funnel (/medtech, /brand-friction-audit, /schedule, /not-a-fit)
+  // The MedTech funnel (/medtech, /brand-friction-audit, /schedule, /not-a-fit,
+  // and /friction-score, which keeps the site footer through siteFooter)
   // carries no site links at all, top or bottom: Tim's MarkUp 2026-12-14 took
   // Portfolio and About out of the offer page's nav and cut its footer to three
   // lines, and the operator applied both across the funnel. The industry pages'
-  // "Get Started" button stays, so the only route onward is the funnel itself.
+  // "Get Started" button stayed then; Tim's MarkUp of 2026-12-15 ("remove this
+  // button too") took it out, so the funnel's nav is the wordmark alone and the
+  // page's own form is the way onward. Other industry pages keep the button.
   const isFunnel = $derived(isFunnelPath(page.url.pathname));
   const NAV_LINKS = $derived(isFunnel ? [] : isIndustryPage ? INDUSTRY_NAV_LINKS : SITE_NAV_LINKS);
+  const showNavCta = $derived(isIndustryPage && !isFunnel);
   // With no links and no CTA there is nothing for the mobile menu to open.
-  const hasMenu = $derived(NAV_LINKS.length > 0 || isIndustryPage);
+  const hasMenu = $derived(NAV_LINKS.length > 0 || showNavCta);
 
   // Every load resolves meta_image to a URL string (Prismic URLs are absolute;
   // imported-asset paths are root-relative). OG/Twitter need an absolute URL.
@@ -275,14 +279,14 @@
           {item.label}
         </a>
       {/each}
-      {#if isIndustryPage}
+      {#if showNavCta}
         <!-- A styled anchor rather than <a><DefaultButton/></a>: the component's
              no-href branch renders a <button>, and a button inside a link is a
              nested-interactive a11y failure (and a double tab stop). -->
         <!-- `/contact#inquire` rather than `/contact`: on industry pages the
              InquiryModal intercepts this href and opens instead of navigating.
              It stays a real destination so the CTA still works without JS, and
-             this branch is already gated on `isIndustryPage`, so no other page's
+             this branch is gated on `showNavCta` (industry pages outside the funnel), so no other page's
              nav is affected. -->
         <a
           href="/contact#inquire"
@@ -362,12 +366,14 @@
                     {item.label}
                   </a>
                 {/each}
-                <DefaultButton
-                  href="/contact#inquire"
-                  text="Get Started"
-                  filled={false}
-                  class="border-white text-white hover:bg-white hover:text-black"
-                />
+                {#if showNavCta}
+                  <DefaultButton
+                    href="/contact#inquire"
+                    text="Get Started"
+                    filled={false}
+                    class="border-white text-white hover:bg-white hover:text-black"
+                  />
+                {/if}
               </div>
 
               {#if hasMenu}
@@ -412,7 +418,7 @@
                     {item.label}
                   </a>
                 {/each}
-                {#if isIndustryPage}
+                {#if showNavCta}
                   <!-- See the overlay CTA above: opens the InquiryModal on
                      industry pages, falls back to the contact form without JS. -->
                   <DefaultButton
@@ -456,7 +462,7 @@
                   <!-- The site nav highlights its final link ("Meet With Us") as the CTA.
                      Industry pages carry a real CTA button instead, so nothing is
                      highlighted there — otherwise "About" would inherit the red. -->
-                  {#if isIndustryPage || i < NAV_LINKS.length - 1}
+                  {#if showNavCta || i < NAV_LINKS.length - 1}
                     <a class="label" href={item.href} onclick={() => (isOverlayVisible = false)}>
                       {item.label}
                     </a>
@@ -470,7 +476,7 @@
                     </a>
                   {/if}
                 {/each}
-                {#if isIndustryPage}
+                {#if showNavCta}
                   <!-- See the overlay CTA above: opens the InquiryModal on
                      industry pages, falls back to the contact form without JS. -->
                   <DefaultButton href="/contact#inquire" text="Get Started" filled={false} red />
@@ -499,7 +505,9 @@
         <footer class="relative bg-paper">
           <div class="w-full h-full absolute top-0 left-0 bg-paper"></div>
 
-          {#if isFunnel}
+          <!-- A funnel page may keep the site footer: /friction-score does
+               (siteFooter: true; the operator, 2026-12-10 and 2026-12-17). -->
+          {#if isFunnel && page.data.siteFooter !== true}
             <!-- Tim's three lines (MarkUp 2026-12-14), in his order. -->
             <ContentWidth class="pt-16 pb-4 flex flex-row justify-end items-end z-20 relative">
               <div

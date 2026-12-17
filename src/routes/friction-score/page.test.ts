@@ -9,8 +9,11 @@ const SENTINEL = "https://quiz.example.test/friction?from=config";
 
 vi.mock("$lib/friction-score/config", () => ({
   FALLBACK_ANCHOR: "what-youll-learn",
+  SURVEY_ANCHOR: "brand-friction-survey",
   FRICTION_SCORE_CTA_HREF: SENTINEL,
 }));
+// The survey pop-up renders nothing until opened; its own spec covers it.
+vi.mock("$lib/components/friction-score/FrictionSurvey.svelte", () => ({ default: () => {} }));
 vi.mock("$lib/components/Buttons/DefaultButton.svelte", async () => ({
   default: await ssr("src/lib/components/Buttons/DefaultButton.svelte"),
 }));
