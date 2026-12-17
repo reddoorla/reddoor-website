@@ -37,6 +37,9 @@ export const FUNNEL_PATHS: readonly string[] = [
   "/brand-friction-audit",
   "/schedule",
   "/not-a-fit",
+  // The Brand Friction landing page and its survey (the operator, 2026-12-17:
+  // Tim links it from Instagram). It keeps the site footer (siteFooter).
+  "/friction-score",
 ];
 
 export function isFunnelPath(pathname: string): boolean {

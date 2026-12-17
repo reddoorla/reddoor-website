@@ -344,7 +344,8 @@
     const token = await takeTurnstileToken();
     if (token === null) {
       // Closed mid-wait: nothing was sent, and the gate waits as they left it.
-      // Only a wait that hit its cap with the survey open says so.
+      // A wait that hit its cap, or a widget replaced while the survey stayed
+      // open (closed and reopened inside one poll), says so.
       if (open) {
         status = "error";
         error = INTERRUPTED;

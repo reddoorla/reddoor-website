@@ -141,7 +141,9 @@ export const INTRO = {
   headline: "Brand Friction Survey",
   subhead: "18 statements. 4 minutes. Be honest.",
   body: "Rate how true each statement is for your company today, not where you plan to be. There are no wrong answers, only useful ones.",
-  button: "Start",
+  // Nicole's frame 5595:238; Tim's doc says "Start" (the operator chose the
+  // frame, 2026-12-17).
+  button: "Get Started",
 };
 
 export const GATE = {

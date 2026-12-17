@@ -504,7 +504,9 @@
         <footer class="relative bg-paper">
           <div class="w-full h-full absolute top-0 left-0 bg-paper"></div>
 
-          {#if isFunnel}
+          <!-- A funnel page may keep the site footer: /friction-score does
+               (siteFooter: true; the operator, 2026-12-10 and 2026-12-17). -->
+          {#if isFunnel && page.data.siteFooter !== true}
             <!-- Tim's three lines (MarkUp 2026-12-14), in his order. -->
             <ContentWidth class="pt-16 pb-4 flex flex-row justify-end items-end z-20 relative">
               <div

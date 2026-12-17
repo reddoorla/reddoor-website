@@ -21,5 +21,9 @@ export const load: PageServerLoad = () => {
     // The page draws its own header (wordmark and one CTA) in place of the
     // site's nav; the footer stays the site's (the operator, 2026-12-10).
     siteNav: false,
+    // It is a funnel page (FUNNEL_PATHS, for the Meta pixel and its Lead), but
+    // keeps the site footer rather than the funnel's three lines (the
+    // operator, 2026-12-17, decisions/2026-12-17-0035-rd-friction-survey-forks).
+    siteFooter: true,
   };
 };

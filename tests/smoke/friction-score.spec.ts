@@ -81,7 +81,7 @@ test(
     // alone once open.
     await expect(page.getByRole("dialog", { name: "Brand Friction Survey" })).toBeVisible();
     const dialog = page.getByRole("dialog");
-    await dialog.getByRole("button", { name: "Start" }).click();
+    await dialog.getByRole("button", { name: "Get Started" }).click();
 
     // Next without an answer is refused, and says why.
     await dialog.getByRole("button", { name: "Next Question" }).click();
