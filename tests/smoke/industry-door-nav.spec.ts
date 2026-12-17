@@ -1,6 +1,9 @@
 import { test, expect, type Page } from "@playwright/test";
 
-const PATH = "/medtech";
+// An industry page outside the MedTech funnel: the funnel's own nav is the
+// wordmark alone (Tim's MarkUp 2026-12-15, funnel-chrome.spec.ts), so the door
+// nav's "Get Started" is measured where it still is.
+const PATH = "/boise";
 
 // The normal nav's wordmark is a text link; the door nav's is an image link with
 // the same accessible name, and the funnel footer carries the same words as plain
@@ -42,7 +45,7 @@ test.describe("industry door nav", () => {
   });
 
   test(
-    "the hero carries the door and Get Started, and no site links, in place of the normal nav",
+    "the hero carries the door and Get Started in place of the normal nav",
     { tag: "@smoke" },
     async ({ page }) => {
       await page.setViewportSize({ width: 1440, height: 900 });
@@ -50,9 +53,6 @@ test.describe("industry door nav", () => {
       await page.locator("html[data-hydrated]").waitFor();
       const nav = page.locator("[data-door-nav]");
       await expect(nav.getByRole("img", { name: "Reddoor Creative" })).toBeVisible();
-      // The MedTech funnel leads only onward (Tim's MarkUp 2026-12-14).
-      await expect(nav.getByRole("link", { name: "Portfolio" })).toHaveCount(0);
-      await expect(nav.getByRole("link", { name: "About" })).toHaveCount(0);
       const cta = nav.getByRole("link", { name: "Get Started" });
       await expect(cta).toBeVisible();
       await expect(cta).toHaveAttribute("href", "/contact#inquire");
