@@ -5,11 +5,16 @@ import { LOW_ANSWER_TELLS } from "$lib/server/friction-survey-notes";
 // the CRM client are mocked to capture what they are sent; screenSubmission
 // stays REAL so the honeypot and timing screen are the true ones.
 const submitToIngest = vi.fn();
-const env = vi.hoisted(() => ({ CRM_FUNNEL_ACTIVE_TOKEN: undefined as string | undefined }));
+const env = vi.hoisted(() => ({
+  CRM_FUNNEL_ACTIVE_TOKEN: undefined as string | undefined,
+  META_CAPI_ACCESS_TOKEN: undefined as string | undefined,
+}));
 vi.mock("$app/env/private", () => ({
   FORMS_INGEST_URL: "https://ingest.test/api/forms/reddoor",
   FORMS_INGEST_TOKEN: "test-token",
-  META_CAPI_ACCESS_TOKEN: undefined,
+  get META_CAPI_ACCESS_TOKEN() {
+    return env.META_CAPI_ACCESS_TOKEN;
+  },
   META_CAPI_TEST_EVENT_CODE: undefined,
   get CRM_FUNNEL_ACTIVE_TOKEN() {
     return env.CRM_FUNNEL_ACTIVE_TOKEN;
@@ -76,6 +81,7 @@ beforeEach(() => {
   crm.tags.mockClear();
   crm.note.mockClear();
   env.CRM_FUNNEL_ACTIVE_TOKEN = undefined;
+  env.META_CAPI_ACCESS_TOKEN = undefined;
 });
 
 describe("POST /api/friction-survey", () => {
@@ -235,5 +241,58 @@ describe("POST /api/friction-survey", () => {
     env.CRM_FUNNEL_ACTIVE_TOKEN = "crm";
     crm.upsert.mockResolvedValueOnce({ ok: false, status: 0, error: "x" } as never);
     expect((await post(valid())).status).toBe(200);
+  });
+});
+
+// /friction-score is a funnel page (FUNNEL_PATHS, the operator 2026-12-17), so
+// the survey's Lead has a server copy, deduplicated by the browser's event id.
+describe("Meta Lead (Conversions API)", () => {
+  const EVENT_ID = "4f1c2a9e-7b1d-4c55-9a0e-1f2e3d4c5b6a";
+  const metaLead = { eventId: EVENT_ID, consent: "accepted" };
+  const FBP = "fb.1.1794000000000.123456789";
+  let ip = 1;
+
+  async function lead(over: Record<string, unknown>) {
+    env.META_CAPI_ACCESS_TOKEN = "capi-token";
+    const fetchMock = vi.fn(
+      async (_u: unknown, _i?: RequestInit) => new Response("{}", { status: 200 }),
+    );
+    const request = new Request("https://reddoorla.com/api/friction-survey", {
+      method: "POST",
+      headers: { "content-type": "application/json", "user-agent": "Mozilla/5.0" },
+      body: JSON.stringify(valid({ metaLead, ...over })),
+    });
+    const res = await POST({
+      request,
+      fetch: fetchMock,
+      url: new URL(request.url),
+      // A fresh address each time, so the per-IP Lead budget never decides.
+      getClientAddress: () => `198.51.100.${ip++}`,
+      cookies: { get: (n: string) => (n === "_fbp" ? FBP : undefined) },
+    } as never);
+    expect(res.status).toBe(200);
+    return fetchMock.mock.calls.filter(([u]) =>
+      String(u).startsWith("https://graph.facebook.com/"),
+    );
+  }
+
+  it("sends one Lead carrying the browser's event id", async () => {
+    const calls = await lead({});
+    expect(calls).toHaveLength(1);
+    const ev = JSON.parse(String(calls[0][1]?.body)).data[0];
+    expect(ev).toMatchObject({ event_name: "Lead", event_id: EVENT_ID });
+  });
+
+  it("sends nothing without an accepted consent tag", async () => {
+    expect(await lead({ metaLead: undefined })).toHaveLength(0);
+    expect(await lead({ metaLead: { eventId: EVENT_ID, consent: "rejected" } })).toHaveLength(0);
+  });
+
+  it("sends nothing in test mode", async () => {
+    expect(await lead({ testMode: true })).toHaveLength(0);
+  });
+
+  it("sends nothing from a page off the funnel", async () => {
+    expect(await lead({ sourceUrl: "https://reddoorla.com/" })).toHaveLength(0);
   });
 });

@@ -28,7 +28,7 @@ export const META_PIXEL_SRC = "https://connect.facebook.net/en_US/fbevents.js";
 /**
  * The MedTech funnel, in order: the landing page, the offer page, the booking
  * page the inquiry hands over to, and the page an unqualified applicant lands
- * on. Exact paths — `/boise` is another funnel's front door and is not Tim's
+ * on; then the Brand Friction landing page and its survey. Exact paths — `/boise` is another funnel's front door and is not Tim's
  * pixel's to see, and a Prismic preview (`/preview/...`) is an editor, not a
  * visitor.
  */
