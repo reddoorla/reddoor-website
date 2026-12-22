@@ -11,7 +11,8 @@ vi.mock("$app/state", () => state);
 
 // The unit config has no Svelte plugin, so each component the slice imports is
 // compiled by the same harness as the slice. PrismicImage ships uncompiled
-// .svelte files, so a stub prints the `sizes` the slice asks for. PrismicRichText is a folder of components the harness cannot compile, so a
+// .svelte files, so a stub prints the `sizes` the slice asks for.
+// PrismicRichText is a folder of components the harness cannot compile, so a
 // stub prints the caption's plain text, which is what the caption tests read.
 vi.mock("@prismicio/svelte", async () => {
   const stub = ".svelte-kit/report-ssr/rich-text-stub.svelte";
@@ -273,7 +274,7 @@ describe("ScreenWidthMedia crops a photo on phones when the author picks a crop"
     ["4/3", 3 / 4],
     ["square", 1],
     ["4/5", 5 / 4],
-  ])("draws a %s crop at that shape, from a file wide enough for it", (value, height) => {
+  ])("sets the height of a %s crop, and asks for a file wide enough for it", (value, height) => {
     const html = htmlOf(imageSlice, value);
     expect(cssNumber(html, "--phone-height")).toBeCloseTo(height, 5);
     // The 16:9 photo is scaled up to the crop's height, so it is drawn wider than the screen.
