@@ -2944,3 +2944,19 @@ Review ran one round on Opus, three lenses: two clean, and one with minors only,
 **Not done here.** The field reaches Prismic only when `staging` is promoted to `main`. The brief expected the caption to go into the open Roalson release, but the full Roalson page was published from it at 10:19am PT, still tagged `hide`, so the caption now needs a new edit. Figma's red label and 26px serif line are a separate question for Tim.
 
 Usage: $5.48, 1700/35880 tokens, 7363266/537358 cache, rate limit allowed (read before landing).
+
+## 2026-12-22 — The before/after divider glides to a click (#495, `claude/before-after-glide`)
+
+The operator asked for the slider to "lerp to the click instead of snap". A click or tap now eases there; dragging, the keys, a cancelled touch and reduced motion are as they were in #488.
+
+**The first version broke dragging, and its own check passed it.** It blended from where the glide began to the live pointer over 320ms with a cubic ease-out. The brief's trap (press far away, then move) worked, and so did every test. But the blend also damped a drag that had no distance to close: on the deploy preview, a drag from the middle of the handle trailed the pointer by up to 2.51 points, where the old code trailed by 0. The check allowed 3 points and called that a pass. It showed only on reading the number.
+
+**What replaced it: only the gap eases.** The drawn divider is `position + gap`. `position` is the target at once, for the pointer and for `aria-valuenow`; `gap` decays with a 60ms time constant and is zeroed under 0.05 points. A drag away from the divider moves it 1:1, and a drag toward it uses the gap up, then locks on. So the gap can shrink but never grow, the divider cannot leave 0 to 100, and a drag starts with only the distance between the press and the middle of the handle. A plain chasing lerp was not tried: it trails a moving pointer for as long as it moves.
+
+**Measured on the preview** at 1280, 900 and 390: a 30-point click shows 14 or 15 positions in between, is within 1 point after about 220ms and still after about 400ms; pressing 60 points away and dragging steps at most 12.7 points in a frame, against 60 before; a plain drag stays at 0 when pressed on the middle of the handle, and pressed 1.5 points off it peaks at 0.9 while that offset eases out (staging: 0, because it jumps the offset at once). The same script on staging before the change fails the click, tap and press-then-drag checks and passes the rest. Evidence: https://github.com/reddoorla/reddoor-workspace/tree/main/briefs/2026-12-22-before-after-glide
+
+**This suite runs under reduced motion by default, so a motion test proves nothing until it opts out.** Review round 1 found the assertion added to the cancelled-touch test was always true for that reason. The glide tests sit in the nightly tier on Playwright's paused clock, so they step frames instead of racing them. Three other weak assertions were found by mutations that survived: a click at 80% lands at 79.98, so "less than 80" passed with the glide removed.
+
+**Known and left:** pressing an arrow key while a mouse button is held mid-glide makes the next mouse move jump. It did before too, by one key step; now it can be the rest of the glide.
+
+Usage: $6.06, 1149/56912 tokens, 6112142/589262 cache, rate limit allowed (read before review round 2 and landing).
