@@ -142,10 +142,14 @@ describe("ScreenWidthMedia draws the caption in the author's colour", () => {
     state.page = { data: { videos: {} } };
     const primary = { ...imageSlice.primary, caption: CAPTION, caption_color };
     const html = render(ScreenWidthMedia, { props: { slice: { ...imageSlice, primary } } }).body;
-    const hex = /color:\s*#([0-9a-f]{6})/i.exec(html)?.[1];
+    // The colour set on an element that is still open where the caption text starts.
+    const hex = /(?<![-\w])color:\s*#([0-9a-f]{3,6})\b[^>]*>(?:(?!<\/).)*Old Branding/is.exec(
+      html,
+    )?.[1];
     if (!hex) throw new Error("the caption has no colour");
+    const full = hex.length === 3 ? hex.replace(/./g, "$&$&") : hex;
     const [r, g, b] = [0, 2, 4]
-      .map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+      .map((i) => parseInt(full.slice(i, i + 2), 16) / 255)
       .map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)) as [
       number,
       number,
