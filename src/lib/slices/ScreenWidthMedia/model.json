@@ -126,12 +126,21 @@
             "default_value": "dark"
           }
         },
+        "phone_crop": {
+          "type": "Select",
+          "config": {
+            "label": "phone crop (photos only, not video; phones show this shape, trimming the right side, or the top and bottom of a taller photo; empty is original, the same shape as on desktop)",
+            "placeholder": "original",
+            "options": ["original", "4/3", "square", "4/5"],
+            "default_value": "original"
+          }
+        },
         "pinned": {
           "type": "Boolean",
           "config": {
             "label": "pinned",
             "placeholder_false": "scrolls normally",
-            "placeholder_true": "pinned: the next slice, if it is a screen-width image, slides up over this image",
+            "placeholder_true": "pinned: the next slice, if it is a screen-width image at least as tall as this one, slides up over it; phone crops count on phones",
             "default_value": false
           }
         }

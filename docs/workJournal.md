@@ -2960,3 +2960,25 @@ The operator asked for the slider to "lerp to the click instead of snap". A clic
 **Known and left:** pressing an arrow key while a mouse button is held mid-glide makes the next mouse move jump. It did before too, by one key step; now it can be the rest of the glide.
 
 Usage: $6.06, 1149/56912 tokens, 6112142/589262 cache, rate limit allowed (read before review round 2 and landing).
+
+## 2026-12-22 — A per-photo phone crop on `screen_width_image` (#496, `claude/screen-width-phone-crop`)
+
+On phones the photo shrinks and its caption did not. At 390 the Roalson "New Branding" photo was 219px tall and the caption's second line crossed a white business card at 1.00:1 (#494). Asked where the caption should go, the operator answered "can we go a little smaller and change the crop?", and then picked a crop per photo. `phone_crop` is original, 4/3, square or 4/5, with original for an empty value. The caption is now 14px on a 20px line, 20px from the top, on every captioned photo at 767px and below.
+
+With 4/3 at 390, no pixel behind either Roalson caption is below 4.5:1. The lowest is 5.70:1 on "New Branding" and 20.71:1 on "Old Branding". The crop keeps the left edge because the caption sits there: a centred square was worse on both "Old Branding" photos.
+
+**The pin was the hard part.** Revogen's "Old Branding" photo is pinned and the next photo slides over it. Its spacer, sticky offset and pull-up were all inline `100vw * ratio`, one number for every width, and an inline style cannot hold a media query. They now read `--pin`, which a class switches between a wide and a phone value.
+
+**The case that decided the design is a crop on the pinned photo alone.** Revogen's pinned photo at 4/5 is 487.5px tall at 390, and the uncropped photo after it is 419.3px, too short to cover it. Turning the pin off for that pair would have cost the desktop effect, so phones have their own answer: a pin height of 0, which scrolls normally there. The alternative, a pinned pair that ignores the crop, was not smaller, because the second photo would have to look backwards to know it is in a pair. It would also ignore an editor's choice without saying so.
+
+**`sizes` follows the crop.** A 4/3 crop of a 16:9 photo is drawn 134vw wide, so a 3x phone now loads the 1920 file rather than stretching the 1280 one.
+
+Existing pages, staging against the preview, each slice alone: 0 pixels differ at 1280 and 900 on all nine slices. At 390 only the three captions' areas differ. Staging against itself gives 0. The pinned pair holds for its own height at 1280, 900 and 390 with no crop, with 4/3, and with square on both photos.
+
+Two notes for whoever measures this next. Published Revogen pages are prerendered, so an edited field value needs a build or a dev server, not `vite preview`. And Chrome refuses port 4045 (`ERR_UNSAFE_PORT`), which looks like a dead server.
+
+Review ran one round on Opus, three lenses: one clean, two with minors only. The wording ones are folded in. The editor's note about pinning had been put in the crop's placeholder, which Prismic is understood to show only while the field is empty, so it would have been hidden whenever it applied. It is on the `pinned` field now. The unit tests read the values the slice emits, not whether the CSS uses them. That gap is #497.
+
+**Not done here.** The field reaches Prismic only when `staging` is promoted to `main`; one promotion covers #493 and this. The Roalson crops and caption are set after that.
+
+Usage: $5.30, 623/48143 tokens, 6095493/520973 cache, rate limit allowed (read before landing).
