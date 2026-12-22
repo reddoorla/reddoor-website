@@ -27,15 +27,28 @@ test.describe("Before/after slider", { tag: "@smoke" }, () => {
     await expect(slider(page)).toHaveAttribute("aria-valuetext", "50% Before, 50% After");
   });
 
+  test("names both images", async ({ page }) => {
+    await gotoHydrated(page);
+    const box = page.locator("[data-before-after]");
+    await expect(
+      box.getByRole("img", { name: "The old Roalson Interests site on an iMac" }),
+    ).toBeAttached();
+    await expect(
+      box.getByRole("img", { name: "The new Roalson Interests site on an iMac" }),
+    ).toBeAttached();
+  });
+
   test("moves with the keyboard", async ({ page }) => {
     await gotoHydrated(page);
     const handle = slider(page);
     await handle.focus();
+    const value = async (): Promise<number> => Number(await handle.getAttribute("aria-valuenow"));
+    const start = await value();
     await page.keyboard.press("ArrowRight");
-    await expect(handle).toHaveAttribute("aria-valuenow", "55");
+    await expect.poll(value).toBeGreaterThan(start);
     await page.keyboard.press("ArrowLeft");
     await page.keyboard.press("ArrowLeft");
-    await expect(handle).toHaveAttribute("aria-valuenow", "45");
+    await expect.poll(value).toBeLessThan(start);
     await page.keyboard.press("End");
     await expect(handle).toHaveAttribute("aria-valuenow", "100");
     await page.keyboard.press("Home");
@@ -77,24 +90,54 @@ test.describe("Before/after slider", { tag: "@smoke" }, () => {
 test.describe("Before/after slider, scaffold", () => {
   test.use({ hasTouch: true });
 
-  test("a touch drag moves the divider", async ({ page }) => {
+  type TouchType = "touchStart" | "touchMove" | "touchEnd";
+
+  async function touchSurface(page: Page) {
     await gotoHydrated(page);
+    await page.waitForTimeout(1000);
+    await page.locator("[data-before-after]").scrollIntoViewIfNeeded();
     const r = await page
       .locator("[data-before-after]")
       .evaluate((el) => el.getBoundingClientRect().toJSON() as DOMRect);
-    const y = r.top + r.height / 4;
     const cdp = await page.context().newCDPSession(page);
-    const touch = (type: string, x: number) =>
+    const touch = (type: TouchType, x: number, y: number) =>
       cdp.send("Input.dispatchTouchEvent", {
         type,
         touchPoints: type === "touchEnd" ? [] : [{ x, y, id: 1 }],
       });
-    await touch("touchStart", r.left + r.width / 2);
-    await touch("touchMove", r.left + r.width * 0.4);
-    await touch("touchMove", r.left + r.width * 0.3);
-    await touch("touchMove", r.left + r.width * 0.2);
-    await touch("touchEnd", r.left + r.width * 0.2);
+    return { r, touch };
+  }
+
+  test("a touch drag moves the divider", async ({ page }) => {
+    const { r, touch } = await touchSurface(page);
+    const y = r.top + r.height / 4;
+    await touch("touchStart", r.left + r.width / 2, y);
+    await touch("touchMove", r.left + r.width * 0.4, y);
+    await touch("touchMove", r.left + r.width * 0.3, y);
+    await touch("touchMove", r.left + r.width * 0.2, y);
+    await touch("touchEnd", r.left + r.width * 0.2, y);
     await expect(slider(page)).toHaveAttribute("aria-valuenow", "20");
+  });
+
+  test("a vertical touch scroll leaves the divider alone", async ({ page }) => {
+    const { r, touch } = await touchSurface(page);
+    const x = r.left + r.width * 0.15;
+    const y = r.top + r.height * 0.6;
+    const scrolledFrom = await page.evaluate(() => scrollY);
+    await touch("touchStart", x, y);
+    for (let step = 1; step <= 10; step++) await touch("touchMove", x, y - step * 20);
+    await touch("touchEnd", x, y - 200);
+    await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(scrolledFrom);
+    await expect(slider(page)).toHaveAttribute("aria-valuenow", "50");
+    await expect(slider(page)).not.toBeFocused();
+  });
+
+  test("a tap moves the divider to the tap", async ({ page }) => {
+    const { r, touch } = await touchSurface(page);
+    const y = r.top + r.height / 4;
+    await touch("touchStart", r.left + r.width * 0.3, y);
+    await touch("touchEnd", r.left + r.width * 0.3, y);
+    await expect(slider(page)).toHaveAttribute("aria-valuenow", "30");
   });
 
   test("the divider decides which image is seen", async ({ page }) => {

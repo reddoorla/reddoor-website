@@ -10,14 +10,16 @@
 
   let { slice }: { slice: BeforeAfterSlice } = $props();
 
-  const DIVIDER_COLOR: string = "#BF1D1D";
   const BEFORE_LABEL_COLOR: string = "#8B8C8D";
   const AFTER_LABEL_COLOR: string = "#FFFFFF";
   const HANDLE_LOW: string = "78.2%";
   const HANDLE_MIDDLE: string = "50%";
+  const SLOP: number = 6;
 
   let position: number = $state(START_POSITION);
   let dragging: boolean = $state(false);
+  let activePointer: number | null = null;
+  let pressStart: { x: number; y: number } | null = null;
   let box: HTMLDivElement | undefined = $state();
   let handle: HTMLDivElement | undefined = $state();
 
@@ -37,24 +39,55 @@
     position = positionFromPointer(clientX, rect.left, rect.width);
   }
 
-  function onPointerDown(event: PointerEvent): void {
-    if (event.pointerType === "mouse" && event.button !== 0) return;
-    event.preventDefault();
+  function beginDrag(event: PointerEvent): void {
     box?.setPointerCapture(event.pointerId);
     dragging = true;
+    pressStart = null;
     moveTo(event.clientX);
     handle?.focus({ preventScroll: true });
   }
 
-  function onPointerMove(event: PointerEvent): void {
-    if (!dragging) return;
-    moveTo(event.clientX);
+  function reset(): void {
+    activePointer = null;
+    pressStart = null;
+    dragging = false;
   }
 
-  function onPointerEnd(event: PointerEvent): void {
-    if (!dragging) return;
-    dragging = false;
+  function onPointerDown(event: PointerEvent): void {
+    if (activePointer !== null) return;
+    if (event.pointerType === "mouse" && event.button !== 0) return;
+    activePointer = event.pointerId;
+    if (event.pointerType === "mouse" || handle?.contains(event.target as Node)) {
+      event.preventDefault();
+      beginDrag(event);
+      return;
+    }
+    pressStart = { x: event.clientX, y: event.clientY };
+  }
+
+  function onPointerMove(event: PointerEvent): void {
+    if (event.pointerId !== activePointer) return;
+    if (dragging) {
+      moveTo(event.clientX);
+      return;
+    }
+    if (!pressStart) return;
+    const dx: number = Math.abs(event.clientX - pressStart.x);
+    const dy: number = Math.abs(event.clientY - pressStart.y);
+    if (dx > SLOP && dx > dy) beginDrag(event);
+    else if (dy > SLOP) reset();
+  }
+
+  function onPointerUp(event: PointerEvent): void {
+    if (event.pointerId !== activePointer) return;
+    if (pressStart) moveTo(event.clientX);
     if (box?.hasPointerCapture(event.pointerId)) box.releasePointerCapture(event.pointerId);
+    reset();
+  }
+
+  function onPointerCancel(event: PointerEvent): void {
+    if (event.pointerId !== activePointer) return;
+    reset();
   }
 
   function onKeyDown(event: KeyboardEvent): void {
@@ -68,7 +101,10 @@
 {#if hasBoth}
   <SliceSection
     {slice}
-    class="w-screen relative {pad.padTop ? 'pt-12' : ''} {pad.padBottom ? 'pb-12' : ''}"
+    class="w-screen relative"
+    style="padding-top: {pad.padTop ? '3rem' : '0'}; padding-bottom: {pad.padBottom
+      ? '3rem'
+      : '0'};"
   >
     <ContentWidth>
       <div class="w-full flex justify-end">
@@ -85,9 +121,8 @@
             style:--ba-handle-y={handleY}
             onpointerdown={onPointerDown}
             onpointermove={onPointerMove}
-            onpointerup={onPointerEnd}
-            onpointercancel={onPointerEnd}
-            onlostpointercapture={onPointerEnd}
+            onpointerup={onPointerUp}
+            onpointercancel={onPointerCancel}
           >
             <div
               data-before-after-side="before"
@@ -138,16 +173,8 @@
               </p>
             </div>
 
-            <span
-              aria-hidden="true"
-              class="ba-line ba-line-top absolute"
-              style:background-color={DIVIDER_COLOR}
-            ></span>
-            <span
-              aria-hidden="true"
-              class="ba-line ba-line-bottom absolute"
-              style:background-color={DIVIDER_COLOR}
-            ></span>
+            <span aria-hidden="true" class="ba-line ba-line-top absolute"></span>
+            <span aria-hidden="true" class="ba-line ba-line-bottom absolute"></span>
 
             <div
               bind:this={handle}
@@ -186,7 +213,11 @@
   }
 
   .ba-handle {
-    left: var(--ba-position);
+    left: clamp(
+      calc(var(--ba-handle) / 2 + 5px),
+      var(--ba-position),
+      calc(100% - var(--ba-handle) / 2 - 5px)
+    );
     top: var(--ba-handle-y);
     width: var(--ba-handle);
     height: var(--ba-handle);
@@ -197,6 +228,8 @@
   .ba-line {
     left: var(--ba-position);
     width: 1px;
+    background-color: #bf1d1d;
+    forced-color-adjust: none;
     transform: translateX(-50%);
     pointer-events: none;
   }

@@ -380,8 +380,8 @@
       after_image: img(
         "The new Roalson Interests site on an iMac",
       ) as unknown as Content.BeforeAfterSlice["primary"]["after_image"],
-      before_label: "Before",
-      after_label: "After",
+      before_label: null,
+      after_label: null,
       before_background: "#F5F5F5",
       after_background: "#B2AC9F",
       before_label_color: null,

@@ -15,7 +15,7 @@
         "before_image": {
           "type": "Image",
           "config": {
-            "label": "before image (shown left of the divider; give it alt text)",
+            "label": "before image (left of the divider; give it alt text; the slice shows only when both images are set)",
             "constraint": {},
             "thumbnails": []
           }
@@ -23,7 +23,7 @@
         "after_image": {
           "type": "Image",
           "config": {
-            "label": "after image (shown right of the divider; give it alt text)",
+            "label": "after image (right of the divider; give it alt text; the slice shows only when both images are set)",
             "constraint": {},
             "thumbnails": []
           }
@@ -57,13 +57,13 @@
         "before_label_color": {
           "type": "Color",
           "config": {
-            "label": "before label colour (empty is grey #8B8C8D)"
+            "label": "before label colour (empty is the default grey)"
           }
         },
         "after_label_color": {
           "type": "Color",
           "config": {
-            "label": "after label colour (empty is white)"
+            "label": "after label colour (empty is the default white)"
           }
         },
         "handle_height": {

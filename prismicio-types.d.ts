@@ -2248,7 +2248,7 @@ export type AccordionSlice = prismic.SharedSlice<"accordion", AccordionSliceVari
  */
 export interface BeforeAfterSliceDefaultPrimary {
 	/**
-	 * before image (shown left of the divider; give it alt text) field in *BeforeAfter → Default → Primary*
+	 * before image (left of the divider; give it alt text; the slice shows only when both images are set) field in *BeforeAfter → Default → Primary*
 	 *
 	 * - **Field Type**: Image
 	 * - **Placeholder**: *None*
@@ -2258,7 +2258,7 @@ export interface BeforeAfterSliceDefaultPrimary {
 	before_image: prismic.ImageField<never>;
 	
 	/**
-	 * after image (shown right of the divider; give it alt text) field in *BeforeAfter → Default → Primary*
+	 * after image (right of the divider; give it alt text; the slice shows only when both images are set) field in *BeforeAfter → Default → Primary*
 	 *
 	 * - **Field Type**: Image
 	 * - **Placeholder**: *None*
@@ -2308,7 +2308,7 @@ export interface BeforeAfterSliceDefaultPrimary {
 	after_background: prismic.ColorField;
 	
 	/**
-	 * before label colour (empty is grey #8B8C8D) field in *BeforeAfter → Default → Primary*
+	 * before label colour (empty is the default grey) field in *BeforeAfter → Default → Primary*
 	 *
 	 * - **Field Type**: Color
 	 * - **Placeholder**: *None*
@@ -2318,7 +2318,7 @@ export interface BeforeAfterSliceDefaultPrimary {
 	before_label_color: prismic.ColorField;
 	
 	/**
-	 * after label colour (empty is white) field in *BeforeAfter → Default → Primary*
+	 * after label colour (empty is the default white) field in *BeforeAfter → Default → Primary*
 	 *
 	 * - **Field Type**: Color
 	 * - **Placeholder**: *None*
