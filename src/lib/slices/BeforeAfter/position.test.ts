@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   START_POSITION,
   clampPosition,
+  easeGap,
+  gapAfterDrag,
   positionFromKey,
   positionFromPointer,
   valueText,
@@ -43,5 +45,56 @@ describe("before/after position", () => {
   it("describes the split in words", () => {
     expect(valueText(50, "Before", "After")).toBe("50% Before, 50% After");
     expect(valueText(33.4, "Old site", "New site")).toBe("33% Old site, 67% New site");
+  });
+});
+
+describe("before/after glide", () => {
+  const LONG_AFTER = 5000;
+
+  it.each([40, -77.5])("closes a gap of %d frame by frame and never crosses it", (start) => {
+    let gap: number = start;
+    let frames: number = 0;
+    let lastStep: number = 0;
+    while (gap !== 0 && frames < 1000) {
+      const next: number = easeGap(gap, 1000 / 60);
+      expect(Math.abs(next)).toBeLessThan(Math.abs(gap));
+      expect(next === 0 || Math.sign(next) === Math.sign(start)).toBe(true);
+      lastStep = Math.abs(gap - next);
+      gap = next;
+      frames++;
+    }
+    expect(gap).toBe(0);
+    expect(frames).toBeGreaterThan(3);
+    expect(lastStep).toBeLessThan(1);
+  });
+
+  it("settles exactly, however late the frame", () => {
+    expect(easeGap(40, LONG_AFTER)).toBe(0);
+    expect(easeGap(-40, LONG_AFTER)).toBe(0);
+    expect(easeGap(0, 16)).toBe(0);
+  });
+
+  it("holds on a frame stamped before the glide began", () => {
+    expect(easeGap(40, -4)).toBe(40);
+  });
+
+  it.each([2, 6, 12])("closes as much in one long frame as in %d short ones", (count) => {
+    let gap: number = 40;
+    for (let frame = 0; frame < count; frame++) gap = easeGap(gap, 100 / count);
+    expect(gap).toBeCloseTo(easeGap(40, 100), 10);
+  });
+
+  it("moves 1:1 with a drag away from the divider, keeping only the gap it had", () => {
+    expect(gapAfterDrag(-20, 5)).toBe(-20);
+    expect(gapAfterDrag(20, -5)).toBe(20);
+    expect(gapAfterDrag(0, 5)).toBe(0);
+    expect(gapAfterDrag(0, -5)).toBe(0);
+  });
+
+  it("lets a drag toward the divider use up the gap, then locks on", () => {
+    expect(gapAfterDrag(-20, -5)).toBe(-15);
+    expect(gapAfterDrag(20, 5)).toBe(15);
+    expect(gapAfterDrag(-20, -30)).toBe(0);
+    expect(gapAfterDrag(20, 30)).toBe(0);
   });
 });
