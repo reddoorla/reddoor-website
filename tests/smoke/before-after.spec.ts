@@ -134,7 +134,7 @@ test.describe("Before/after slider glide", { tag: "@nightly" }, () => {
     await page.clock.runFor(100);
     const partWay = await shown(page);
     expect(partWay).toBeGreaterThan(50);
-    expect(partWay).toBeLessThan(80);
+    expect(partWay).toBeLessThan(79);
     await page.clock.runFor(LONGER_THAN_A_GLIDE);
     expect(await shown(page)).toBeCloseTo(80, 0);
   });
@@ -165,7 +165,7 @@ test.describe("Before/after slider glide", { tag: "@nightly" }, () => {
     const partWay = await shown(page);
     await box.click(at(10));
     expect(await shown(page)).toBe(partWay);
-    await page.clock.runFor(60);
+    await page.clock.runFor(17);
     const turned = await shown(page);
     expect(turned).toBeLessThan(partWay);
     expect(turned).toBeGreaterThan(10);
@@ -173,6 +173,8 @@ test.describe("Before/after slider glide", { tag: "@nightly" }, () => {
     const stepped = await shown(page);
     expect(stepped).toBeGreaterThan(turned);
     expect(await reported(page)).toBe(Math.round(stepped));
+    await page.clock.runFor(17);
+    expect(await shown(page)).toBe(stepped);
     await page.clock.runFor(LONGER_THAN_A_GLIDE);
     expect(await shown(page)).toBe(stepped);
   });
