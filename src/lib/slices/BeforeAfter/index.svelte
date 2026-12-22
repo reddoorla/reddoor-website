@@ -20,6 +20,7 @@
   let dragging: boolean = $state(false);
   let activePointer: number | null = null;
   let pressStart: { x: number; y: number } | null = null;
+  let dragStartPosition: number = START_POSITION;
   let box: HTMLDivElement | undefined = $state();
   let handle: HTMLDivElement | undefined = $state();
 
@@ -43,8 +44,14 @@
     box?.setPointerCapture(event.pointerId);
     dragging = true;
     pressStart = null;
+    dragStartPosition = position;
     moveTo(event.clientX);
-    handle?.focus({ preventScroll: true });
+  }
+
+  // Focus follows a finished drag, never a started one: the browser may still
+  // turn a touch into a page scroll and cancel it.
+  function focusHandle(): void {
+    handle?.focus({ preventScroll: true, focusVisible: false });
   }
 
   function reset(): void {
@@ -57,7 +64,7 @@
     if (activePointer !== null) return;
     if (event.pointerType === "mouse" && event.button !== 0) return;
     activePointer = event.pointerId;
-    if (event.pointerType === "mouse" || handle?.contains(event.target as Node)) {
+    if (event.pointerType === "mouse") {
       event.preventDefault();
       beginDrag(event);
       return;
@@ -67,6 +74,11 @@
 
   function onPointerMove(event: PointerEvent): void {
     if (event.pointerId !== activePointer) return;
+    // A mouse release can be lost (a ctrl-click menu on macOS, a window switch).
+    if (event.pointerType === "mouse" && event.buttons === 0) {
+      reset();
+      return;
+    }
     if (dragging) {
       moveTo(event.clientX);
       return;
@@ -81,12 +93,15 @@
   function onPointerUp(event: PointerEvent): void {
     if (event.pointerId !== activePointer) return;
     if (pressStart) moveTo(event.clientX);
+    if (dragging) focusHandle();
     if (box?.hasPointerCapture(event.pointerId)) box.releasePointerCapture(event.pointerId);
     reset();
   }
 
   function onPointerCancel(event: PointerEvent): void {
     if (event.pointerId !== activePointer) return;
+    // The browser took the touch for a scroll: put the divider back.
+    if (dragging) position = dragStartPosition;
     reset();
   }
 
@@ -101,10 +116,7 @@
 {#if hasBoth}
   <SliceSection
     {slice}
-    class="w-screen relative"
-    style="padding-top: {pad.padTop ? '3rem' : '0'}; padding-bottom: {pad.padBottom
-      ? '3rem'
-      : '0'};"
+    class="w-screen relative {pad.padTop ? 'pt-12' : ''} {pad.padBottom ? 'pb-12' : ''}"
   >
     <ContentWidth>
       <div class="w-full flex justify-end">
@@ -181,7 +193,6 @@
               role="slider"
               tabindex="0"
               aria-label="{beforeLabel} and {afterLabel} comparison"
-              aria-orientation="horizontal"
               aria-valuemin={0}
               aria-valuemax={100}
               aria-valuenow={Math.round(position)}
@@ -213,16 +224,11 @@
   }
 
   .ba-handle {
-    left: clamp(
-      calc(var(--ba-handle) / 2 + 5px),
-      var(--ba-position),
-      calc(100% - var(--ba-handle) / 2 - 5px)
-    );
+    left: var(--ba-position);
     top: var(--ba-handle-y);
     width: var(--ba-handle);
     height: var(--ba-handle);
     transform: translate(-50%, -50%);
-    touch-action: none;
   }
 
   .ba-line {

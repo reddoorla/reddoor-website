@@ -74,6 +74,41 @@ test.describe("Before/after slider", { tag: "@smoke" }, () => {
     await expect(slider(page)).toHaveAttribute("aria-valuenow", /^(9[1-9]|100)$/);
   });
 
+  test("follows a mouse drag", async ({ page }) => {
+    await gotoHydrated(page);
+    const r = await page
+      .locator("[data-before-after]")
+      .evaluate((el) => el.getBoundingClientRect().toJSON() as DOMRect);
+    const y = r.top + r.height / 4;
+    await page.mouse.move(r.left + r.width / 2, y);
+    await page.mouse.down();
+    await page.mouse.move(r.left + r.width * 0.2, y, { steps: 5 });
+    await page.mouse.up();
+    const handle = slider(page);
+    await expect
+      .poll(async () => Number(await handle.getAttribute("aria-valuenow")))
+      .toBeLessThan(30);
+    await expect(handle).toBeFocused();
+    expect(await handle.evaluate((el) => el.matches(":focus-visible"))).toBe(false);
+  });
+
+  test("the divider decides which image is seen", async ({ page }) => {
+    await gotoHydrated(page);
+    const sideAt = (fraction: number) =>
+      page.locator("[data-before-after]").evaluate((el, f) => {
+        const r = el.getBoundingClientRect();
+        const hit = document.elementFromPoint(r.left + r.width * f, r.top + r.height * 0.1);
+        return hit?.closest("[data-before-after-side]")?.getAttribute("data-before-after-side");
+      }, fraction);
+    await expect.poll(() => sideAt(0.25)).toBe("before");
+    await expect.poll(() => sideAt(0.75)).toBe("after");
+    await slider(page).focus();
+    await page.keyboard.press("Home");
+    await expect.poll(() => sideAt(0.25)).toBe("after");
+    await page.keyboard.press("End");
+    await expect.poll(() => sideAt(0.75)).toBe("before");
+  });
+
   test("has no scrollbar of its own", async ({ page }) => {
     await gotoHydrated(page);
     const overflow = await page.locator("[data-before-after]").evaluate((el) => ({
@@ -140,20 +175,31 @@ test.describe("Before/after slider, scaffold", () => {
     await expect(slider(page)).toHaveAttribute("aria-valuenow", "30");
   });
 
-  test("the divider decides which image is seen", async ({ page }) => {
-    await gotoHydrated(page);
-    const sideAt = (fraction: number) =>
-      page.locator("[data-before-after]").evaluate((el, f) => {
-        const r = el.getBoundingClientRect();
-        const hit = document.elementFromPoint(r.left + r.width * f, r.top + r.height * 0.1);
-        return hit?.closest("[data-before-after-side]")?.getAttribute("data-before-after-side");
-      }, fraction);
-    expect(await sideAt(0.25)).toBe("before");
-    expect(await sideAt(0.75)).toBe("after");
-    await slider(page).focus();
-    await page.keyboard.press("Home");
-    expect(await sideAt(0.25)).toBe("after");
-    await page.keyboard.press("End");
-    expect(await sideAt(0.75)).toBe("before");
+  test("a vertical swipe that starts on the handle scrolls the page", async ({ page }) => {
+    const { touch } = await touchSurface(page);
+    const h = await slider(page).evaluate((el) => el.getBoundingClientRect().toJSON() as DOMRect);
+    const x = h.left + h.width / 2;
+    const y = h.top + h.height / 2;
+    const scrolledFrom = await page.evaluate(() => scrollY);
+    await touch("touchStart", x, y);
+    for (let step = 1; step <= 10; step++) await touch("touchMove", x, y - step * 20);
+    await touch("touchEnd", x, y - 200);
+    await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(scrolledFrom);
+    await expect(slider(page)).toHaveAttribute("aria-valuenow", "50");
+    await expect(slider(page)).not.toBeFocused();
+  });
+
+  test("a scroll that starts sideways puts the divider back", async ({ page }) => {
+    const { r, touch } = await touchSurface(page);
+    const x = r.left + r.width * 0.15;
+    const y = r.top + r.height * 0.6;
+    const scrolledFrom = await page.evaluate(() => scrollY);
+    await touch("touchStart", x, y);
+    await touch("touchMove", x + 8, y + 3);
+    for (let step = 1; step <= 10; step++) await touch("touchMove", x + 8, y + 3 - step * 20);
+    await touch("touchEnd", x + 8, y - 197);
+    await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(scrolledFrom);
+    await expect(slider(page)).toHaveAttribute("aria-valuenow", "50");
+    await expect(slider(page)).not.toBeFocused();
   });
 });

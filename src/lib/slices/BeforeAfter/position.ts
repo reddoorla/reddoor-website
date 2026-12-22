@@ -1,6 +1,6 @@
 export const START_POSITION: number = 50;
-export const KEY_STEP: number = 5;
-export const PAGE_STEP: number = 10;
+const KEY_STEP: number = 5;
+const PAGE_STEP: number = 10;
 
 export function clampPosition(value: number): number {
   if (!Number.isFinite(value)) return START_POSITION;
