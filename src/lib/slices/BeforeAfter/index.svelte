@@ -1,0 +1,219 @@
+<script lang="ts">
+  import { isFilled } from "@prismicio/client";
+  import { PrismicImage } from "@prismicio/svelte";
+  import ContentWidth from "$lib/components/ContentWidth/ContentWidth.svelte";
+  import SliceSection from "$lib/components/SliceSection.svelte";
+  import { resolvePadding } from "$lib/utils/slicePadding";
+  import handleIcon from "$lib/assets/icons/before-after/handle.svg";
+  import type { BeforeAfterSlice } from "../../../../prismicio-types";
+  import { START_POSITION, positionFromKey, positionFromPointer, valueText } from "./position";
+
+  let { slice }: { slice: BeforeAfterSlice } = $props();
+
+  const DIVIDER_COLOR: string = "#BF1D1D";
+  const BEFORE_LABEL_COLOR: string = "#8B8C8D";
+  const AFTER_LABEL_COLOR: string = "#FFFFFF";
+  const HANDLE_LOW: string = "78.2%";
+  const HANDLE_MIDDLE: string = "50%";
+
+  let position: number = $state(START_POSITION);
+  let dragging: boolean = $state(false);
+  let box: HTMLDivElement | undefined = $state();
+  let handle: HTMLDivElement | undefined = $state();
+
+  const pad = $derived(resolvePadding(slice.primary));
+  const hasBoth: boolean = $derived(
+    isFilled.image(slice.primary.before_image) && isFilled.image(slice.primary.after_image),
+  );
+  const beforeLabel: string = $derived(slice.primary.before_label?.trim() || "Before");
+  const afterLabel: string = $derived(slice.primary.after_label?.trim() || "After");
+  const handleY: string = $derived(
+    slice.primary.handle_height === "middle" ? HANDLE_MIDDLE : HANDLE_LOW,
+  );
+
+  function moveTo(clientX: number): void {
+    if (!box) return;
+    const rect: DOMRect = box.getBoundingClientRect();
+    position = positionFromPointer(clientX, rect.left, rect.width);
+  }
+
+  function onPointerDown(event: PointerEvent): void {
+    if (event.pointerType === "mouse" && event.button !== 0) return;
+    event.preventDefault();
+    box?.setPointerCapture(event.pointerId);
+    dragging = true;
+    moveTo(event.clientX);
+    handle?.focus({ preventScroll: true });
+  }
+
+  function onPointerMove(event: PointerEvent): void {
+    if (!dragging) return;
+    moveTo(event.clientX);
+  }
+
+  function onPointerEnd(event: PointerEvent): void {
+    if (!dragging) return;
+    dragging = false;
+    if (box?.hasPointerCapture(event.pointerId)) box.releasePointerCapture(event.pointerId);
+  }
+
+  function onKeyDown(event: KeyboardEvent): void {
+    const next: number | null = positionFromKey(event.key, position);
+    if (next === null) return;
+    event.preventDefault();
+    position = next;
+  }
+</script>
+
+{#if hasBoth}
+  <SliceSection
+    {slice}
+    class="w-screen relative {pad.padTop ? 'pt-12' : ''} {pad.padBottom ? 'pb-12' : ''}"
+  >
+    <ContentWidth>
+      <div class="w-full flex justify-end">
+        <div class="w-full {slice.primary.isFullContentWidth ? '' : 'md:w-4/5'}">
+          <!-- The pointer surface repeats the slider below, which owns the keys. -->
+          <!-- svelte-ignore a11y_no_static_element_interactions -->
+          <div
+            bind:this={box}
+            data-before-after
+            class="relative w-full aspect-[1018/876] overflow-clip select-none touch-pan-y {dragging
+              ? 'cursor-grabbing'
+              : 'cursor-ew-resize'}"
+            style:--ba-position="{position}%"
+            style:--ba-handle-y={handleY}
+            onpointerdown={onPointerDown}
+            onpointermove={onPointerMove}
+            onpointerup={onPointerEnd}
+            onpointercancel={onPointerEnd}
+            onlostpointercapture={onPointerEnd}
+          >
+            <div
+              data-before-after-side="before"
+              class="absolute inset-0"
+              style:background-color={slice.primary.before_background ?? undefined}
+            >
+              <PrismicImage
+                class="absolute inset-0 w-full h-full object-cover pointer-events-none"
+                field={slice.primary.before_image}
+                imgixParams={{ auto: ["format", "compress"], fit: "max" }}
+                widths={[640, 1024, 1600, 2400]}
+                sizes="(min-width: 768px) 75vw, 92vw"
+                loading="lazy"
+                decoding="async"
+                draggable="false"
+              />
+              <p
+                aria-hidden="true"
+                class="ba-label absolute top-3 left-3 md:top-4 md:left-4 m-0"
+                style:color={slice.primary.before_label_color ?? BEFORE_LABEL_COLOR}
+              >
+                {beforeLabel}
+              </p>
+            </div>
+
+            <div
+              data-before-after-side="after"
+              class="absolute inset-0"
+              style:background-color={slice.primary.after_background ?? undefined}
+              style:clip-path="inset(0 0 0 var(--ba-position))"
+            >
+              <PrismicImage
+                class="absolute inset-0 w-full h-full object-cover pointer-events-none"
+                field={slice.primary.after_image}
+                imgixParams={{ auto: ["format", "compress"], fit: "max" }}
+                widths={[640, 1024, 1600, 2400]}
+                sizes="(min-width: 768px) 75vw, 92vw"
+                loading="lazy"
+                decoding="async"
+                draggable="false"
+              />
+              <p
+                aria-hidden="true"
+                class="ba-label absolute top-3 right-3 md:top-4 md:right-4 m-0"
+                style:color={slice.primary.after_label_color ?? AFTER_LABEL_COLOR}
+              >
+                {afterLabel}
+              </p>
+            </div>
+
+            <span
+              aria-hidden="true"
+              class="ba-line ba-line-top absolute"
+              style:background-color={DIVIDER_COLOR}
+            ></span>
+            <span
+              aria-hidden="true"
+              class="ba-line ba-line-bottom absolute"
+              style:background-color={DIVIDER_COLOR}
+            ></span>
+
+            <div
+              bind:this={handle}
+              role="slider"
+              tabindex="0"
+              aria-label="{beforeLabel} and {afterLabel} comparison"
+              aria-orientation="horizontal"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={Math.round(position)}
+              aria-valuetext={valueText(position, beforeLabel, afterLabel)}
+              class="ba-handle absolute rounded-full focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-dark"
+              onkeydown={onKeyDown}
+            >
+              <img src={handleIcon} alt="" class="block w-full h-full" draggable="false" />
+            </div>
+          </div>
+        </div>
+      </div>
+    </ContentWidth>
+  </SliceSection>
+{/if}
+
+<style>
+  .ba-label {
+    font-family: pragmatica, helvetica, sans-serif;
+    font-weight: 700;
+    font-size: 19px;
+    line-height: 1.6;
+    text-transform: uppercase;
+    pointer-events: none;
+  }
+
+  [data-before-after] {
+    --ba-handle: 48px;
+  }
+
+  .ba-handle {
+    left: var(--ba-position);
+    top: var(--ba-handle-y);
+    width: var(--ba-handle);
+    height: var(--ba-handle);
+    transform: translate(-50%, -50%);
+    touch-action: none;
+  }
+
+  .ba-line {
+    left: var(--ba-position);
+    width: 1px;
+    transform: translateX(-50%);
+    pointer-events: none;
+  }
+
+  .ba-line-top {
+    top: 0;
+    height: calc(var(--ba-handle-y) - var(--ba-handle) / 2);
+  }
+
+  .ba-line-bottom {
+    top: calc(var(--ba-handle-y) + var(--ba-handle) / 2);
+    bottom: 0;
+  }
+
+  @media (min-width: 768px) {
+    [data-before-after] {
+      --ba-handle: 77px;
+    }
+  }
+</style>

@@ -1055,7 +1055,7 @@ interface GalleryDocumentData {
  */
 export type GalleryDocument<Lang extends string = string> = prismic.PrismicDocumentWithUID<Simplify<GalleryDocumentData>, "gallery", Lang>;
 
-type IndustryDocumentDataSlicesSlice = IndustryHeroSlice | OfferHeroSlice | LeadTextSlice | TextColumnsSlice | CaseStudySlice | LogoGridSlice | TestimonialSlice | FeaturedProjectSlice | ValueBlockSlice | AccordionSlice | CtaBannerSlice | RichTextSlice
+type IndustryDocumentDataSlicesSlice = IndustryHeroSlice | OfferHeroSlice | LeadTextSlice | TextColumnsSlice | CaseStudySlice | LogoGridSlice | TestimonialSlice | FeaturedProjectSlice | ValueBlockSlice | AccordionSlice | CtaBannerSlice | RichTextSlice | BeforeAfterSlice
 
 /**
  * Content for Industry documents
@@ -1374,7 +1374,7 @@ interface OpeningAnimationDocumentData {
  */
 export type OpeningAnimationDocument<Lang extends string = string> = prismic.PrismicDocumentWithoutUID<Simplify<OpeningAnimationDocumentData>, "opening_animation", Lang>;
 
-type PageDocumentDataSlicesSlice = RichTextSlice
+type PageDocumentDataSlicesSlice = RichTextSlice | BeforeAfterSlice
 
 /**
  * Content for Page documents
@@ -1445,7 +1445,7 @@ interface PageDocumentData {
  */
 export type PageDocument<Lang extends string = string> = prismic.PrismicDocumentWithUID<Simplify<PageDocumentData>, "page", Lang>;
 
-type ProjectDocumentDataSlicesSlice = ScreenWidthColumnsSlice | SlideshowSlice | ValueBlockSlice | ScreenWidthImageSlice | ContentWidthImageSlice | RichTextSlice | LeadTextSlice | TextColumnsSlice | AccordionSlice
+type ProjectDocumentDataSlicesSlice = ScreenWidthColumnsSlice | SlideshowSlice | ValueBlockSlice | ScreenWidthImageSlice | ContentWidthImageSlice | RichTextSlice | LeadTextSlice | TextColumnsSlice | AccordionSlice | BeforeAfterSlice
 
 /**
  * Content for project documents
@@ -1756,7 +1756,7 @@ export interface ShowcaseDocumentDataProjectsItem {
 	linkOverride: prismic.LinkField<string, string, unknown, prismic.FieldState, never>;
 }
 
-type ShowcaseDocumentDataSlicesSlice = ValueBlockSlice | SlideshowSlice | ScreenWidthColumnsSlice | ContentWidthImageSlice | ScreenWidthImageSlice | RichTextSlice
+type ShowcaseDocumentDataSlicesSlice = ValueBlockSlice | SlideshowSlice | ScreenWidthColumnsSlice | ContentWidthImageSlice | ScreenWidthImageSlice | RichTextSlice | BeforeAfterSlice
 
 type ShowcaseDocumentDataSlices1Slice = never
 
@@ -2242,6 +2242,169 @@ type AccordionSliceVariation = AccordionSliceDefault | AccordionSliceRail
  * - **Documentation**: https://prismic.io/docs/slices
  */
 export type AccordionSlice = prismic.SharedSlice<"accordion", AccordionSliceVariation>;
+
+/**
+ * Primary content in *BeforeAfter → Default → Primary*
+ */
+export interface BeforeAfterSliceDefaultPrimary {
+	/**
+	 * before image (shown left of the divider; give it alt text) field in *BeforeAfter → Default → Primary*
+	 *
+	 * - **Field Type**: Image
+	 * - **Placeholder**: *None*
+	 * - **API ID Path**: before_after.default.primary.before_image
+	 * - **Documentation**: https://prismic.io/docs/fields/image
+	 */
+	before_image: prismic.ImageField<never>;
+	
+	/**
+	 * after image (shown right of the divider; give it alt text) field in *BeforeAfter → Default → Primary*
+	 *
+	 * - **Field Type**: Image
+	 * - **Placeholder**: *None*
+	 * - **API ID Path**: before_after.default.primary.after_image
+	 * - **Documentation**: https://prismic.io/docs/fields/image
+	 */
+	after_image: prismic.ImageField<never>;
+	
+	/**
+	 * before label field in *BeforeAfter → Default → Primary*
+	 *
+	 * - **Field Type**: Text
+	 * - **Placeholder**: Before
+	 * - **API ID Path**: before_after.default.primary.before_label
+	 * - **Documentation**: https://prismic.io/docs/fields/text
+	 */
+	before_label: prismic.KeyTextField;
+	
+	/**
+	 * after label field in *BeforeAfter → Default → Primary*
+	 *
+	 * - **Field Type**: Text
+	 * - **Placeholder**: After
+	 * - **API ID Path**: before_after.default.primary.after_label
+	 * - **Documentation**: https://prismic.io/docs/fields/text
+	 */
+	after_label: prismic.KeyTextField;
+	
+	/**
+	 * before background (behind the before image; empty is none) field in *BeforeAfter → Default → Primary*
+	 *
+	 * - **Field Type**: Color
+	 * - **Placeholder**: *None*
+	 * - **API ID Path**: before_after.default.primary.before_background
+	 * - **Documentation**: https://prismic.io/docs/fields/color
+	 */
+	before_background: prismic.ColorField;
+	
+	/**
+	 * after background (behind the after image; empty is none) field in *BeforeAfter → Default → Primary*
+	 *
+	 * - **Field Type**: Color
+	 * - **Placeholder**: *None*
+	 * - **API ID Path**: before_after.default.primary.after_background
+	 * - **Documentation**: https://prismic.io/docs/fields/color
+	 */
+	after_background: prismic.ColorField;
+	
+	/**
+	 * before label colour (empty is grey #8B8C8D) field in *BeforeAfter → Default → Primary*
+	 *
+	 * - **Field Type**: Color
+	 * - **Placeholder**: *None*
+	 * - **API ID Path**: before_after.default.primary.before_label_color
+	 * - **Documentation**: https://prismic.io/docs/fields/color
+	 */
+	before_label_color: prismic.ColorField;
+	
+	/**
+	 * after label colour (empty is white) field in *BeforeAfter → Default → Primary*
+	 *
+	 * - **Field Type**: Color
+	 * - **Placeholder**: *None*
+	 * - **API ID Path**: before_after.default.primary.after_label_color
+	 * - **Documentation**: https://prismic.io/docs/fields/color
+	 */
+	after_label_color: prismic.ColorField;
+	
+	/**
+	 * handle height field in *BeforeAfter → Default → Primary*
+	 *
+	 * - **Field Type**: Select
+	 * - **Placeholder**: *None*
+	 * - **Default Value**: low
+	 * - **API ID Path**: before_after.default.primary.handle_height
+	 * - **Documentation**: https://prismic.io/docs/fields/select
+	 */
+	handle_height: prismic.SelectField<"low" | "middle", "filled">;
+	
+	/**
+	 * width field in *BeforeAfter → Default → Primary*
+	 *
+	 * - **Field Type**: Boolean
+	 * - **Placeholder**: *None*
+	 * - **Default Value**: false
+	 * - **API ID Path**: before_after.default.primary.isFullContentWidth
+	 * - **Documentation**: https://prismic.io/docs/fields/boolean
+	 */
+	isFullContentWidth: prismic.BooleanField;
+	
+	/**
+	 * top padding field in *BeforeAfter → Default → Primary*
+	 *
+	 * - **Field Type**: Boolean
+	 * - **Placeholder**: *None*
+	 * - **Default Value**: true
+	 * - **API ID Path**: before_after.default.primary.hasTopPadding
+	 * - **Documentation**: https://prismic.io/docs/fields/boolean
+	 */
+	hasTopPadding: prismic.BooleanField;
+	
+	/**
+	 * bottom padding field in *BeforeAfter → Default → Primary*
+	 *
+	 * - **Field Type**: Boolean
+	 * - **Placeholder**: *None*
+	 * - **Default Value**: true
+	 * - **API ID Path**: before_after.default.primary.hasBottomPadding
+	 * - **Documentation**: https://prismic.io/docs/fields/boolean
+	 */
+	hasBottomPadding: prismic.BooleanField;
+	
+	/**
+	 * hide field in *BeforeAfter → Default → Primary*
+	 *
+	 * - **Field Type**: Boolean
+	 * - **Placeholder**: *None*
+	 * - **Default Value**: false
+	 * - **API ID Path**: before_after.default.primary.hide
+	 * - **Documentation**: https://prismic.io/docs/fields/boolean
+	 */
+	hide: prismic.BooleanField;
+}
+
+/**
+ * Default variation for BeforeAfter Slice
+ *
+ * - **API ID**: `default`
+ * - **Description**: Default
+ * - **Documentation**: https://prismic.io/docs/slices
+ */
+export type BeforeAfterSliceDefault = prismic.SharedSliceVariation<"default", Simplify<BeforeAfterSliceDefaultPrimary>, never>;
+
+/**
+ * Slice variation for *BeforeAfter*
+ */
+type BeforeAfterSliceVariation = BeforeAfterSliceDefault
+
+/**
+ * BeforeAfter Shared Slice
+ *
+ * - **API ID**: `before_after`
+ * - **Description**: Before/after comparison: two images split by a draggable divider
+ * - **Documentation**: https://prismic.io/docs/slices
+ */
+export type BeforeAfterSlice = prismic.SharedSlice<"before_after", BeforeAfterSliceVariation>;
 
 /**
  * Item in *CaseStudy → Default → Primary → after slideshow (extra slides)*
@@ -4947,6 +5110,10 @@ declare module "@prismicio/client" {
 			AccordionSliceVariation,
 			AccordionSliceDefault,
 			AccordionSliceRail,
+			BeforeAfterSlice,
+			BeforeAfterSliceDefaultPrimary,
+			BeforeAfterSliceVariation,
+			BeforeAfterSliceDefault,
 			CaseStudySlice,
 			CaseStudySliceDefaultPrimaryAfterImagesItem,
 			CaseStudySliceDefaultPrimary,

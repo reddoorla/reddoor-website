@@ -7,6 +7,7 @@
   import IndustryHero from "$lib/slices/IndustryHero/index.svelte";
   import CaseStudy from "$lib/slices/CaseStudy/index.svelte";
   import LogoGrid from "$lib/slices/LogoGrid/index.svelte";
+  import BeforeAfter from "$lib/slices/BeforeAfter/index.svelte";
   import Testimonial from "$lib/slices/Testimonial/index.svelte";
   import FeaturedProject from "$lib/slices/FeaturedProject/index.svelte";
   import ValueBlock from "$lib/slices/ValueBlock/index.svelte";
@@ -366,6 +367,34 @@
     },
   };
 
+  const beforeAfter: Content.BeforeAfterSlice = {
+    id: "fixture-before-after",
+    slice_type: "before_after",
+    slice_label: null,
+    variation: "default",
+    version: "initial",
+    primary: {
+      before_image: img(
+        "The old Roalson Interests site on an iMac",
+      ) as unknown as Content.BeforeAfterSlice["primary"]["before_image"],
+      after_image: img(
+        "The new Roalson Interests site on an iMac",
+      ) as unknown as Content.BeforeAfterSlice["primary"]["after_image"],
+      before_label: "Before",
+      after_label: "After",
+      before_background: "#F5F5F5",
+      after_background: "#B2AC9F",
+      before_label_color: null,
+      after_label_color: null,
+      handle_height: "low",
+      isFullContentWidth: false,
+      hasTopPadding: true,
+      hasBottomPadding: true,
+      hide: false,
+    },
+    items: [],
+  };
+
   const logoGrid: Content.LogoGridSlice = {
     id: "fixture-logo-grid",
     slice_type: "logo_grid",
@@ -640,6 +669,7 @@
   <CaseStudy slice={caseStudy} />
   <CaseStudy slice={caseStudyToggle} />
   <LogoGrid slice={logoGrid} />
+  <BeforeAfter slice={beforeAfter} />
   <Testimonial slice={testimonial} />
   <FeaturedProject slice={featuredProject} />
   <ValueBlock slice={valueExpandable} />
