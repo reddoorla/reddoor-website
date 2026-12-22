@@ -1,0 +1,118 @@
+{
+  "id": "before_after",
+  "type": "SharedSlice",
+  "name": "BeforeAfter",
+  "description": "Before/after comparison: two images split by a draggable divider",
+  "variations": [
+    {
+      "id": "default",
+      "name": "Default",
+      "docURL": "...",
+      "version": "initial",
+      "description": "Default",
+      "imageUrl": "",
+      "primary": {
+        "before_image": {
+          "type": "Image",
+          "config": {
+            "label": "before image (left of the divider; give it alt text; the slice shows only when both images are set)",
+            "constraint": {},
+            "thumbnails": []
+          }
+        },
+        "after_image": {
+          "type": "Image",
+          "config": {
+            "label": "after image (right of the divider; give it alt text; the slice shows only when both images are set)",
+            "constraint": {},
+            "thumbnails": []
+          }
+        },
+        "before_label": {
+          "type": "Text",
+          "config": {
+            "label": "before label",
+            "placeholder": "Before"
+          }
+        },
+        "after_label": {
+          "type": "Text",
+          "config": {
+            "label": "after label",
+            "placeholder": "After"
+          }
+        },
+        "before_background": {
+          "type": "Color",
+          "config": {
+            "label": "before background (behind the before image; empty is none)"
+          }
+        },
+        "after_background": {
+          "type": "Color",
+          "config": {
+            "label": "after background (behind the after image; empty is none)"
+          }
+        },
+        "before_label_color": {
+          "type": "Color",
+          "config": {
+            "label": "before label colour (empty is the default grey)"
+          }
+        },
+        "after_label_color": {
+          "type": "Color",
+          "config": {
+            "label": "after label colour (empty is the default white)"
+          }
+        },
+        "handle_height": {
+          "type": "Select",
+          "config": {
+            "label": "handle height",
+            "placeholder": "",
+            "options": ["low", "middle"],
+            "default_value": "low"
+          }
+        },
+        "isFullContentWidth": {
+          "type": "Boolean",
+          "config": {
+            "label": "width",
+            "placeholder_false": "80% content width, floats right",
+            "placeholder_true": "full content width",
+            "default_value": false
+          }
+        },
+        "hasTopPadding": {
+          "type": "Boolean",
+          "config": {
+            "label": "top padding",
+            "placeholder_false": "no top padding",
+            "placeholder_true": "top padding",
+            "default_value": true
+          }
+        },
+        "hasBottomPadding": {
+          "type": "Boolean",
+          "config": {
+            "label": "bottom padding",
+            "placeholder_false": "no bottom padding",
+            "placeholder_true": "bottom padding",
+            "default_value": true
+          }
+        },
+        "hide": {
+          "type": "Boolean",
+          "config": {
+            "label": "hide",
+            "placeholder_false": "show",
+            "placeholder_true": "hide",
+            "default_value": false
+          }
+        }
+      },
+      "items": {}
+    }
+  ]
+}

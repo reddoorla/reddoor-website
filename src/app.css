@@ -653,6 +653,13 @@ body::-webkit-scrollbar {
   padding-top: 56px;
   padding-bottom: 84px;
 }
+/* before_after — no industry board draws it; it keeps its own 48px (pt-12 /
+   pb-12) rather than the zero above, which would butt it against its
+   neighbours. */
+[data-band-rhythm="industry"] > section[data-slice-type="before_after"] {
+  padding-top: 48px;
+  padding-bottom: 48px;
+}
 
 @media (min-width: 768px) {
   [data-band-rhythm="industry"] > section[data-slice-type="lead_text"] {
