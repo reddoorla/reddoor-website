@@ -19,6 +19,9 @@
     index?: number;
   } = $props();
 
+  const CAPTION_DARK: string = "#000000";
+  const CAPTION_LIGHT: string = "#FFFFFF";
+
   const backgroundColorString = $derived("bg-" + slice.primary.background);
 
   const pad = $derived(resolvePadding(slice.primary, false));
@@ -156,7 +159,8 @@
       />
       {#if isFilled.richText(slice.primary.caption)}
         <div
-          class="pointer-events-none absolute inset-x-0 top-10 z-10 text-black [&_p]:text-base [&_strong]:font-bold"
+          class="pointer-events-none absolute inset-x-0 top-10 z-10 [&_p]:text-base [&_strong]:font-bold"
+          style:color={slice.primary.caption_color === "light" ? CAPTION_LIGHT : CAPTION_DARK}
         >
           <ContentWidth class="relative">
             <PrismicRichText field={slice.primary.caption} />

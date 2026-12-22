@@ -2,6 +2,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { render } from "svelte/server";
 import { ssr } from "$lib/report/ssr-test-harness";
+import model from "./model.json";
 
 // The page's `videos` (what +layout.server.ts resolves) is the only input that
 // decides which file a slice plays, so it is what each test sets.
@@ -132,6 +133,41 @@ describe("ScreenWidthMedia sets an author's caption on the image", () => {
     }).body;
 
     expect(html).not.toContain("Old Branding");
+  });
+});
+
+describe("ScreenWidthMedia draws the caption in the author's colour", () => {
+  /** The contrast of the drawn caption on a black and on a white photo. */
+  const contrastOf = (caption_color?: string | null) => {
+    state.page = { data: { videos: {} } };
+    const primary = { ...imageSlice.primary, caption: CAPTION, caption_color };
+    const html = render(ScreenWidthMedia, { props: { slice: { ...imageSlice, primary } } }).body;
+    const hex = /color:\s*#([0-9a-f]{6})/i.exec(html)?.[1];
+    if (!hex) throw new Error("the caption has no colour");
+    const [r, g, b] = [0, 2, 4]
+      .map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+      .map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)) as [
+      number,
+      number,
+      number,
+    ];
+    const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    return { onBlack: (luminance + 0.05) / 0.05, onWhite: 1.05 / (luminance + 0.05) };
+  };
+
+  // A document saved before the field existed has no value for it.
+  it.each([undefined, null, "dark"])("stays readable on a light photo when it is %s", (value) => {
+    expect(contrastOf(value).onWhite).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("is readable on a dark photo when the author picks light", () => {
+    expect(contrastOf("light").onBlack).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("offers the author both colours in Prismic, dark unless they choose", () => {
+    const field = model.variations[0]!.primary.caption_color;
+    expect(field.config.options).toEqual(expect.arrayContaining(["dark", "light"]));
+    expect(field.config.default_value).toBe("dark");
   });
 });
 
