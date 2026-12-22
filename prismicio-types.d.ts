@@ -1557,6 +1557,28 @@ interface ProjectDocumentData {
 	digital: prismic.BooleanField;
 	
 	/**
+	 * industry (picks the Related Projects; not shown on the page) field in *project*
+	 *
+	 * - **Field Type**: Select
+	 * - **Placeholder**: *None*
+	 * - **API ID Path**: project.industry
+	 * - **Tab**: Main
+	 * - **Documentation**: https://prismic.io/docs/fields/select
+	 */
+	industry: prismic.SelectField<"Arts" | "Automotive" | "Education" | "Government" | "Healthcare" | "Home & Interiors" | "Media & Marketing" | "Nonprofit" | "Real Estate" | "Retail & Food" | "Sports" | "Technology">;
+	
+	/**
+	 * second industry (only if the project clearly spans two) field in *project*
+	 *
+	 * - **Field Type**: Select
+	 * - **Placeholder**: *None*
+	 * - **API ID Path**: project.second_industry
+	 * - **Tab**: Main
+	 * - **Documentation**: https://prismic.io/docs/fields/select
+	 */
+	second_industry: prismic.SelectField<"Arts" | "Automotive" | "Education" | "Government" | "Healthcare" | "Home & Interiors" | "Media & Marketing" | "Nonprofit" | "Real Estate" | "Retail & Food" | "Sports" | "Technology">;
+	
+	/**
 	 * manually set related project one field in *project*
 	 *
 	 * - **Field Type**: Content Relationship
