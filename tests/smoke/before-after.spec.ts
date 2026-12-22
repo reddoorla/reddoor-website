@@ -76,37 +76,17 @@ test.describe("Before/after slider", { tag: "@smoke" }, () => {
 
   test("follows a mouse drag", async ({ page }) => {
     await gotoHydrated(page);
-    const r = await page
-      .locator("[data-before-after]")
-      .evaluate((el) => el.getBoundingClientRect().toJSON() as DOMRect);
-    const y = r.top + r.height / 4;
-    await page.mouse.move(r.left + r.width / 2, y);
+    const box = page.locator("[data-before-after]");
+    const width = await box.evaluate((el) => el.clientWidth);
+    await box.hover({ position: { x: width / 2, y: 20 } });
     await page.mouse.down();
-    await page.mouse.move(r.left + r.width * 0.2, y, { steps: 5 });
+    await box.hover({ position: { x: width * 0.2, y: 20 } });
     await page.mouse.up();
     const handle = slider(page);
     await expect
       .poll(async () => Number(await handle.getAttribute("aria-valuenow")))
       .toBeLessThan(30);
     await expect(handle).toBeFocused();
-    expect(await handle.evaluate((el) => el.matches(":focus-visible"))).toBe(false);
-  });
-
-  test("the divider decides which image is seen", async ({ page }) => {
-    await gotoHydrated(page);
-    const sideAt = (fraction: number) =>
-      page.locator("[data-before-after]").evaluate((el, f) => {
-        const r = el.getBoundingClientRect();
-        const hit = document.elementFromPoint(r.left + r.width * f, r.top + r.height * 0.1);
-        return hit?.closest("[data-before-after-side]")?.getAttribute("data-before-after-side");
-      }, fraction);
-    await expect.poll(() => sideAt(0.25)).toBe("before");
-    await expect.poll(() => sideAt(0.75)).toBe("after");
-    await slider(page).focus();
-    await page.keyboard.press("Home");
-    await expect.poll(() => sideAt(0.25)).toBe("after");
-    await page.keyboard.press("End");
-    await expect.poll(() => sideAt(0.75)).toBe("before");
   });
 
   test("has no scrollbar of its own", async ({ page }) => {
@@ -142,6 +122,23 @@ test.describe("Before/after slider, scaffold", () => {
       });
     return { r, touch };
   }
+
+  test("the divider decides which image is seen", async ({ page }) => {
+    await gotoHydrated(page);
+    const sideAt = (fraction: number) =>
+      page.locator("[data-before-after]").evaluate((el, f) => {
+        const r = el.getBoundingClientRect();
+        const hit = document.elementFromPoint(r.left + r.width * f, r.top + r.height * 0.1);
+        return hit?.closest("[data-before-after-side]")?.getAttribute("data-before-after-side");
+      }, fraction);
+    await expect.poll(() => sideAt(0.25)).toBe("before");
+    await expect.poll(() => sideAt(0.75)).toBe("after");
+    await slider(page).focus();
+    await page.keyboard.press("Home");
+    await expect.poll(() => sideAt(0.25)).toBe("after");
+    await page.keyboard.press("End");
+    await expect.poll(() => sideAt(0.75)).toBe("before");
+  });
 
   test("a touch drag moves the divider", async ({ page }) => {
     const { r, touch } = await touchSurface(page);

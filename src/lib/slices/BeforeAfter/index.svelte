@@ -51,7 +51,7 @@
   // Focus follows a finished drag, never a started one: the browser may still
   // turn a touch into a page scroll and cancel it.
   function focusHandle(): void {
-    handle?.focus({ preventScroll: true, focusVisible: false });
+    handle?.focus({ preventScroll: true });
   }
 
   function reset(): void {
