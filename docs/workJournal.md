@@ -2896,3 +2896,33 @@ Mutations, each run against the tests and recorded in the PR: flipping the scale
 Review ran four rounds on Opus. Round 1 (three lenses) found the tokenless post on close; round 2 (three lenses) found the `funnel` write that round 1's fix had added, and it was cut; round 3, scoped to that cut, was clean but for a comment; round 4, scoped to the operator's answers, was clean. Joining `FUNNEL_PATHS` widened round 4 into everything that keys on it. The consent bar (z 25) sits under the survey's backdrop (z 60) and card (z 61), so it never covers Next or the submit; on a phone the full-screen card hides it. The server Lead now fires from the survey, deduplicated by the browser's event id, and four endpoint tests prove it; taking `/friction-score` back out of `FUNNEL_PATHS` turns the first red. One minor was filed: consent given mid-survey (close, Accept, reopen) sends no Lead, because the Lead decision is made once (#484). Issues #481 to #483 were filed in earlier rounds.
 
 Not covered in a browser: the Turnstile path itself. The smoke server has no `PUBLIC_TURNSTILE_SITE_KEY`, so the wait is covered by `token-wait.test.ts`; on the deploy preview, headless, the widget gave no token in its 15s and the submit went out tokenless as designed.
+
+## 2026-12-22 — A before/after comparison slice (#488, `claude/before-after-slider`)
+
+Tim asked in Figma on 12-21 (RD-Portfolio, ROALSON frame `1248:70`): "is it a big lift to do a slider here for the before / after?". `before_after` is that slider. It shows two images split by a red divider and is added to the `project`, `page`, `industry` and `showcase` slice zones.
+
+**The iMac is part of the images, not a component.** Tim's two sources are 4000×3000 mockups, and each already holds the iMac, the keyboard and its side's background. The slice draws them as he did, a cover crop in a 1018×876 box. A device frame in code would have been a second copy of a photo he already composed.
+
+**Phones were the hard part, not the drag.** Three things went wrong on touch, in order, and each was found only by a real touch through CDP. A synthetic `PointerEvent` cannot hold capture.
+
+- Round 1 found that a vertical scroll that started on the image moved the divider and took focus. Its fix put the press on hold until 6px of travel settles the direction.
+- Round 2 found that the 6px was less than Chrome's own pan slop. A touch that went 8px right and 3px down, then up, started a drag, and then the browser cancelled it for a scroll. The divider stayed at 52 and the handle stayed focused.
+- The fix in round 2 has two parts. A cancelled drag puts the divider back where it started. Focus moves on release, never on press.
+
+**`focusVisible: false` was a trap (round 3).** Round 2 added it to hide the ring after a mouse drag. In Chrome, an element focused that way never shows the ring again for arrow keys either, so click-then-fine-tune ran without a ring. It was cut. A ring after a pointer drag costs less than none at all for a keyboard user.
+
+**The handle clamp was cut too.** Round 1 clamped the handle inside the box so it wasn't half clipped at 0 and 100. Round 2 found the cost: the clamped handle stood up to 38px off its line, and a tap on it jumped the divider to 8. The handle is half clipped at the ends again.
+
+**Two smaller things.** The padding is `pt-12`/`pb-12`, with an industry band-rhythm rule of 48px. As with every slice in that band, the padding toggles do nothing on an industry document. And `lostpointercapture` was removed: it bubbled up from the image layer when capture moved to the box, which ended a touch drag at 40.
+
+Mutations are in the PR, and each one turns exactly the test it names red. Review ran three rounds on Opus:
+
+- Round 1 (three lenses) was dirty: a type error that turned CI red, plus the touch scroll.
+- Round 2 (three lenses) was dirty: the 8px scroll, a lost mouse release that left the drag stuck, and two regressions from round 1 (the clamp and inline padding).
+- Round 3, scoped to the round-2 fix, found minors only, all folded in as cuts.
+
+Filed: #489 and #490.
+
+**Not done here: the Roalson content.** `reddoor-la` has no Roalson Interests document (53 `project` documents, none of them Roalson), which is why its page 404s. The slice model also reaches Prismic only at the staging→main promotion. How to stage it is with the operator: the workspace's `decisions/2026-12-22-0404-p-before-after-roalson-content.md`. The white AFTER label on Tim's taupe has a contrast of 2.26:1. That is with him as a design call, and an editor can set a darker colour per slice.
+
+Usage: not readable (get_session returned no usage figures).

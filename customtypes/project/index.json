@@ -135,6 +135,9 @@
             },
             "accordion": {
               "type": "SharedSlice"
+            },
+            "before_after": {
+              "type": "SharedSlice"
             }
           }
         }
