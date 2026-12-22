@@ -52,13 +52,20 @@ describe("before/after glide", () => {
   const LONG_AFTER = 5000;
 
   it.each([40, -77.5])("closes a gap of %d frame by frame and never crosses it", (start) => {
-    const sizes: number[] = [];
-    for (let gap = start; gap !== 0; gap = easeGap(gap, 1000 / 60)) {
-      expect(Math.sign(gap)).toBe(Math.sign(start));
-      sizes.push(Math.abs(gap));
+    let gap: number = start;
+    let frames: number = 0;
+    let lastStep: number = 0;
+    while (gap !== 0 && frames < 1000) {
+      const next: number = easeGap(gap, 1000 / 60);
+      expect(Math.abs(next)).toBeLessThan(Math.abs(gap));
+      expect(next === 0 || Math.sign(next) === Math.sign(start)).toBe(true);
+      lastStep = Math.abs(gap - next);
+      gap = next;
+      frames++;
     }
-    expect(sizes.length).toBeGreaterThan(3);
-    expect(sizes.slice(1).every((size, index) => size < sizes[index])).toBe(true);
+    expect(gap).toBe(0);
+    expect(frames).toBeGreaterThan(3);
+    expect(lastStep).toBeLessThan(1);
   });
 
   it("settles exactly, however late the frame", () => {

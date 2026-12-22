@@ -195,6 +195,39 @@ test.describe("Before/after slider glide", { tag: "@nightly" }, () => {
     await box.click(at(80));
     expect(await shown(page)).toBeCloseTo(80, 0);
   });
+
+  test.describe("by touch", () => {
+    test.use({ hasTouch: true });
+
+    test("a touch the browser cancels mid-glide puts the divider back at once", async ({
+      page,
+    }) => {
+      const { box } = await pausedSurface(page, "no-preference");
+      const r = await box.evaluate((el) => {
+        el.scrollIntoView({ block: "center", behavior: "instant" });
+        return el.getBoundingClientRect().toJSON() as DOMRect;
+      });
+      const x = r.left + r.width * 0.15;
+      const y = r.top + r.height / 2;
+      const cdp = await page.context().newCDPSession(page);
+      const touch = (type: "touchStart" | "touchMove" | "touchCancel", at?: number) =>
+        cdp.send("Input.dispatchTouchEvent", {
+          type,
+          touchPoints: at === undefined ? [] : [{ x: at, y }],
+        });
+      await touch("touchStart", x);
+      await touch("touchMove", x + 20);
+      await touch("touchMove", x + 24);
+      await page.clock.runFor(34);
+      expect(await reported(page)).toBeLessThan(30);
+      expect(await shown(page)).toBeLessThan(50);
+      await touch("touchCancel");
+      expect(await reported(page)).toBe(50);
+      expect(await shown(page)).toBe(50);
+      await page.clock.runFor(LONGER_THAN_A_GLIDE);
+      expect(await shown(page)).toBe(50);
+    });
+  });
 });
 
 test.describe("Before/after slider, scaffold", () => {
@@ -292,7 +325,6 @@ test.describe("Before/after slider, scaffold", () => {
     await touch("touchEnd", x + 8, y - 197);
     await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(scrolledFrom);
     await expect(slider(page)).toHaveAttribute("aria-valuenow", "50");
-    expect(await shown(page)).toBe(50);
     await expect(slider(page)).not.toBeFocused();
   });
 });

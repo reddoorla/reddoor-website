@@ -24,8 +24,8 @@
   const SLOP: number = 6;
 
   let position: number = $state(START_POSITION);
-  // How far the drawn divider still is from `position`; only this eases, so a
-  // drag stays 1:1 with the pointer while a glide closes.
+  // How far the drawn divider still is from `position`. Only this eases; a drag
+  // can use it up but never add to it.
   let gap: number = $state(0);
   let glideFrame: number | null = null;
   let glideTime: number = 0;
