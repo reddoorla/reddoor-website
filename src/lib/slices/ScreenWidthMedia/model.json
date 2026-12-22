@@ -112,9 +112,18 @@
           "type": "StructuredText",
           "config": {
             "label": "caption (on the image)",
-            "placeholder": "Optional, images only (not video). Set in black on the image, top left: light images only. Bold the lead-in, e.g. \"Old Branding:\"",
+            "placeholder": "Optional, images only (not video). Set on the image, top left, in the caption colour. Bold the lead-in, e.g. \"Old Branding:\"",
             "allowTargetBlank": false,
             "single": "paragraph,strong"
+          }
+        },
+        "caption_color": {
+          "type": "Select",
+          "config": {
+            "label": "caption colour (dark for a light image, light for a dark image; empty is dark)",
+            "placeholder": "",
+            "options": ["dark", "light"],
+            "default_value": "dark"
           }
         },
         "pinned": {

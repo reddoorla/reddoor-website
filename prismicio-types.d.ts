@@ -4197,11 +4197,22 @@ export interface ScreenWidthImageSliceDefaultPrimary {
 	 * caption (on the image) field in *ScreenWidthMedia → Default → Primary*
 	 *
 	 * - **Field Type**: Rich Text
-	 * - **Placeholder**: Optional, images only (not video). Set in black on the image, top left: light images only. Bold the lead-in, e.g. "Old Branding:"
+	 * - **Placeholder**: Optional, images only (not video). Set on the image, top left, in the caption colour. Bold the lead-in, e.g. "Old Branding:"
 	 * - **API ID Path**: screen_width_image.default.primary.caption
 	 * - **Documentation**: https://prismic.io/docs/fields/rich-text
 	 */
 	caption: prismic.RichTextField;
+	
+	/**
+	 * caption colour (dark for a light image, light for a dark image; empty is dark) field in *ScreenWidthMedia → Default → Primary*
+	 *
+	 * - **Field Type**: Select
+	 * - **Placeholder**: *None*
+	 * - **Default Value**: dark
+	 * - **API ID Path**: screen_width_image.default.primary.caption_color
+	 * - **Documentation**: https://prismic.io/docs/fields/select
+	 */
+	caption_color: prismic.SelectField<"dark" | "light", "filled">;
 	
 	/**
 	 * pinned field in *ScreenWidthMedia → Default → Primary*
