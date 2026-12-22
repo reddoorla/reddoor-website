@@ -2926,3 +2926,21 @@ Filed: #489 and #490.
 **Not done here: the Roalson content.** `reddoor-la` has no Roalson Interests document (53 `project` documents, none of them Roalson), which is why its page 404s. The slice model also reaches Prismic only at the staging→main promotion. How to stage it is with the operator: the workspace's `decisions/2026-12-22-0404-p-before-after-roalson-content.md`. The white AFTER label on Tim's taupe has a contrast of 2.26:1. That is with him as a design call, and an editor can set a darker colour per slice.
 
 Usage: not readable (get_session returned no usage figures).
+
+## 2026-12-22 — A light caption option on `screen_width_image` (#493, `claude/caption-colour-screen-width-image`)
+
+The slice drew its caption only in black. Tim's Roalson frame sets "New Branding / Current and Custom" on a dark photo of business cards (RD-Portfolio `1257:160`), where black measures about 2:1, so that caption was left empty. `caption_color` is a dark or light choice, with dark for an empty value, so the three captions already published (Revogen's two, Roalson's one) draw as they did.
+
+**A two-way select, not `before_after`'s free colour field.** The rest of that slice's pattern is kept: a `*_color` name, empty means the default, the colour set inline. A free colour would let an editor pick one that nobody has measured against the photo.
+
+**The light colour does not finish the Roalson caption, and that was not expected.** At 1280 and 900 white sits on the concrete, at a median of 10.30:1 and 9.83:1. At 390 the photo is 219px tall but the caption keeps its 16px size and 40px offset, so the second line crosses the white part of a business card, at 1.00:1. No colour fixes a placement problem. No live page shows it, because that caption is empty. It is #494, and it needs a design choice before that caption is filled.
+
+**The first unchanged-page check was wrong, not the page.** Shots of Revogen's pinned slices on staging and on the preview differed by millions of channel values. One staging shot was blank: it was taken before its image had painted. With each slice cloned alone onto the page, its image decoded, and staging also compared with itself as a control, the difference is 0 pixels at 1280, 900 and 390.
+
+**The review's one useful catch was in the test.** It read the first `color:` in the HTML, so it stayed green with the colour on an empty sibling, or as a `background-color`. It now reads the colour of an element still open where the caption text starts, and it accepts `#fff` as well as `#FFFFFF`. A `text-black` utility on the caption's inner paragraph would still get past it, because the unit harness runs no CSS.
+
+Review ran one round on Opus, three lenses: two clean, and one with minors only, folded in. The brief's mutations and the two from the review each turn a test red; the table is in the PR.
+
+**Not done here.** The field reaches Prismic only when `staging` is promoted to `main`. The brief expected the caption to go into the open Roalson release, but the full Roalson page was published from it at 10:19am PT, still tagged `hide`, so the caption now needs a new edit. Figma's red label and 26px serif line are a separate question for Tim.
+
+Usage: $5.48, 1700/35880 tokens, 7363266/537358 cache, rate limit allowed (read before landing).
