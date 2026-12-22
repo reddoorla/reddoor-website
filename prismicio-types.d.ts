@@ -4215,6 +4215,17 @@ export interface ScreenWidthImageSliceDefaultPrimary {
 	caption_color: prismic.SelectField<"dark" | "light", "filled">;
 	
 	/**
+	 * phone crop (photos only, not video; phones show this shape and keep the photo's left side; empty is original, the same shape as on desktop) field in *ScreenWidthMedia → Default → Primary*
+	 *
+	 * - **Field Type**: Select
+	 * - **Placeholder**: original. If this photo is pinned, it pins on phones only when the next one is at least as tall there.
+	 * - **Default Value**: original
+	 * - **API ID Path**: screen_width_image.default.primary.phone_crop
+	 * - **Documentation**: https://prismic.io/docs/fields/select
+	 */
+	phone_crop: prismic.SelectField<"original" | "4/3" | "square" | "4/5", "filled">;
+	
+	/**
 	 * pinned field in *ScreenWidthMedia → Default → Primary*
 	 *
 	 * - **Field Type**: Boolean
