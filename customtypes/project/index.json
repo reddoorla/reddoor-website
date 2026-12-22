@@ -91,8 +91,8 @@
       "industry": {
         "type": "Select",
         "config": {
-          "label": "industry",
-          "placeholder": "Picks the Related Projects; not shown on the page",
+          "label": "industry (picks the Related Projects; not shown on the page)",
+          "placeholder": "",
           "options": [
             "Arts",
             "Automotive",
@@ -112,8 +112,8 @@
       "second_industry": {
         "type": "Select",
         "config": {
-          "label": "second industry",
-          "placeholder": "Only if the project clearly spans two",
+          "label": "second industry (only if the project clearly spans two)",
+          "placeholder": "",
           "options": [
             "Arts",
             "Automotive",

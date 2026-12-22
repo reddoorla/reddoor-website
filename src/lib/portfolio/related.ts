@@ -1,6 +1,8 @@
 import { isFilled } from "@prismicio/client";
 import type { ProjectDocument, ShowcaseDocument } from "../../../prismicio-types";
 
+// The same tag as `$lib/server/content-visibility`, which reads the private
+// environment on import and would tie this pure function to it.
 const HIDE_TAG = "hide";
 const MEDIA = ["branding", "product", "packaging", "print", "environmental", "digital"] as const;
 
@@ -10,7 +12,7 @@ type Slot = ProjectDocument | null;
  * The two projects a portfolio page links to at its foot.
  *
  * An editor's override takes its slot whenever it names another visible
- * project. The remaining slots go to the best matches, compared in this order:
+ * project; two overrides naming the same one fill a single slot. The remaining slots go to the best matches, compared in this order:
  * an industry in common, then a showcase in common, then how alike their media and tags
  * are. Each step is only read when the one before it ties, so no number of
  * shared media can outrank an industry. What still ties is ordered by a hash of

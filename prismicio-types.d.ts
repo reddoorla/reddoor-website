@@ -1557,10 +1557,10 @@ interface ProjectDocumentData {
 	digital: prismic.BooleanField;
 	
 	/**
-	 * industry field in *project*
+	 * industry (picks the Related Projects; not shown on the page) field in *project*
 	 *
 	 * - **Field Type**: Select
-	 * - **Placeholder**: Picks the Related Projects; not shown on the page
+	 * - **Placeholder**: *None*
 	 * - **API ID Path**: project.industry
 	 * - **Tab**: Main
 	 * - **Documentation**: https://prismic.io/docs/fields/select
@@ -1568,10 +1568,10 @@ interface ProjectDocumentData {
 	industry: prismic.SelectField<"Arts" | "Automotive" | "Education" | "Government" | "Healthcare" | "Home & Interiors" | "Media & Marketing" | "Nonprofit" | "Real Estate" | "Retail & Food" | "Sports" | "Technology">;
 	
 	/**
-	 * second industry field in *project*
+	 * second industry (only if the project clearly spans two) field in *project*
 	 *
 	 * - **Field Type**: Select
-	 * - **Placeholder**: Only if the project clearly spans two
+	 * - **Placeholder**: *None*
 	 * - **API ID Path**: project.second_industry
 	 * - **Tab**: Main
 	 * - **Documentation**: https://prismic.io/docs/fields/select

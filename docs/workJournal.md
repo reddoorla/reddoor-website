@@ -2982,3 +2982,23 @@ Review ran one round on Opus, three lenses: one clean, two with minors only. The
 **Not done here.** The field reaches Prismic only when `staging` is promoted to `main`; one promotion covers #493 and this. The Roalson crops and caption are set after that.
 
 Usage: $5.30, 623/48143 tokens, 6095493/520973 cache, rate limit allowed (read before landing).
+
+## 2026-12-22 — Related projects are picked by industry, then showcase (#498, `claude/related-by-content`)
+
+The operator asked for the two Related Projects to be "more content oriented rather than medium oriented". On the live site GPJ & Reddoor was one of the two on 41 of the 44 public pages, and only 14 different projects were ever shown. The old score added up shared media, weighted by rarity, so a project that ticks many boxes scored high everywhere, and ties went to the newest.
+
+**The brief's model would have published pages.** It asked for a link from `project` to the `industry` type. Those documents are not industries: the three published ones are `/medtech`, `/boise` and `/brand-friction-audit`. Every `industry` document gets a route, a sitemap entry and a share card, so a "Real Estate" one would have been live at `/real-estate`. The operator chose a dropdown on the project instead, and allowed a second one for the projects that span two.
+
+**The order is compared, not summed.** Override, then an industry in common, then a showcase in common, then media and tags, then a hash of the two uids. Each step is read only when the one before it ties, so there are no weights to tune and no pile of shared media can beat an industry. Media are compared as shared over total, so ticking every box no longer helps.
+
+With the confirmed industries, 38 different projects are shown and 78 of 88 cards share an industry with their page (5 before). The most repeated is Texas Organ Sharing Alliance, on 9 pages, because it is one of two projects with a second industry.
+
+**The fields ship empty.** Between the promotion and the release that fills them, showcases and media decide alone. That is already better than before (32 projects shown), but LA County's CEO is on 14 pages.
+
+**Staging and production now agree.** The scoring drops `hide`-tagged projects and showcases itself, even as an override, so staging shows what production will. Two showcases that look like industry groups, `cre-branding-design` and `medical-companies`, are hidden, so they count for nothing.
+
+**Tests that passed by luck.** With a hash deciding ties, a test can be green because one uid happened to land first. "Does not repeat an override" survived its own mutation for that reason. The review found seven more survivors, among them a sort by date, because no fixture had a date, and an exclusion by object identity, because the tests passed the page object that was also in the list; the route never does. The scoring tests now run for five page uids, on a cloned page, with dated fixtures, and all 22 mutations turn one red.
+
+The deploy preview's picks matched the function's on all 44 pages, and the cards are the same size at 1280, 900 and 390. Review ran one round on Opus, three lenses, minors only, folded in. Clipped text on narrow cards predates this: #500.
+
+Usage: $6.35, 1702/58933 tokens, 7921434/587353 cache, rate limit allowed (read before landing).
