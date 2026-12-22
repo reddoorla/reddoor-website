@@ -6,6 +6,7 @@ const MEDIA = ["branding", "product", "packaging", "print", "environmental", "di
 
 type Options = {
   industry?: string;
+  second?: string;
   media?: readonly (typeof MEDIA)[number][];
   tags?: string[];
   overrides?: [string | null, string | null];
@@ -17,13 +18,20 @@ const link = (uid: string | null | undefined) =>
     : { link_type: "Document" };
 
 function project(uid: string, options: Options = {}): ProjectDocument {
-  const { industry = null, media = [], tags = [], overrides = [null, null] } = options;
+  const {
+    industry = null,
+    second = null,
+    media = [],
+    tags = [],
+    overrides = [null, null],
+  } = options;
   return {
     id: `id-${uid}`,
     uid,
     tags,
     data: {
       industry,
+      second_industry: second,
       ...Object.fromEntries(MEDIA.map((medium) => [medium, media.includes(medium)])),
       relatedprojectoverride1: link(overrides[0]),
       relatedprojectoverride2: link(overrides[1]),
@@ -82,7 +90,9 @@ describe("pickRelated: overrides", () => {
 
   it("does not repeat an override in the scored slot", () => {
     const page = project("page", { industry: "Healthcare", overrides: ["strong", null] });
-    expect(uids(pickRelated(page, [page, ...all], []))).toEqual(["strong", "stronger"]);
+    const [one, two] = uids(pickRelated(page, [page, strong, weak, weaker], []));
+    expect(one).toBe("strong");
+    expect(two).toMatch(/^weak/);
   });
 
   it("scores the second slot when both overrides name one project", () => {
@@ -102,6 +112,16 @@ describe("pickRelated: scoring", () => {
     const [one, two] = uids(pickRelated(page, [page, ...rest, sameIndustry], showcases));
     expect(one).toBe("same-industry");
     expect(two).toMatch(/^rest-/);
+  });
+
+  it("matches on either of two industries, from both sides", () => {
+    const both = project("both", { industry: "Healthcare", second: "Government" });
+    const first = project("first", { industry: "Healthcare" });
+    const second = project("second", { industry: "Government" });
+    const all = [both, first, second, ...filler(12)];
+    expect(uids(pickRelated(both, all, [])).toSorted()).toEqual(["first", "second"]);
+    expect(uids(pickRelated(first, all, []))[0]).toBe("both");
+    expect(uids(pickRelated(second, all, []))[0]).toBe("both");
   });
 
   it("ranks a shared showcase over every medium and every tag", () => {

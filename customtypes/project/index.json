@@ -88,6 +88,48 @@
           "placeholder_false": "false"
         }
       },
+      "industry": {
+        "type": "Select",
+        "config": {
+          "label": "industry",
+          "placeholder": "Picks the Related Projects; not shown on the page",
+          "options": [
+            "Arts",
+            "Automotive",
+            "Education",
+            "Government",
+            "Healthcare",
+            "Home & Interiors",
+            "Media & Marketing",
+            "Nonprofit",
+            "Real Estate",
+            "Retail & Food",
+            "Sports",
+            "Technology"
+          ]
+        }
+      },
+      "second_industry": {
+        "type": "Select",
+        "config": {
+          "label": "second industry",
+          "placeholder": "Only if the project clearly spans two",
+          "options": [
+            "Arts",
+            "Automotive",
+            "Education",
+            "Government",
+            "Healthcare",
+            "Home & Interiors",
+            "Media & Marketing",
+            "Nonprofit",
+            "Real Estate",
+            "Retail & Food",
+            "Sports",
+            "Technology"
+          ]
+        }
+      },
       "relatedprojectoverride1": {
         "type": "Link",
         "config": {

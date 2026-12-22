@@ -11,7 +11,7 @@ type Slot = ProjectDocument | null;
  *
  * An editor's override takes its slot whenever it names another visible
  * project. The remaining slots go to the best matches, compared in this order:
- * same industry, then a showcase in common, then how alike their media and tags
+ * an industry in common, then a showcase in common, then how alike their media and tags
  * are. Each step is only read when the one before it ties, so no number of
  * shared media can outrank an industry. What still ties is ordered by a hash of
  * the two uids: fixed for a page, different between pages, blind to dates.
@@ -38,7 +38,7 @@ export function pickRelated(
     .filter((project) => project !== one && project !== two)
     .map((project) => ({
       project,
-      industry: Number(Boolean(page.data.industry) && project.data.industry === page.data.industry),
+      industry: Number(!industries(page).isDisjointFrom(industries(project))),
       showcase: Number(showcased.has(project.id)),
       likeness: likeness(page, project),
       hash: hash(`${page.uid}|${project.uid}`),
@@ -55,6 +55,10 @@ export function pickRelated(
   one ??= ranked.shift() ?? null;
   two ??= ranked.shift() ?? null;
   return [one, two];
+}
+
+function industries({ data }: ProjectDocument): Set<string> {
+  return new Set([data.industry, data.second_industry].filter((name) => name != null));
 }
 
 /** Ids of every project that shares a visible showcase with the page. */
