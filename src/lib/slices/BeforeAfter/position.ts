@@ -1,4 +1,5 @@
 export const START_POSITION: number = 50;
+export const GLIDE_MS: number = 320;
 const KEY_STEP: number = 5;
 const PAGE_STEP: number = 10;
 
@@ -10,6 +11,12 @@ export function clampPosition(value: number): number {
 export function positionFromPointer(clientX: number, left: number, width: number): number {
   if (!(width > 0)) return START_POSITION;
   return clampPosition(((clientX - left) / width) * 100);
+}
+
+export function glidePosition(from: number, target: number, elapsedMs: number): number {
+  if (elapsedMs >= GLIDE_MS) return target;
+  const remaining: number = 1 - Math.max(0, elapsedMs) / GLIDE_MS;
+  return target + (from - target) * remaining ** 3;
 }
 
 export function positionFromKey(key: string, current: number): number | null {

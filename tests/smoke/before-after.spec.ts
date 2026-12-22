@@ -102,6 +102,88 @@ test.describe("Before/after slider", { tag: "@smoke" }, () => {
   });
 });
 
+const shown = (page: Page): Promise<number> =>
+  page
+    .locator("[data-before-after]")
+    .evaluate((el) =>
+      Number.parseFloat((el as HTMLElement).style.getPropertyValue("--ba-position")),
+    );
+
+const reported = async (page: Page): Promise<number> =>
+  Number(await slider(page).getAttribute("aria-valuenow"));
+
+test.describe("Before/after slider glide", { tag: "@nightly" }, () => {
+  const LONGER_THAN_A_GLIDE = 2000;
+
+  async function pausedSurface(page: Page, reducedMotion: "reduce" | "no-preference") {
+    await page.emulateMedia({ reducedMotion });
+    await gotoHydrated(page);
+    await page.clock.install();
+    await page.clock.pauseAt(Date.now() + 5000);
+    const box = page.locator("[data-before-after]");
+    const width = await box.evaluate((el) => el.clientWidth);
+    const at = (percent: number) => ({ position: { x: (width * percent) / 100, y: 20 } });
+    return { box, at };
+  }
+
+  test("a click glides there, and reports the target at once", async ({ page }) => {
+    const { box, at } = await pausedSurface(page, "no-preference");
+    await box.click(at(80));
+    expect(await reported(page)).toBe(80);
+    expect(await shown(page)).toBe(50);
+    await page.clock.runFor(100);
+    const partWay = await shown(page);
+    expect(partWay).toBeGreaterThan(50);
+    expect(partWay).toBeLessThan(80);
+    await page.clock.runFor(LONGER_THAN_A_GLIDE);
+    expect(await shown(page)).toBeCloseTo(80, 0);
+  });
+
+  test("a drag that starts mid-glide catches up without a jump, then is 1:1", async ({ page }) => {
+    const { box, at } = await pausedSurface(page, "no-preference");
+    await box.hover(at(80));
+    await page.mouse.down();
+    await page.clock.runFor(60);
+    const beforeMove = await shown(page);
+    await box.hover(at(78));
+    expect(await shown(page)).toBe(beforeMove);
+    await page.clock.runFor(17);
+    const afterMove = await shown(page);
+    expect(afterMove).toBeGreaterThan(beforeMove);
+    expect(afterMove).toBeLessThan(78);
+    await page.clock.runFor(LONGER_THAN_A_GLIDE);
+    expect(await shown(page)).toBeCloseTo(78, 0);
+    await box.hover(at(30));
+    expect(await shown(page)).toBeCloseTo(30, 0);
+    await page.mouse.up();
+  });
+
+  test("a second click and a key take over from where the divider is", async ({ page }) => {
+    const { box, at } = await pausedSurface(page, "no-preference");
+    await box.click(at(90));
+    await page.clock.runFor(60);
+    const partWay = await shown(page);
+    await box.click(at(10));
+    expect(await shown(page)).toBe(partWay);
+    await page.clock.runFor(60);
+    const turned = await shown(page);
+    expect(turned).toBeLessThan(partWay);
+    expect(turned).toBeGreaterThan(10);
+    await page.keyboard.press("ArrowRight");
+    const stepped = await shown(page);
+    expect(stepped).toBeGreaterThan(turned);
+    expect(await reported(page)).toBe(Math.round(stepped));
+    await page.clock.runFor(LONGER_THAN_A_GLIDE);
+    expect(await shown(page)).toBe(stepped);
+  });
+
+  test("a click moves it at once under reduced motion", async ({ page }) => {
+    const { box, at } = await pausedSurface(page, "reduce");
+    await box.click(at(80));
+    expect(await shown(page)).toBeCloseTo(80, 0);
+  });
+});
+
 test.describe("Before/after slider, scaffold", () => {
   test.use({ hasTouch: true });
 
@@ -197,6 +279,7 @@ test.describe("Before/after slider, scaffold", () => {
     await touch("touchEnd", x + 8, y - 197);
     await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(scrolledFrom);
     await expect(slider(page)).toHaveAttribute("aria-valuenow", "50");
+    expect(await shown(page)).toBe(50);
     await expect(slider(page)).not.toBeFocused();
   });
 });
