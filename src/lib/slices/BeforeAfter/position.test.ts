@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
-  GLIDE_MS,
   START_POSITION,
   clampPosition,
-  glidePosition,
+  easeGap,
+  gapAfterDrag,
   positionFromKey,
   positionFromPointer,
   valueText,
@@ -49,50 +49,45 @@ describe("before/after position", () => {
 });
 
 describe("before/after glide", () => {
-  const frames = (from: number, target: number, frameMs: number): number[] => {
-    const shown: number[] = [];
-    for (let elapsed = 0; elapsed <= GLIDE_MS + frameMs; elapsed += frameMs) {
-      shown.push(glidePosition(from, target, elapsed));
+  const LONG_AFTER = 5000;
+
+  it.each([40, -77.5])("closes a gap of %d frame by frame and never crosses it", (start) => {
+    const sizes: number[] = [];
+    for (let gap = start; gap !== 0; gap = easeGap(gap, 1000 / 60)) {
+      expect(Math.sign(gap)).toBe(Math.sign(start));
+      sizes.push(Math.abs(gap));
     }
-    return shown;
-  };
-
-  it.each([
-    [50, 90],
-    [90, 12.5],
-  ])("moves from %d toward %d and never passes it", (from, target) => {
-    const gaps: number[] = frames(from, target, 1000 / 60).map((shown) =>
-      from < target ? target - shown : shown - target,
-    );
-    expect(gaps[0]).toBe(Math.abs(target - from));
-    expect(gaps.at(-1)).toBe(0);
-    expect(gaps.every((gap) => gap >= 0)).toBe(true);
-    const moving: number[] = gaps.slice(0, gaps.indexOf(0) + 1);
-    expect(moving.length).toBeGreaterThan(3);
-    expect(moving.slice(1).every((gap, index) => gap < moving[index])).toBe(true);
+    expect(sizes.length).toBeGreaterThan(3);
+    expect(sizes.slice(1).every((size, index) => size < sizes[index])).toBe(true);
   });
 
-  it("settles exactly on the target, however late the frame", () => {
-    expect(glidePosition(50, 33.3, GLIDE_MS)).toBe(33.3);
-    expect(glidePosition(50, 33.3, GLIDE_MS * 40)).toBe(33.3);
+  it("settles exactly, however late the frame", () => {
+    expect(easeGap(40, LONG_AFTER)).toBe(0);
+    expect(easeGap(-40, LONG_AFTER)).toBe(0);
+    expect(easeGap(0, 16)).toBe(0);
   });
 
-  it("stays put on a frame stamped before the glide began", () => {
-    expect(glidePosition(50, 90, -4)).toBe(50);
+  it("holds on a frame stamped before the glide began", () => {
+    expect(easeGap(40, -4)).toBe(40);
   });
 
-  it("shows the same place after one long frame as after several short ones", () => {
-    const longFrame: number = GLIDE_MS / 2;
-    const at60: number[] = frames(50, 90, longFrame / 6);
-    const at120: number[] = frames(50, 90, longFrame / 12);
-    expect(at60[6]).toBeCloseTo(glidePosition(50, 90, longFrame), 10);
-    expect(at120[12]).toBeCloseTo(at60[6], 10);
+  it.each([2, 6, 12])("closes as much in one long frame as in %d short ones", (count) => {
+    let gap: number = 40;
+    for (let frame = 0; frame < count; frame++) gap = easeGap(gap, 100 / count);
+    expect(gap).toBeCloseTo(easeGap(40, 100), 10);
   });
 
-  it("follows a target that moves during the glide without a jump", () => {
-    const before: number = glidePosition(50, 90, GLIDE_MS / 3);
-    const after: number = glidePosition(50, 88, GLIDE_MS / 3);
-    expect(before - after).toBeGreaterThan(0);
-    expect(before - after).toBeLessThanOrEqual(2);
+  it("moves 1:1 with a drag away from the divider, keeping only the gap it had", () => {
+    expect(gapAfterDrag(-20, 5)).toBe(-20);
+    expect(gapAfterDrag(20, -5)).toBe(20);
+    expect(gapAfterDrag(0, 5)).toBe(0);
+    expect(gapAfterDrag(0, -5)).toBe(0);
+  });
+
+  it("lets a drag toward the divider use up the gap, then locks on", () => {
+    expect(gapAfterDrag(-20, -5)).toBe(-15);
+    expect(gapAfterDrag(20, 5)).toBe(15);
+    expect(gapAfterDrag(-20, -30)).toBe(0);
+    expect(gapAfterDrag(20, 30)).toBe(0);
   });
 });

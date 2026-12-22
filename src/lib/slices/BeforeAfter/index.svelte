@@ -7,9 +7,9 @@
   import handleIcon from "$lib/assets/icons/before-after/handle.svg";
   import type { BeforeAfterSlice } from "../../../../prismicio-types";
   import {
-    GLIDE_MS,
     START_POSITION,
-    glidePosition,
+    easeGap,
+    gapAfterDrag,
     positionFromKey,
     positionFromPointer,
     valueText,
@@ -24,10 +24,11 @@
   const SLOP: number = 6;
 
   let position: number = $state(START_POSITION);
-  let shownPosition: number = $state(START_POSITION);
+  // How far the drawn divider still is from `position`; only this eases, so a
+  // drag stays 1:1 with the pointer while a glide closes.
+  let gap: number = $state(0);
   let glideFrame: number | null = null;
-  let glideFrom: number = START_POSITION;
-  let glideStart: number = 0;
+  let glideTime: number = 0;
   let dragging: boolean = $state(false);
   let activePointer: number | null = null;
   let pressStart: { x: number; y: number } | null = null;
@@ -35,6 +36,7 @@
   let box: HTMLDivElement | undefined = $state();
   let handle: HTMLDivElement | undefined = $state();
 
+  const shownPosition: number = $derived(position + gap);
   const pad = $derived(resolvePadding(slice.primary));
   const hasBoth: boolean = $derived(
     isFilled.image(slice.primary.before_image) && isFilled.image(slice.primary.after_image),
@@ -45,6 +47,12 @@
     slice.primary.handle_height === "middle" ? HANDLE_MIDDLE : HANDLE_LOW,
   );
 
+  function pointerPosition(clientX: number): number {
+    if (!box) return position;
+    const rect: DOMRect = box.getBoundingClientRect();
+    return positionFromPointer(clientX, rect.left, rect.width);
+  }
+
   function stopGlide(): void {
     if (glideFrame !== null) cancelAnimationFrame(glideFrame);
     glideFrame = null;
@@ -52,41 +60,28 @@
 
   function jumpTo(next: number): void {
     stopGlide();
+    gap = 0;
     position = next;
-    shownPosition = next;
   }
 
-  // Blends from where the glide began to the live `position`, so a drag that
-  // starts mid-glide closes its gap in what is left of GLIDE_MS, then is 1:1.
   function onGlideFrame(now: number): void {
-    const elapsed: number = now - glideStart;
-    shownPosition = glidePosition(glideFrom, position, elapsed);
-    glideFrame = elapsed < GLIDE_MS ? requestAnimationFrame(onGlideFrame) : null;
+    gap = easeGap(gap, now - glideTime);
+    glideTime = now;
+    glideFrame = gap === 0 ? null : requestAnimationFrame(onGlideFrame);
   }
 
-  function glideTo(clientX: number): void {
-    if (!box) return;
-    const next: number = pointerPosition(box, clientX);
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      jumpTo(next);
-      return;
-    }
-    stopGlide();
-    position = next;
-    glideFrom = shownPosition;
-    glideStart = performance.now();
+  function glideTo(next: number): void {
+    const from: number = shownPosition;
+    jumpTo(next);
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    gap = from - next;
+    glideTime = performance.now();
     glideFrame = requestAnimationFrame(onGlideFrame);
   }
 
-  function dragTo(clientX: number): void {
-    if (!box) return;
-    position = pointerPosition(box, clientX);
-    if (glideFrame === null) shownPosition = position;
-  }
-
-  function pointerPosition(surface: HTMLDivElement, clientX: number): number {
-    const rect: DOMRect = surface.getBoundingClientRect();
-    return positionFromPointer(clientX, rect.left, rect.width);
+  function dragTo(next: number): void {
+    gap = gapAfterDrag(gap, next - position);
+    position = next;
   }
 
   $effect(() => stopGlide);
@@ -96,7 +91,7 @@
     dragging = true;
     pressStart = null;
     dragStartPosition = position;
-    glideTo(event.clientX);
+    glideTo(pointerPosition(event.clientX));
   }
 
   // Focus follows a finished drag, never a started one: the browser may still
@@ -131,7 +126,7 @@
       return;
     }
     if (dragging) {
-      dragTo(event.clientX);
+      dragTo(pointerPosition(event.clientX));
       return;
     }
     if (!pressStart) return;
@@ -143,7 +138,7 @@
 
   function onPointerUp(event: PointerEvent): void {
     if (event.pointerId !== activePointer) return;
-    if (pressStart) glideTo(event.clientX);
+    if (pressStart) glideTo(pointerPosition(event.clientX));
     if (dragging) focusHandle();
     if (box?.hasPointerCapture(event.pointerId)) box.releasePointerCapture(event.pointerId);
     reset();

@@ -139,6 +139,17 @@ test.describe("Before/after slider glide", { tag: "@nightly" }, () => {
     expect(await shown(page)).toBeCloseTo(80, 0);
   });
 
+  test("a drag from the handle is 1:1 from its first move", async ({ page }) => {
+    const { box, at } = await pausedSurface(page, "no-preference");
+    await box.hover(at(50));
+    await page.mouse.down();
+    for (const percent of [55, 62, 48]) {
+      await box.hover(at(percent));
+      expect(await shown(page)).toBeCloseTo(percent, 0);
+    }
+    await page.mouse.up();
+  });
+
   test("a drag that starts mid-glide catches up without a jump, then is 1:1", async ({ page }) => {
     const { box, at } = await pausedSurface(page, "no-preference");
     await box.hover(at(80));
@@ -146,7 +157,7 @@ test.describe("Before/after slider glide", { tag: "@nightly" }, () => {
     await page.clock.runFor(60);
     const beforeMove = await shown(page);
     await box.hover(at(78));
-    expect(await shown(page)).toBe(beforeMove);
+    expect(await shown(page)).toBeCloseTo(beforeMove, 5);
     await page.clock.runFor(17);
     const afterMove = await shown(page);
     expect(afterMove).toBeGreaterThan(beforeMove);
@@ -164,7 +175,7 @@ test.describe("Before/after slider glide", { tag: "@nightly" }, () => {
     await page.clock.runFor(60);
     const partWay = await shown(page);
     await box.click(at(10));
-    expect(await shown(page)).toBe(partWay);
+    expect(await shown(page)).toBeCloseTo(partWay, 5);
     await page.clock.runFor(17);
     const turned = await shown(page);
     expect(turned).toBeLessThan(partWay);
