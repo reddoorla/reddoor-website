@@ -218,11 +218,11 @@ test.describe("Before/after slider glide", { tag: "@nightly" }, () => {
       await touch("touchStart", x);
       await touch("touchMove", x + 20);
       await touch("touchMove", x + 24);
+      await expect.poll(() => reported(page)).toBeLessThan(30);
       await page.clock.runFor(34);
-      expect(await reported(page)).toBeLessThan(30);
       expect(await shown(page)).toBeLessThan(50);
       await touch("touchCancel");
-      expect(await reported(page)).toBe(50);
+      await expect.poll(() => reported(page)).toBe(50);
       expect(await shown(page)).toBe(50);
       await page.clock.runFor(LONGER_THAN_A_GLIDE);
       expect(await shown(page)).toBe(50);
