@@ -74,7 +74,7 @@ describe("POST /api/appointment/[eventId]/reschedule", () => {
   // Every slot would be refused alike, so "choose another" sends the visitor
   // round in circles.
   it.each([
-    ["a refused token", 401],
+    ["a token refused on the write", 401],
     ["a missing scope", 403],
     ["a missing calendar", 404],
     ["a rate limit", 429],
