@@ -7,8 +7,11 @@ import { resetAlertLimit } from "$lib/server/lead-alert";
 // for the CRM, so the ordering (contact → appointment → tag → ingest) and the
 // phone-conflict handling are exercised for real. screenSubmission stays REAL.
 const submitToIngest = vi.fn();
+const priv = vi.hoisted(() => ({ crm: "crm-token" as string | undefined }));
 vi.mock("$app/env/private", () => ({
-  CRM_FUNNEL_ACTIVE_TOKEN: "crm-token",
+  get CRM_FUNNEL_ACTIVE_TOKEN() {
+    return priv.crm;
+  },
   FORMS_INGEST_URL: "https://ingest.test/api/forms/reddoor",
   FORMS_INGEST_TOKEN: "test-token",
   RESEND_API_KEY: "re_test",
@@ -398,6 +401,8 @@ describe("a booking the store did not take cleanly", () => {
   it.each([
     ["the contact", { upsertFails: true }],
     ["the appointment", { appointmentStatus: 500 }],
+    ["its own token", { appointmentStatus: 401 }],
+    ["a rate limit", { appointmentStatus: 429 }],
   ])("emails Reddoor when the CRM fails on %s, because nothing else keeps it", async (_, opts) => {
     const { fetchStub, calls } = crm(opts);
     expect((await call(real(), fetchStub)).status).toBe(502);
@@ -406,10 +411,22 @@ describe("a booking the store did not take cleanly", () => {
     expect(String(alerts(calls)[0].body.text)).toMatch(/pat@example\.com[^]*2026-08-21T15:30:00Z/);
   });
 
-  it("sends nothing for a time that was just taken: the visitor picks another", async () => {
-    const { fetchStub, calls } = crm({ appointmentStatus: 422 });
-    expect((await call(real(), fetchStub)).status).toBe(409);
-    expect(alerts(calls)).toHaveLength(0);
+  it.each([400, 422])(
+    "sends nothing for a time just taken (%i): the visitor picks another",
+    async (s) => {
+      const { fetchStub, calls } = crm({ appointmentStatus: s });
+      expect((await call(real(), fetchStub)).status).toBe(409);
+      expect(alerts(calls)).toHaveLength(0);
+    },
+  );
+
+  it("emails Reddoor when the site has no CRM token, and books nothing", async () => {
+    priv.crm = undefined;
+    const { fetchStub, calls } = crm();
+    const { status } = await call(real(), fetchStub);
+    priv.crm = "crm-token";
+    expect(status).toBe(500);
+    expect(alerts(calls)).toHaveLength(1);
   });
 
   it("does not blame a missing token on a deploy with no sitekey", async () => {
