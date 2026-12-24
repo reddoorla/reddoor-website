@@ -15,6 +15,7 @@
   import DefaultButton from "$lib/components/Buttons/DefaultButton.svelte";
 
   import { isInHero } from "$lib/stores/isInHero.svelte";
+  import SearchTags from "$lib/components/SearchTags.svelte";
   import LandscapeModal from "$lib/components/LandscapeModal.svelte";
   import FunnelConsent from "$lib/components/FunnelConsent.svelte";
   import { trapFocus } from "$lib/actions/trapFocus";
@@ -191,6 +192,8 @@
 
 <svelte:window bind:scrollY onresize={measureHero} />
 
+<SearchTags />
+
 <svelte:head>
   <!-- `||`, not `??`: an empty CMS title field arrives as "" and must still fall back. -->
   <title>{page.data.title || "Reddoor"}</title>
@@ -203,12 +206,6 @@
   <meta property="og:url" content={ogUrl} />
   {#if page.data.meta_description}
     <meta property="og:description" content={page.data.meta_description} />
-  {/if}
-  <!-- Opt-in per page. The appointment routes carry a bearer id in the path, so
-       they must stay out of search indexes and out of the Referer of anything
-       they load — a leaked id is a booking someone else can move or cancel. -->
-  {#if page.data.meta_robots}
-    <meta name="robots" content={page.data.meta_robots} />
   {/if}
   {#if page.data.meta_referrer}
     <meta name="referrer" content={page.data.meta_referrer} />
