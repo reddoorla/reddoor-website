@@ -3014,3 +3014,21 @@ The test renders both steps with Place Order on them and fails if either cites a
 The live step was checked by render only. Opening it on a deployed copy starts a real Stripe checkout session, because previews carry the live keys (F08-26). The screenshots are of the keyless review page, from a local server.
 
 Usage: not readable (the session's first turn was still running).
+
+## 2026-12-24 — A booked call reaches Reddoor's store (`claude/r12-bookings-stored`)
+
+No booking ever had a row in Reddoor's submissions store: 162 rows, 0 bookings, read today. `/api/book` sent `formType: "booking"`, and central ingest accepts five types, none of them that one. The refusal was one `console.error` after the visitor had been told they were booked. The CRM always had the appointment; only our copy and its notification were missing.
+
+**The type was one of two reasons.** The page also sent no Turnstile token, and reddoor's site row requires one: ingest files a tokenless row as spam and emails nobody. Fixing the type alone would have put every booking in the spam bucket. The booking form now renders the widget and sends its token.
+
+**It rides as `inquiry`, marked `kind: "booking"`,** the way the friction survey already does. A `booking` type in maintenance would be cleaner, and would need a release there and a bump here.
+
+**The row has no top-level email, on purpose.** Ingest answers an inquiry that has one with "Thanks for your inquiry… someone will be in touch with the details you asked about", to a person whose call the CRM has just confirmed. The address is in the message and in `booker_email`. The cost: replying to the notification does not reply to the visitor.
+
+**A random id can look like spam.** Ingest scores every top-level string in `extra` as something the visitor typed, and a 20-character CRM id can read as keyboard mash (+35 of the 50 that buckets). The two ids are nested, where the scorer does not look.
+
+A widget that cannot mint a token never stops a booking: after 8 seconds, or at once if Cloudflare's script fails, it goes up without one. That row is spam-bucketed and silent; telling Reddoor about it is the next PR's job.
+
+The payload was run through maintenance's own `normalizeSubmission`, `classifySpam` and email builders: the old type is refused, the new one is accepted with score 0, a notification to info@reddoorla.com, and no email to the visitor. No real booking was made. The smoke suite has no sitekey, so `/dev/schedule-turnstile` is the page that has one.
+
+Usage: not readable (the session's first turn was still running).
