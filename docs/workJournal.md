@@ -3085,6 +3085,10 @@ Usage: not readable (the session's first turn was still running).
 
 The canonical is production's address for the path, without the query or `/preview`. Pages that ask to stay out of search, and errors, name none.
 
+**Review changed three things.** Nothing tested that the build's answer reached the page: deleting the line in `vite.config.js` left every test green. The two tags are now `SearchTags.svelte`, tested from Netlify's variables to the rendered tag. The host check named production's hosts, so a new production domain would have said noindex; it now names staging's. And `/home` named itself, though it is the home page.
+
+**The one risk left:** a deploy preview published as production in Netlify carries its noindex with it. Merge instead.
+
 Not touched: `/showcase` is indexable by its own tags and kept out only by `robots.txt`.
 
 Usage: not readable (the session's first turn was still running).
