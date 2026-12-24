@@ -4,6 +4,7 @@
   import { page } from "$app/state";
   import { repositoryName } from "$lib/prismic-repo";
   import { SITE_URL } from "$lib/site";
+  import { canonicalUrl } from "$lib/indexing";
   import { rememberSource } from "$lib/attribution";
 
   import "../app.css";
@@ -163,6 +164,16 @@
   // having filled meta_title, and the description/url/site_name make the
   // unfurl complete on Slack, LinkedIn and iMessage.
   const ogTitle = $derived(page.data.meta_title || page.data.title || "Reddoor Creative");
+  // Staging and deploy previews are the same pages at another address: the whole
+  // build says noindex, and every page names production's copy.
+  const robots = $derived(
+    page.data.meta_robots || (import.meta.env.VITE_NOINDEX ? "noindex" : undefined),
+  );
+  const canonical = $derived(
+    page.status < 400 && !page.data.meta_robots
+      ? canonicalUrl(SITE_URL, page.url.pathname)
+      : undefined,
+  );
   const ogUrl = $derived(new URL(page.url.pathname, canonicalOrigin).href);
 
   function disableScrollRestoration() {
@@ -197,6 +208,9 @@
   {#if page.data.meta_description}
     <meta name="description" content={page.data.meta_description} />
   {/if}
+  {#if canonical}
+    <link rel="canonical" href={canonical} />
+  {/if}
   <meta property="og:title" content={ogTitle} />
   <meta property="og:site_name" content="Reddoor Creative" />
   <meta property="og:type" content="website" />
@@ -207,8 +221,8 @@
   <!-- Opt-in per page. The appointment routes carry a bearer id in the path, so
        they must stay out of search indexes and out of the Referer of anything
        they load — a leaked id is a booking someone else can move or cancel. -->
-  {#if page.data.meta_robots}
-    <meta name="robots" content={page.data.meta_robots} />
+  {#if robots}
+    <meta name="robots" content={robots} />
   {/if}
   {#if page.data.meta_referrer}
     <meta name="referrer" content={page.data.meta_referrer} />
