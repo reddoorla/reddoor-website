@@ -91,7 +91,7 @@ export const POST: RequestHandler = async ({ request, fetch, url, getClientAddre
           fetch,
         );
   const NOT_BOOKED =
-    "This call is NOT booked, and the submissions store has nothing. The visitor was asked to try again or email.";
+    "This call is NOT booked, and this booking is not in the submissions store. The visitor was told it failed.";
 
   if (!env.CRM_FUNNEL_ACTIVE_TOKEN) {
     console.error("[book] CRM_FUNNEL_ACTIVE_TOKEN not set");
@@ -173,7 +173,7 @@ export const POST: RequestHandler = async ({ request, fetch, url, getClientAddre
     const taken = [400, 409, 422].includes(appointment.status);
     if (!taken) {
       await alert(
-        "The CRM did not confirm this call: check the calendar. The visitor was told to try again or email. The contact is in the CRM, but the submissions store has nothing.",
+        "The CRM did not confirm this call: check the calendar. The visitor was told to try again or email. The contact is in the CRM, but this booking is not in the submissions store.",
         startTime,
       );
     }
