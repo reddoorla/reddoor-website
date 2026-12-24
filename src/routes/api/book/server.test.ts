@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { SUBMISSION_FORM_TYPES } from "@reddoorla/maintenance/forms";
 
 // The booking handler's own logic runs nowhere else — the smoke suite stubs
 // /api/book wholesale. This drives it directly against a fetch stub standing in
@@ -275,5 +276,59 @@ describe("what the confirmation page is told", () => {
     const res = await call(BOOKING(), fetchStub);
     expect(res.status).toBe(200);
     expect(res.json).not.toHaveProperty("endTime");
+  });
+});
+
+// The site used to send formType "booking", which central ingest refuses, so no
+// booking ever had a row (B02-02). The type list is ingest's own, from the
+// package, so this fails on any type it would refuse.
+describe("the booking's row in Reddoor's store", () => {
+  const real = () => ({ ...BOOKING(), testMode: false, turnstileToken: "tok-1" });
+  const sent = () => submitToIngest.mock.calls[0]?.[0]?.payload as Record<string, unknown>;
+
+  it("is sent as a type central ingest accepts, marked as a booking", async () => {
+    const { fetchStub } = crm();
+    const { status } = await call(real(), fetchStub);
+    expect(status).toBe(200);
+    expect(submitToIngest).toHaveBeenCalledTimes(1);
+    expect(SUBMISSION_FORM_TYPES).toContain(sent().formType);
+    expect(sent()).toMatchObject({
+      name: "Pat Buyer",
+      phone: "(310) 555-0101",
+      extra: {
+        kind: "booking",
+        booker_email: "pat@example.com",
+        startTime: "2026-08-21T15:30:00Z",
+        crm: { appointmentId: "appt_1", contactId: "contact_1" },
+      },
+    });
+    expect(String(sent().message)).toContain("pat@example.com");
+  });
+
+  it("carries the Turnstile token, without which the row is spam and nobody is told", async () => {
+    const { fetchStub } = crm();
+    await call(real(), fetchStub);
+    expect(sent()._meta).toMatchObject({ turnstileToken: "tok-1" });
+  });
+
+  it("gives ingest no address to reply to, so the visitor gets no second email", async () => {
+    const { fetchStub } = crm();
+    await call(real(), fetchStub);
+    expect(sent()).not.toHaveProperty("email");
+  });
+
+  it("is still sent when the page could not get a token", async () => {
+    const { fetchStub } = crm();
+    const { turnstileToken: _, ...noToken } = real();
+    const { status } = await call(noToken, fetchStub);
+    expect(status).toBe(200);
+    expect(submitToIngest).toHaveBeenCalledTimes(1);
+    expect(sent()._meta).not.toHaveProperty("turnstileToken");
+  });
+
+  it("is not sent for a slot that was already taken", async () => {
+    const { fetchStub } = crm({ appointmentStatus: 422 });
+    await call(real(), fetchStub);
+    expect(submitToIngest).not.toHaveBeenCalled();
   });
 });

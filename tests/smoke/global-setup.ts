@@ -51,6 +51,7 @@ const ROUTES = [
   "/not-a-fit",
   "/preview/funnel",
   "/dev/funnel-photo",
+  "/dev/schedule-turnstile",
   "/email/unsubscribed",
   "/email/resubscribed",
   "/reschedule/AAAAAAAAAAAA",

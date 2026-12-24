@@ -17,6 +17,8 @@ import type { RequestHandler } from "./$types";
 export const prerender = false;
 
 const MAX_LEN = { email: 254, name: 200, phone: 40, sourceUrl: 500, campaign: 100, startTime: 40 };
+// Cloudflare documents a token as at most 2048 characters.
+const MAX_TOKEN = 2048;
 
 /**
  * Booking differs from /api/inquiry in one important way: there, ingest is the
@@ -200,34 +202,55 @@ export const POST: RequestHandler = async ({ request, fetch, url, getClientAddre
     } catch {
       /* some adapters expose no client address */
     }
+    // Forwarded as /api/inquiry forwards it: without one, central ingest files
+    // the row as spam and emails nobody.
+    const rawToken = str(body.turnstileToken);
+    const turnstileToken = rawToken.length <= MAX_TOKEN ? rawToken : "";
+    const meta = {
+      ...(turnstileToken ? { turnstileToken } : {}),
+      ...(clientIp ? { clientIp } : {}),
+      ...(userAgent ? { userAgent } : {}),
+    };
     const result = await submitToIngest({
       url: env.FORMS_INGEST_URL,
       token: env.FORMS_INGEST_TOKEN,
       fetch,
       payload: {
-        formType: "booking",
-        email,
+        // Central ingest refuses a form type it does not know, and it knows no
+        // "booking": sent as one, every booking was dropped (B02-02). A booked
+        // call is a lead, so it rides as "inquiry", as the friction survey does;
+        // `kind` and the message's first words say what it is.
+        formType: "inquiry",
         name,
         ...(phone ? { phone } : {}),
-        message: `Intro call booked for ${appointment.data.startTime}.`,
+        // No top-level `email`: ingest answers one with "Thanks for your
+        // inquiry", and the CRM has already sent this visitor a confirmation of
+        // the call. The address is in `booker_email` and in the message instead.
+        message: `Intro call booked for ${appointment.data.startTime}.\nEmail: ${email}`,
         sourceUrl: sourceUrl || `${url.origin}${url.pathname}`,
         extra: {
+          kind: "booking",
+          booker_email: email,
           startTime: appointment.data.startTime,
-          appointmentId: appointment.data.appointmentId,
-          // The join key back to the CRM. Free to record here because booking
-          // is CRM-FIRST — the contact must exist before an appointment can
-          // reference it — so by now we have it. /api/inquiry cannot do the
-          // same: ingest runs first there on purpose, so that a CRM outage
-          // never fails a lead, and the id does not exist yet when it does.
-          crmContactId: contact.data.contactId,
           // Carried so the team notification says which zone the visitor read
           // the time in. `startTime` is absolute and unambiguous; the human
           // reading it is not.
           ...(timezone ? { timezone } : {}),
+          // The join keys back to the CRM. Free to record here because booking
+          // is CRM-FIRST: the contact must exist before an appointment can
+          // reference it. Nested because ingest's spam score reads every
+          // top-level string as something the visitor typed, and a random id
+          // can score as keyboard mash.
+          crm: {
+            appointmentId: appointment.data.appointmentId,
+            contactId: contact.data.contactId,
+          },
+          // The message is this endpoint's template, the same for everyone at
+          // the same time; what the visitor typed is the name.
+          composedMessage: true,
+          visitorText: name,
         },
-        ...(clientIp || userAgent
-          ? { _meta: { ...(clientIp ? { clientIp } : {}), ...(userAgent ? { userAgent } : {}) } }
-          : {}),
+        ...(Object.keys(meta).length ? { _meta: meta } : {}),
       },
     });
     if (!result.ok) console.error(`[book] ingest failed (${result.status}): ${result.error}`);

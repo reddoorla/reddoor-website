@@ -1,6 +1,8 @@
 <script lang="ts">
   import { onMount, tick } from "svelte";
   import { page } from "$app/state";
+  import * as publicEnv from "$app/env/public";
+  import { turnstileTokens } from "$lib/turnstile-token";
   import { stripQueryParams } from "$lib/url/stripQueryParams";
   import ContentWidth from "$lib/components/ContentWidth/ContentWidth.svelte";
   import {
@@ -38,7 +40,14 @@
     copy,
     projects = [],
     preview,
-  }: { copy: FunnelCopy; projects?: BookedProject[]; preview?: SchedulePreview } = $props();
+    turnstileSiteKey = publicEnv.PUBLIC_TURNSTILE_SITE_KEY ?? "",
+  }: {
+    copy: FunnelCopy;
+    projects?: BookedProject[];
+    preview?: SchedulePreview;
+    /** Injectable for the smoke fixture; every real page takes the env's. */
+    turnstileSiteKey?: string;
+  } = $props();
   // A preview is fixed for the life of the component: it picks the starting
   // state, it is never toggled.
   // svelte-ignore state_referenced_locally
@@ -127,6 +136,18 @@
   let nameEl = $state<HTMLInputElement>();
   let submitEl = $state<HTMLButtonElement>();
   let bookedEl = $state<HTMLElement>();
+
+  // The booking's row in Reddoor's store needs a Turnstile token: central ingest
+  // files a tokenless one as spam and tells nobody. The appointment does not
+  // need it, so a widget that cannot mint one never stops a booking: past the
+  // wait it goes up without a token.
+  const TOKEN_WAIT = { waitMs: 8_000, capMs: 60_000 };
+  const tokens = turnstileTokens();
+  let turnstileEl = $state<HTMLDivElement>();
+  $effect(() => {
+    const key = turnstileSiteKey.trim();
+    if (key && turnstileEl) return tokens.mount(turnstileEl, key);
+  });
 
   /**
    * The CRM's own entry point: its "Schedule Appointment" trigger link appends
@@ -250,6 +271,7 @@
     formError = "";
     const chosen = selectedSlot;
     try {
+      const turnstileToken = await tokens.take(TOKEN_WAIT);
       const res = await fetch("/api/book", {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -269,6 +291,7 @@
           timezone: timeZone,
           botField,
           ts: openedAt,
+          ...(turnstileToken ? { turnstileToken } : {}),
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -491,6 +514,10 @@
                 </div>
               {/if}
 
+              {#if turnstileSiteKey.trim() && !sample}
+                <div class="cf-turnstile" bind:this={turnstileEl}></div>
+              {/if}
+
               <div class="actions">
                 <!-- aria-busy rather than disabled: disabling the button the
                      visitor just pressed drops focus to <body>, and on the
@@ -645,6 +672,10 @@
     color: #6e6f72;
   }
 
+  /* Collapses into the .actions margin while the widget is out of the layout. */
+  .cf-turnstile {
+    margin-top: 12px;
+  }
   .actions {
     display: flex;
     flex-wrap: wrap;

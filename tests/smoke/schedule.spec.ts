@@ -741,3 +741,48 @@ test.describe("in Shanghai", () => {
     await expect(page.getByRole("button", { name: "6:30 AM", exact: true })).toBeVisible();
   });
 });
+
+// Without a Turnstile token, central ingest files the booking's row as spam and
+// tells nobody at Reddoor. The suite runs with no sitekey, so these use the
+// fixture page that has one.
+test.describe("the booking's Turnstile token", () => {
+  test.use({ timezoneId: "America/Los_Angeles" });
+
+  async function bookOnFixture(page: Page) {
+    await gotoHydrated(page, "/dev/schedule-turnstile");
+    await page.getByRole("button", { name: "8:00 AM", exact: true }).click();
+    await page.locator("#book-name").fill("Pat Buyer");
+    await page.locator("#book-email").fill("buyer@example.com");
+    await page.getByRole("button", { name: "Confirm this time" }).click();
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("You’re on the calendar");
+  }
+
+  test("is sent with the booking", { tag: "@smoke" }, async ({ page }) => {
+    await page.addInitScript(() => {
+      (window as unknown as { turnstile: unknown }).turnstile = {
+        render(_: HTMLElement, opts: { callback?: (t: string) => void }) {
+          setTimeout(() => opts.callback?.("tok-1"), 50);
+          return "w1";
+        },
+        reset: () => {},
+        remove: () => {},
+      };
+    });
+    const { bookCalls } = await stubApi(page);
+    await bookOnFixture(page);
+    expect(bookCalls).toHaveLength(1);
+    expect(bookCalls[0].turnstileToken).toBe("tok-1");
+  });
+
+  test(
+    "never stops a booking when Cloudflare is unreachable",
+    { tag: "@smoke" },
+    async ({ page }) => {
+      await page.route("**/challenges.cloudflare.com/**", (route) => route.abort());
+      const { bookCalls } = await stubApi(page);
+      await bookOnFixture(page);
+      expect(bookCalls).toHaveLength(1);
+      expect(bookCalls[0]).not.toHaveProperty("turnstileToken");
+    },
+  );
+});
