@@ -292,6 +292,15 @@ describe("Meta Lead (Conversions API)", () => {
     expect(ev).toMatchObject({ event_name: "Lead", event_id: EVENT_ID });
   });
 
+  it("gives Meta the whole click id from a page URL too long to store", async () => {
+    const clickId = "Cl1ck".repeat(30);
+    const calls = await lead({
+      sourceUrl: `https://reddoorla.com/friction-score?x=${"y".repeat(450)}&fbclid=${clickId}`,
+    });
+    const { user_data } = JSON.parse(String(calls[0][1]?.body)).data[0];
+    expect(user_data.fbc.endsWith(`.${clickId}`)).toBe(true);
+  });
+
   it("sends nothing without an accepted consent tag", async () => {
     expect(await lead({ metaLead: undefined })).toHaveLength(0);
     expect(await lead({ metaLead: { eventId: EVENT_ID, consent: "rejected" } })).toHaveLength(0);

@@ -59,6 +59,13 @@ describe("a long ad URL", () => {
     expect(campaignFields(`?fbclid=${"f".repeat(180)}&${long}`)).toBe(long);
   });
 
+  it("counts what was typed, not its encoding", () => {
+    const name = "秋".repeat(150);
+    expect(new URLSearchParams(campaignFields(`?utm_campaign=${name}`)).get("utm_campaign")).toBe(
+      name,
+    );
+  });
+
   it("knows every click id, and only real field names", () => {
     const ids = "gclid=1&gbraid=2&wbraid=3&fbclid=4";
     expect(campaignFields(`?${ids}&msclkid=5&utm_=6&utm_x9=7&utm_id=&gclid=8`)).toBe(ids);

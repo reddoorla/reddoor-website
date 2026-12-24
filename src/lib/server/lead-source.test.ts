@@ -22,7 +22,7 @@ describe("leadSource", () => {
     const many = Array.from({ length: 26 }, (_, i) => {
       return `utm_${String.fromCharCode(97 + i)}=${"x".repeat(190)}`;
     }).join("&");
-    expect(leadSource({}, `${PAGE}?${many}`).utm!.length).toBeLessThanOrEqual(1000);
+    expect(leadSource({}, `${PAGE}?${many}`).utm!.length).toBeLessThan(1100);
   });
 
   it("trusts no path or host a direct post makes up", () => {

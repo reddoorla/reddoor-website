@@ -234,7 +234,8 @@ export const POST: RequestHandler = async ({ request, fetch, url, getClientAddre
     ? Promise.resolve()
     : sendLead({
         tag: body.metaLead,
-        sourceUrl,
+        // Uncut, as on /api/inquiry.
+        sourceUrl: str(body.sourceUrl),
         url,
         userAgent,
         clientIp,

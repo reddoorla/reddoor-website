@@ -24,13 +24,13 @@ export const prerender = false;
 const MAX_LEN = {
   email: 254,
   step: 200,
-  sourceUrl: 500,
+  sourceUrl: 2000,
   name: 200,
   phone: 40,
   // CRM identifiers: 20-char ids in practice, bounded well above that.
   fieldTag: 64,
   surveyId: 64,
-  referrer: 500,
+  referrer: 2000,
   campaign: 100,
   // Cloudflare documents a token as at most 2048 characters.
   turnstileToken: 2048,
@@ -177,7 +177,8 @@ export const POST: RequestHandler = async ({ request, fetch, url, getClientAddre
   const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
   const email = str(body.email);
   const step = str(body.step);
-  // Cut, never refused: an ad's URL can be longer, and the visitor cannot fix it.
+  // This and the referrer are cut, never refused: an ad's URL can be longer, and
+  // the visitor cannot fix it.
   const sentFrom = str(body.sourceUrl);
   const sourceUrl = sentFrom.slice(0, MAX_LEN.sourceUrl);
   const name = str(body.name);
@@ -186,7 +187,7 @@ export const POST: RequestHandler = async ({ request, fetch, url, getClientAddre
   // For the CRM sync only: the referrer and the survey whose field ids the
   // answers are keyed by. Both are advisory — a missing survey id falls back to
   // the default, and a missing referrer just shortens the attribution note.
-  const referrer = str(body.referrer);
+  const referrer = str(body.referrer).slice(0, MAX_LEN.referrer);
   const surveyId = str(body.surveyId) || DEFAULT_INQUIRY_SURVEY_ID;
   // The industry page's uid. Fills utm_campaign when the visitor arrived with
   // none, and is recorded as the CRM's `funnel` value either way.
@@ -236,7 +237,6 @@ export const POST: RequestHandler = async ({ request, fetch, url, getClientAddre
     step.length > MAX_LEN.step ||
     name.length > MAX_LEN.name ||
     phone.length > MAX_LEN.phone ||
-    referrer.length > MAX_LEN.referrer ||
     surveyId.length > MAX_LEN.surveyId ||
     campaign.length > MAX_LEN.campaign ||
     answersChars > MAX_ANSWERS_TOTAL
@@ -366,7 +366,8 @@ export const POST: RequestHandler = async ({ request, fetch, url, getClientAddre
     body.testMode !== true && isApplication
       ? sendLead({
           tag: body.metaLead,
-          sourceUrl,
+          // Uncut: Meta's click id is read from it, and half of one is wrong.
+          sourceUrl: sentFrom,
           url,
           userAgent,
           clientIp,
