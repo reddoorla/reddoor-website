@@ -3003,7 +3003,7 @@ The deploy preview's picks matched the function's on all 44 pages, and the cards
 
 Usage: $6.35, 1702/58933 tokens, 7921434/587353 cache, rate limit allowed (read before landing).
 
-## 2026-12-24 — Checkout no longer cites policies that do not exist (`claude/r10-checkout-sentence`)
+## 2026-12-24 — Checkout no longer cites policies that do not exist (#503, `claude/r10-checkout-sentence`)
 
 Checkout told the buyer "By placing your order, you agree to Reddoor Creative's privacy notice and conditions of use." Neither exists: `/privacy`, `/privacy-policy` and `/terms` answered 404 again today. The operator's call was to remove the sentence now. The two pages are queued, and their wording is Reddoor's own, with Erik and Tim.
 
@@ -3012,3 +3012,5 @@ Checkout told the buyer "By placing your order, you agree to Reddoor Creative's 
 The test renders both steps with Place Order on them and fails if either cites a policy. When the pages exist and the sentence comes back with links, that test is the one to change.
 
 The live step was checked by render only. Opening it on a deployed copy starts a real Stripe checkout session, because previews carry the live keys (F08-26). The screenshots are of the keyless review page, from a local server.
+
+Usage: not readable (the session's first turn was still running).
