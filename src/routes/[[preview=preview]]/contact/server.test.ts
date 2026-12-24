@@ -30,7 +30,7 @@ vi.mock("$lib/prismicio", () => ({ createClient: () => ({}) }));
 const { actions } = await import("./+page.server");
 
 let resend: ReturnType<typeof vi.fn<typeof fetch>>;
-async function send(over: Record<string, string> = {}) {
+async function send(over: Record<string, string> = {}, query = "") {
   const form = new FormData();
   const fields = {
     name: "Ada Lovelace",
@@ -43,7 +43,7 @@ async function send(over: Record<string, string> = {}) {
     ...over,
   };
   for (const [k, v] of Object.entries(fields)) if (v) form.set(k, v);
-  const url = new URL("https://reddoorla.com/contact");
+  const url = new URL(`https://reddoorla.com/contact${query}`);
   const result = await actions.default({
     request: new Request(url, { method: "POST", body: form }),
     fetch: resend,
@@ -75,7 +75,9 @@ describe("the contact form", () => {
       utm: "utm_source=ig",
       extra: { source: { landingPage: "/medtech" } },
     });
-    expect(await send({ source: "{not json" })).toEqual({ success: true });
+    // Without JavaScript the page's own query is all there is.
+    expect(await send({ source: "{not json" }, "?utm_source=mail")).toEqual({ success: true });
+    expect(submitToIngest.mock.lastCall![0].payload.utm).toBe("utm_source=mail");
   });
 
   it("does not thank a visitor whose message had no token: it is stored as spam and emails nobody", async () => {

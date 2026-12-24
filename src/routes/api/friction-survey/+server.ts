@@ -179,7 +179,7 @@ export const POST: RequestHandler = async ({ request, fetch, url, getClientAddre
     );
   }
 
-  const from = leadSource(body.source, sourceUrl);
+  const from = leadSource(body.source, str(body.sourceUrl));
   const ingest = await submitToIngest({
     url: env.FORMS_INGEST_URL,
     token: env.FORMS_INGEST_TOKEN,
@@ -195,7 +195,7 @@ export const POST: RequestHandler = async ({ request, fetch, url, getClientAddre
       firstName,
       message,
       sourceUrl: source,
-      ...(from.utm ? { utm: from.utm } : {}),
+      utm: from.utm,
       extra: {
         ...from.extra,
         survey: "brand-friction",

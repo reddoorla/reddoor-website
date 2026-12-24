@@ -177,7 +177,9 @@ export const POST: RequestHandler = async ({ request, fetch, url, getClientAddre
   const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
   const email = str(body.email);
   const step = str(body.step);
-  const sourceUrl = str(body.sourceUrl);
+  // Cut, never refused: an ad's URL can be longer, and the visitor cannot fix it.
+  const sentFrom = str(body.sourceUrl);
+  const sourceUrl = sentFrom.slice(0, MAX_LEN.sourceUrl);
   const name = str(body.name);
   const phone = str(body.phone);
   const smsConsent = body.smsConsent === true;
@@ -232,7 +234,6 @@ export const POST: RequestHandler = async ({ request, fetch, url, getClientAddre
   if (
     email.length > MAX_LEN.email ||
     step.length > MAX_LEN.step ||
-    sourceUrl.length > MAX_LEN.sourceUrl ||
     name.length > MAX_LEN.name ||
     phone.length > MAX_LEN.phone ||
     referrer.length > MAX_LEN.referrer ||
@@ -299,7 +300,7 @@ export const POST: RequestHandler = async ({ request, fetch, url, getClientAddre
     );
   }
 
-  const from = leadSource(body.source, sourceUrl);
+  const from = leadSource(body.source, sentFrom);
   const result = await submitToIngest({
     url: env.FORMS_INGEST_URL,
     token: env.FORMS_INGEST_TOKEN,
@@ -316,6 +317,7 @@ export const POST: RequestHandler = async ({ request, fetch, url, getClientAddre
       ...(phone ? { phone } : {}),
       message,
       sourceUrl: sourceUrl || `${url.origin}${url.pathname}`,
+      utm: from.utm,
       // Structured copy of the same answers, for anything downstream that
       // would rather not parse the message back apart. `composedMessage` tells
       // central ingest that this endpoint wrote `message` from a template, not
@@ -325,7 +327,6 @@ export const POST: RequestHandler = async ({ request, fetch, url, getClientAddre
       // spam (2026-11-03). Ingest honours the flag only on a site that requires
       // Turnstile, with a token that passed on this site's own host, and then
       // scans `visitorText` (see visitorTextOf) instead of the whole message.
-      ...(from.utm ? { utm: from.utm } : {}),
       extra: {
         ...from.extra,
         ...(isApplication ? { answers, smsConsent } : {}),

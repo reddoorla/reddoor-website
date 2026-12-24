@@ -790,6 +790,14 @@ it("stores where the visitor came from, at the email step and with the answers",
   }
 });
 
+it("takes an inquiry from a page whose URL is long, and the campaign from it", async () => {
+  const sourceUrl = `https://reddoorla.com/medtech?utm_source=mail&x=${"x".repeat(600)}`;
+  expect((await call({ email: "ann@example.com", ts: OLD_TS(), sourceUrl })).status).toBe(200);
+  const { payload } = submitToIngest.mock.lastCall![0];
+  expect(payload.utm).toBe("utm_source=mail");
+  expect(payload.sourceUrl).toBe(sourceUrl.slice(0, 500));
+});
+
 // Each of these used to be a log line and nothing else.
 describe("an inquiry that did not get all the way through", () => {
   const application = (over: Body = {}): Body => ({
