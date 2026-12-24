@@ -216,6 +216,9 @@ export const POST: RequestHandler = async ({ request, fetch, url, getClientAddre
       url: env.FORMS_INGEST_URL,
       token: env.FORMS_INGEST_TOKEN,
       fetch,
+      // The call is already booked and the visitor is waiting to be told: the
+      // package's 20s is too long to hold that back.
+      timeoutMs: 8_000,
       payload: {
         // Central ingest refuses a form type it does not know, and it knows no
         // "booking": sent as one, every booking was dropped (B02-02). A booked
@@ -226,12 +229,15 @@ export const POST: RequestHandler = async ({ request, fetch, url, getClientAddre
         ...(phone ? { phone } : {}),
         // No top-level `email`: ingest answers one with "Thanks for your
         // inquiry", and the CRM has already sent this visitor a confirmation of
-        // the call. The address is in `booker_email` and in the message instead.
-        message: `Intro call booked for ${appointment.data.startTime}.\nEmail: ${email}`,
+        // the call. The address is in `booker` below instead.
+        message: `Intro call booked for ${appointment.data.startTime}.`,
         sourceUrl: sourceUrl || `${url.origin}${url.pathname}`,
         extra: {
           kind: "booking",
-          booker_email: email,
+          // Nested, as `crm` is: ingest's spam score reads the message and every
+          // top-level string as something the visitor typed. There, an address like
+          // info@brndstrtgy-group.com scores 55 of the 50 that buckets.
+          booker: { email },
           startTime: appointment.data.startTime,
           // Carried so the team notification says which zone the visitor read
           // the time in. `startTime` is absolute and unambiguous; the human
@@ -239,9 +245,7 @@ export const POST: RequestHandler = async ({ request, fetch, url, getClientAddre
           ...(timezone ? { timezone } : {}),
           // The join keys back to the CRM. Free to record here because booking
           // is CRM-FIRST: the contact must exist before an appointment can
-          // reference it. Nested because ingest's spam score reads every
-          // top-level string as something the visitor typed, and a random id
-          // can score as keyboard mash.
+          // reference it.
           crm: {
             appointmentId: appointment.data.appointmentId,
             contactId: contact.data.contactId,

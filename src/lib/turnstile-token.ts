@@ -6,17 +6,25 @@ import { waitForToken, type TokenWidget } from "$lib/friction-score/token-wait";
  * token when it submits. `mount` renders the widget and returns its teardown;
  * `take` hands over the token and resets the widget, because a token verifies
  * once. The wait's own rules are in token-wait.ts.
+ *
+ * `onchallenge` hears when Cloudflare starts asking the visitor to click
+ * (true) and when a token has answered it (false).
  */
-export function turnstileTokens(load: () => Promise<TurnstileApi> = loadTurnstile) {
+export function turnstileTokens(
+  onchallenge: (asking: boolean) => void = () => {},
+  load: () => Promise<TurnstileApi> = loadTurnstile,
+) {
   const w: TokenWidget = { token: "", down: true, challenged: false, generation: 0, open: false };
   let reset = () => {};
+  let show = () => {};
+  /** A submit is waiting on this widget. */
+  let waiting = false;
+  function challenged(asking: boolean) {
+    w.challenged = asking;
+    onchallenge(asking);
+  }
 
   return {
-    /** Cloudflare is asking the visitor to click, and they have not yet. */
-    get challenged() {
-      return w.challenged;
-    },
-
     mount(
       el: HTMLElement,
       sitekey: string,
@@ -24,7 +32,8 @@ export function turnstileTokens(load: () => Promise<TurnstileApi> = loadTurnstil
     ): () => void {
       let cancelled = false;
       let remove = () => {};
-      Object.assign(w, { token: "", down: false, challenged: false, open: true });
+      show = () => el.scrollIntoView({ block: "nearest" });
+      Object.assign(w, { token: "", down: false, open: true });
       load()
         .then((turnstile) => {
           if (cancelled) return;
@@ -35,11 +44,14 @@ export function turnstileTokens(load: () => Promise<TurnstileApi> = loadTurnstil
             size:
               appearance === "always" ? "normal" : el.clientWidth < 300 ? "compact" : "flexible",
             callback: (token) => {
-              Object.assign(w, { token, down: false, challenged: false });
+              Object.assign(w, { token, down: false });
+              challenged(false);
             },
             "before-interactive-callback": () => {
-              Object.assign(w, { challenged: true, down: false });
-              if (appearance === "interaction-only") el.scrollIntoView({ block: "nearest" });
+              w.down = false;
+              challenged(true);
+              // Only under a submit: before one, the visitor may be typing.
+              if (waiting) show();
             },
             "expired-callback": () => {
               w.token = "";
@@ -78,8 +90,10 @@ export function turnstileTokens(load: () => Promise<TurnstileApi> = loadTurnstil
       return () => {
         cancelled = true;
         reset = () => {};
-        Object.assign(w, { token: "", challenged: false, open: false });
+        show = () => {};
+        Object.assign(w, { token: "", open: false });
         w.generation++;
+        if (w.challenged) challenged(false);
         remove();
       };
     },
@@ -87,7 +101,10 @@ export function turnstileTokens(load: () => Promise<TurnstileApi> = loadTurnstil
     /** The token, `undefined` when the widget cannot mint one, or `null` when
      *  the wait was cut short. See waitForToken. */
     async take(opts: { waitMs: number; capMs: number }): Promise<string | undefined | null> {
+      waiting = true;
+      if (w.challenged) show();
       const token = await waitForToken(w, opts);
+      waiting = false;
       if (token) reset();
       return token;
     },

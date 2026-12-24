@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { resetAlertLimit } from "$lib/server/lead-alert";
 import { resetLeadLimit } from "$lib/server/leadLimit";
 
 // The e2e suite stubs /api/inquiry wholesale, so the handler's own logic —
@@ -20,6 +21,7 @@ const metaEnv = vi.hoisted(() => ({
 vi.mock("$app/env/private", () => ({
   FORMS_INGEST_URL: "https://ingest.test/api/forms/reddoor",
   FORMS_INGEST_TOKEN: "test-token",
+  RESEND_API_KEY: "re_test",
   get CRM_FUNNEL_ACTIVE_TOKEN() {
     return metaEnv.CRM_FUNNEL_ACTIVE_TOKEN;
   },
@@ -113,6 +115,7 @@ const lastPayload = () =>
 
 beforeEach(() => {
   resetLeadLimit();
+  resetAlertLimit();
   getByUID.mockReset();
   getByUID.mockRejectedValue(new Error("no such document"));
   submitToIngest.mockReset();
@@ -761,5 +764,60 @@ describe("Meta Lead (Conversions API)", () => {
     expect(JSON.parse(String((graphCalls()[0][1] as RequestInit).body)).test_event_code).toBe(
       "TEST12345",
     );
+  });
+});
+
+// Each of these used to be a log line and nothing else.
+describe("an inquiry that did not get all the way through", () => {
+  const application = (over: Body = {}): Body => ({
+    email: "ann@example.com",
+    name: "Ann Example",
+    phone: "(310) 555-0123",
+    answers: [{ label: "Problems", value: "Outdated materials" }],
+    turnstileToken: "0.tok",
+    ts: OLD_TS(),
+    ...over,
+  });
+  const alerts = () =>
+    graph.mock.calls
+      .filter(([u]) => u === "https://api.resend.com/emails")
+      .map(([, init]) => String(JSON.parse(String((init as RequestInit).body)).text));
+
+  it("emails Reddoor everything the visitor sent when the store refuses it", async () => {
+    submitToIngest.mockResolvedValue({ ok: false, status: 500, error: "boom" });
+    const { status } = await call(application());
+    expect(status).toBe(502);
+    expect(alerts()).toHaveLength(1);
+    for (const kept of ["ann@example.com", "Ann Example", "(310) 555-0123", "Outdated materials"]) {
+      expect(alerts()[0]).toContain(kept);
+    }
+  });
+
+  it("emails Reddoor when the CRM does not take a stored inquiry", async () => {
+    metaEnv.CRM_FUNNEL_ACTIVE_TOKEN = "crm-token";
+    crm.application.mockResolvedValueOnce({ ok: false, status: 500, error: "down" } as never);
+    const { status } = await call(application());
+    expect(status).toBe(200);
+    expect(alerts()).toHaveLength(1);
+    expect(alerts()[0]).toMatch(/^This inquiry is in the submissions store, but the CRM/);
+  });
+
+  it("names what the CRM left out when it saved only the contact", async () => {
+    metaEnv.CRM_FUNNEL_ACTIVE_TOKEN = "crm-token";
+    crm.application.mockResolvedValueOnce({
+      ok: true,
+      data: { contactId: "c1", taggedOk: true, opportunityOk: false, noteOk: false },
+    } as never);
+    await call(application());
+    expect(alerts()).toHaveLength(1);
+    expect(alerts()[0]).toMatch(/Missing: opportunity, note\./);
+  });
+
+  it("sends nothing for one that did, or for the fleet's probe", async () => {
+    metaEnv.CRM_FUNNEL_ACTIVE_TOKEN = "crm-token";
+    await call(application());
+    submitToIngest.mockResolvedValue({ ok: false, status: 500, error: "boom" });
+    await call(application({ testMode: true }));
+    expect(alerts()).toEqual([]);
   });
 });

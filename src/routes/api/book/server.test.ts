@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { SUBMISSION_FORM_TYPES } from "@reddoorla/maintenance/forms";
+import { resetAlertLimit } from "$lib/server/lead-alert";
 
 // The booking handler's own logic runs nowhere else — the smoke suite stubs
 // /api/book wholesale. This drives it directly against a fetch stub standing in
@@ -10,6 +11,7 @@ vi.mock("$app/env/private", () => ({
   CRM_FUNNEL_ACTIVE_TOKEN: "crm-token",
   FORMS_INGEST_URL: "https://ingest.test/api/forms/reddoor",
   FORMS_INGEST_TOKEN: "test-token",
+  RESEND_API_KEY: "re_test",
 }));
 vi.mock("@reddoorla/maintenance/forms", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@reddoorla/maintenance/forms")>();
@@ -297,12 +299,15 @@ describe("the booking's row in Reddoor's store", () => {
       phone: "(310) 555-0101",
       extra: {
         kind: "booking",
-        booker_email: "pat@example.com",
+        // What ingest's duplicate scan reads instead of the message, which is
+        // the same for everyone booking the same time.
+        composedMessage: true,
+        visitorText: "Pat Buyer",
+        booker: { email: "pat@example.com" },
         startTime: "2026-08-21T15:30:00Z",
         crm: { appointmentId: "appt_1", contactId: "contact_1" },
       },
     });
-    expect(String(sent().message)).toContain("pat@example.com");
   });
 
   it("carries the Turnstile token, without which the row is spam and nobody is told", async () => {
@@ -315,6 +320,24 @@ describe("the booking's row in Reddoor's store", () => {
     const { fetchStub } = crm();
     await call(real(), fetchStub);
     expect(sent()).not.toHaveProperty("email");
+  });
+
+  // Ingest's spam score reads the message and every top-level string in `extra`
+  // as typed by the visitor, where an unusual domain or a random id adds up.
+  it("keeps the address and the CRM's ids out of what ingest scores as typed", async () => {
+    const { fetchStub } = crm();
+    await call(real(), fetchStub);
+    const { extra, message } = sent() as { extra: Record<string, unknown>; message: string };
+    const scored = [message, ...Object.values(extra).filter((v) => typeof v === "string")].join(
+      " ",
+    );
+    expect(scored).not.toMatch(/pat@example\.com|appt_1|contact_1/);
+  });
+
+  it("drops a token no browser could have been given, and still sends the row", async () => {
+    const { fetchStub } = crm();
+    await call({ ...real(), turnstileToken: "x".repeat(2049) }, fetchStub);
+    expect(sent()._meta).not.toHaveProperty("turnstileToken");
   });
 
   it("is still sent when the page could not get a token", async () => {
@@ -330,5 +353,39 @@ describe("the booking's row in Reddoor's store", () => {
     const { fetchStub } = crm({ appointmentStatus: 422 });
     await call(real(), fetchStub);
     expect(submitToIngest).not.toHaveBeenCalled();
+  });
+});
+
+// The call is booked whatever the store does, so the visitor hears success. The
+// person who has to notice a missing row is at Reddoor.
+describe("a booking the store did not take cleanly", () => {
+  const real = () => ({ ...BOOKING(), testMode: false, turnstileToken: "tok-1" });
+  const alerts = (calls: Call[]) => calls.filter((c) => c.url === "https://api.resend.com/emails");
+  beforeEach(() => resetAlertLimit());
+
+  it("emails Reddoor the booking when the store refuses it", async () => {
+    submitToIngest.mockResolvedValue({ ok: false, status: 500, error: "boom" });
+    const { fetchStub, calls } = crm();
+    const { status, json } = await call(real(), fetchStub);
+    expect(status).toBe(200);
+    expect(json.success).toBe(true);
+    expect(alerts(calls)).toHaveLength(1);
+    expect(alerts(calls)[0].body.to).toEqual(["info@reddoorla.com"]);
+    expect(String(alerts(calls)[0].body.text)).toMatch(
+      /did not take the booking[^]*pat@example\.com/,
+    );
+  });
+
+  it("emails Reddoor when there was no token, so the row is in the spam bucket", async () => {
+    const { fetchStub, calls } = crm();
+    await call({ ...real(), turnstileToken: undefined }, fetchStub);
+    expect(alerts(calls)).toHaveLength(1);
+    expect(String(alerts(calls)[0].body.text)).toMatch(/filed the booking as spam/);
+  });
+
+  it("sends nothing extra for a booking that was stored with its token", async () => {
+    const { fetchStub, calls } = crm();
+    await call(real(), fetchStub);
+    expect(alerts(calls)).toHaveLength(0);
   });
 });

@@ -2,10 +2,9 @@
   import ContentWidth from "$lib/components/ContentWidth/ContentWidth.svelte";
   import { animateIn as anim } from "$lib/actions/animateIn";
   import { enhance } from "$app/forms";
-  import type { SubmitFunction } from "@sveltejs/kit";
   import * as env from "$app/env/public";
   import { turnstileTokens } from "$lib/turnstile-token";
-  import type { PageData, ActionData } from "./$types";
+  import type { PageData, ActionData, SubmitFunction } from "./$types";
 
   let { data, form }: { data: PageData; form: ActionData } = $props();
   let submitting = $state(false);
@@ -19,7 +18,11 @@
 
   // The submit waits for a token: without one, central ingest stores the message
   // as spam and emails nobody, and the action tells the visitor to email instead.
-  const tokens = turnstileTokens();
+  let challenged = false;
+  const tokens = turnstileTokens((asking) => {
+    challenged = asking;
+    if (!asking) checkError = "";
+  });
   const TOKEN_WAIT = { waitMs: 15_000, capMs: 20_000 };
   let checkError = $state("");
 
@@ -34,7 +37,7 @@
     checkError = "";
     // The fleet's probe submits from a headless browser that gets no token.
     if (turnstileSiteKey && formData.get("testMode") !== "true") {
-      const token = tokens.challenged ? null : await tokens.take(TOKEN_WAIT);
+      const token = challenged ? null : await tokens.take(TOKEN_WAIT);
       if (token === null) {
         cancel();
         submitting = false;

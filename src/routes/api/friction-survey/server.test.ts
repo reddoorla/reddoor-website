@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { resetAlertLimit } from "$lib/server/lead-alert";
 import { LOW_ANSWER_TELLS } from "$lib/server/friction-survey-notes";
 
 // The handler run directly, as /api/inquiry's test does: submitToIngest and
@@ -12,6 +13,7 @@ const env = vi.hoisted(() => ({
 vi.mock("$app/env/private", () => ({
   FORMS_INGEST_URL: "https://ingest.test/api/forms/reddoor",
   FORMS_INGEST_TOKEN: "test-token",
+  RESEND_API_KEY: "re_test",
   get META_CAPI_ACCESS_TOKEN() {
     return env.META_CAPI_ACCESS_TOKEN;
   },
@@ -59,7 +61,7 @@ function valid(over: Record<string, unknown> = {}) {
   };
 }
 
-async function post(body: unknown) {
+async function post(body: unknown, fetchFn: typeof fetch = fetch) {
   const request = new Request("https://reddoorla.com/api/friction-survey", {
     method: "POST",
     headers: { "content-type": "application/json", "user-agent": "test" },
@@ -67,7 +69,7 @@ async function post(body: unknown) {
   });
   const res = await POST({
     request,
-    fetch,
+    fetch: fetchFn,
     url: new URL(request.url),
     getClientAddress: () => "203.0.113.9",
     cookies: { get: () => undefined },
@@ -294,5 +296,29 @@ describe("Meta Lead (Conversions API)", () => {
 
   it("sends nothing from a page off the funnel", async () => {
     expect(await lead({ sourceUrl: "https://reddoorla.com/" })).toHaveLength(0);
+  });
+});
+
+describe("a survey that did not get all the way through", () => {
+  const resend = () => vi.fn<typeof fetch>(async () => new Response("{}", { status: 200 }));
+  const texts = (f: ReturnType<typeof resend>) =>
+    f.mock.calls.map(([, init]) => String(JSON.parse(String(init?.body)).text));
+  beforeEach(() => resetAlertLimit());
+
+  it("emails Reddoor the survey when the store refuses it", async () => {
+    submitToIngest.mockResolvedValueOnce({ ok: false, status: 500, error: "boom" });
+    const f = resend();
+    expect((await post(valid(), f)).status).toBe(502);
+    expect(texts(f)).toHaveLength(1);
+    expect(texts(f)[0]).toMatch(/ada@example\.com[^]*Lovelace Medical/);
+  });
+
+  it("emails Reddoor when the CRM does not take it", async () => {
+    env.CRM_FUNNEL_ACTIVE_TOKEN = "crm-token";
+    crm.upsert.mockResolvedValueOnce({ ok: false, status: 500, error: "down" } as never);
+    const f = resend();
+    expect((await post(valid(), f)).status).toBe(200);
+    expect(texts(f)).toHaveLength(1);
+    expect(texts(f)[0]).toMatch(/the CRM did not take it/);
   });
 });
