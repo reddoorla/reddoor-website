@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { resetAlertLimit } from "$lib/server/lead-alert";
 import { LOW_ANSWER_TELLS } from "$lib/server/friction-survey-notes";
 
 // The handler run directly, as /api/inquiry's test does: submitToIngest and
@@ -9,9 +10,15 @@ const env = vi.hoisted(() => ({
   CRM_FUNNEL_ACTIVE_TOKEN: undefined as string | undefined,
   META_CAPI_ACCESS_TOKEN: undefined as string | undefined,
 }));
+const ingest = vi.hoisted(() => ({
+  url: "https://ingest.test/api/forms/reddoor" as string | undefined,
+}));
 vi.mock("$app/env/private", () => ({
-  FORMS_INGEST_URL: "https://ingest.test/api/forms/reddoor",
+  get FORMS_INGEST_URL() {
+    return ingest.url;
+  },
   FORMS_INGEST_TOKEN: "test-token",
+  RESEND_API_KEY: "re_test",
   get META_CAPI_ACCESS_TOKEN() {
     return env.META_CAPI_ACCESS_TOKEN;
   },
@@ -59,7 +66,9 @@ function valid(over: Record<string, unknown> = {}) {
   };
 }
 
-async function post(body: unknown) {
+const noNetwork: typeof fetch = async () => new Response("{}", { status: 200 });
+
+async function post(body: unknown, fetchFn: typeof fetch = noNetwork) {
   const request = new Request("https://reddoorla.com/api/friction-survey", {
     method: "POST",
     headers: { "content-type": "application/json", "user-agent": "test" },
@@ -67,7 +76,7 @@ async function post(body: unknown) {
   });
   const res = await POST({
     request,
-    fetch,
+    fetch: fetchFn,
     url: new URL(request.url),
     getClientAddress: () => "203.0.113.9",
     cookies: { get: () => undefined },
@@ -283,6 +292,15 @@ describe("Meta Lead (Conversions API)", () => {
     expect(ev).toMatchObject({ event_name: "Lead", event_id: EVENT_ID });
   });
 
+  it("gives Meta the whole click id from a page URL too long to store", async () => {
+    const clickId = "Cl1ck".repeat(30);
+    const calls = await lead({
+      sourceUrl: `https://reddoorla.com/friction-score?x=${"y".repeat(450)}&fbclid=${clickId}`,
+    });
+    const { user_data } = JSON.parse(String(calls[0][1]?.body)).data[0];
+    expect(user_data.fbc.endsWith(`.${clickId}`)).toBe(true);
+  });
+
   it("sends nothing without an accepted consent tag", async () => {
     expect(await lead({ metaLead: undefined })).toHaveLength(0);
     expect(await lead({ metaLead: { eventId: EVENT_ID, consent: "rejected" } })).toHaveLength(0);
@@ -294,5 +312,69 @@ describe("Meta Lead (Conversions API)", () => {
 
   it("sends nothing from a page off the funnel", async () => {
     expect(await lead({ sourceUrl: "https://reddoorla.com/" })).toHaveLength(0);
+  });
+});
+
+it("stores where the visitor came from", async () => {
+  await post(valid({ source: { landingPage: "/", utm: "gclid=abc" } }));
+  expect(submitToIngest.mock.calls[0][0].payload).toMatchObject({
+    utm: "gclid=abc",
+    extra: { survey: "brand-friction", source: { landingPage: "/" } },
+  });
+  await post(valid());
+  expect(submitToIngest.mock.lastCall![0].payload.utm).toBe("utm_source=ig");
+});
+
+describe("a survey that did not get all the way through", () => {
+  const resend = () => vi.fn<typeof fetch>(async () => new Response("{}", { status: 200 }));
+  const texts = (f: ReturnType<typeof resend>) =>
+    f.mock.calls.map(([, init]) => String(JSON.parse(String(init?.body)).text));
+  beforeEach(() => resetAlertLimit());
+
+  it("emails Reddoor the survey when the store refuses it", async () => {
+    submitToIngest.mockResolvedValueOnce({ ok: false, status: 500, error: "boom" });
+    const f = resend();
+    expect((await post(valid(), f)).status).toBe(502);
+    expect(texts(f)).toHaveLength(1);
+    expect(texts(f)[0]).toMatch(/ada@example\.com[^]*Lovelace Medical/);
+  });
+
+  it("emails Reddoor when the site has no store to send it to", async () => {
+    const url = ingest.url;
+    ingest.url = undefined;
+    const f = resend();
+    const { status } = await post(valid(), f);
+    ingest.url = url;
+    expect(status).toBe(500);
+    expect(texts(f)).toHaveLength(1);
+  });
+
+  it("emails Reddoor when the CRM does not take it", async () => {
+    env.CRM_FUNNEL_ACTIVE_TOKEN = "crm-token";
+    crm.upsert.mockResolvedValueOnce({ ok: false, status: 500, error: "down" } as never);
+    const f = resend();
+    expect((await post(valid(), f)).status).toBe(200);
+    expect(texts(f)).toHaveLength(1);
+    expect(texts(f)[0]).toMatch(/the CRM did not take it/);
+
+    crm.upsert.mockResolvedValueOnce({ ok: true, data: { contactId: "" } } as never);
+    await post(valid(), f);
+    expect(texts(f)).toHaveLength(2);
+  });
+
+  it("names what the CRM left out when it saved only the contact", async () => {
+    env.CRM_FUNNEL_ACTIVE_TOKEN = "crm-token";
+    crm.note.mockResolvedValueOnce({ ok: false, status: 500, error: "x" } as never);
+    const f = resend();
+    await post(valid(), f);
+    expect(texts(f)).toHaveLength(1);
+    expect(texts(f)[0]).toMatch(/Missing: note\./);
+  });
+
+  it("sends nothing for the fleet's probe", async () => {
+    submitToIngest.mockResolvedValueOnce({ ok: false, status: 500, error: "boom" });
+    const f = resend();
+    await post(valid({ testMode: true }), f);
+    expect(f).not.toHaveBeenCalled();
   });
 });

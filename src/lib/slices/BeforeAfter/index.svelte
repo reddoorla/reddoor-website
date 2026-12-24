@@ -6,7 +6,14 @@
   import { resolvePadding } from "$lib/utils/slicePadding";
   import handleIcon from "$lib/assets/icons/before-after/handle.svg";
   import type { BeforeAfterSlice } from "../../../../prismicio-types";
-  import { START_POSITION, positionFromKey, positionFromPointer, valueText } from "./position";
+  import {
+    START_POSITION,
+    easeGap,
+    gapAfterDrag,
+    positionFromKey,
+    positionFromPointer,
+    valueText,
+  } from "./position";
 
   let { slice }: { slice: BeforeAfterSlice } = $props();
 
@@ -17,6 +24,11 @@
   const SLOP: number = 6;
 
   let position: number = $state(START_POSITION);
+  // How far the drawn divider still is from `position`. Only this eases; a drag
+  // can use it up but never add to it.
+  let gap: number = $state(0);
+  let glideFrame: number | null = null;
+  let glideTime: number = 0;
   let dragging: boolean = $state(false);
   let activePointer: number | null = null;
   let pressStart: { x: number; y: number } | null = null;
@@ -24,6 +36,7 @@
   let box: HTMLDivElement | undefined = $state();
   let handle: HTMLDivElement | undefined = $state();
 
+  const shownPosition: number = $derived(position + gap);
   const pad = $derived(resolvePadding(slice.primary));
   const hasBoth: boolean = $derived(
     isFilled.image(slice.primary.before_image) && isFilled.image(slice.primary.after_image),
@@ -34,18 +47,51 @@
     slice.primary.handle_height === "middle" ? HANDLE_MIDDLE : HANDLE_LOW,
   );
 
-  function moveTo(clientX: number): void {
-    if (!box) return;
+  function pointerPosition(clientX: number): number {
+    if (!box) return position;
     const rect: DOMRect = box.getBoundingClientRect();
-    position = positionFromPointer(clientX, rect.left, rect.width);
+    return positionFromPointer(clientX, rect.left, rect.width);
   }
+
+  function stopGlide(): void {
+    if (glideFrame !== null) cancelAnimationFrame(glideFrame);
+    glideFrame = null;
+  }
+
+  function jumpTo(next: number): void {
+    stopGlide();
+    gap = 0;
+    position = next;
+  }
+
+  function onGlideFrame(now: number): void {
+    gap = easeGap(gap, now - glideTime);
+    glideTime = now;
+    glideFrame = gap === 0 ? null : requestAnimationFrame(onGlideFrame);
+  }
+
+  function glideTo(next: number): void {
+    const from: number = shownPosition;
+    jumpTo(next);
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    gap = from - next;
+    glideTime = performance.now();
+    glideFrame = requestAnimationFrame(onGlideFrame);
+  }
+
+  function dragTo(next: number): void {
+    gap = gapAfterDrag(gap, next - position);
+    position = next;
+  }
+
+  $effect(() => stopGlide);
 
   function beginDrag(event: PointerEvent): void {
     box?.setPointerCapture(event.pointerId);
     dragging = true;
     pressStart = null;
     dragStartPosition = position;
-    moveTo(event.clientX);
+    glideTo(pointerPosition(event.clientX));
   }
 
   // Focus follows a finished drag, never a started one: the browser may still
@@ -80,7 +126,7 @@
       return;
     }
     if (dragging) {
-      moveTo(event.clientX);
+      dragTo(pointerPosition(event.clientX));
       return;
     }
     if (!pressStart) return;
@@ -92,7 +138,7 @@
 
   function onPointerUp(event: PointerEvent): void {
     if (event.pointerId !== activePointer) return;
-    if (pressStart) moveTo(event.clientX);
+    if (pressStart) glideTo(pointerPosition(event.clientX));
     if (dragging) focusHandle();
     if (box?.hasPointerCapture(event.pointerId)) box.releasePointerCapture(event.pointerId);
     reset();
@@ -101,15 +147,15 @@
   function onPointerCancel(event: PointerEvent): void {
     if (event.pointerId !== activePointer) return;
     // The browser took the touch for a scroll: put the divider back.
-    if (dragging) position = dragStartPosition;
+    if (dragging) jumpTo(dragStartPosition);
     reset();
   }
 
   function onKeyDown(event: KeyboardEvent): void {
-    const next: number | null = positionFromKey(event.key, position);
+    const next: number | null = positionFromKey(event.key, shownPosition);
     if (next === null) return;
     event.preventDefault();
-    position = next;
+    jumpTo(next);
   }
 </script>
 
@@ -129,7 +175,7 @@
             class="relative w-full aspect-[1018/876] overflow-clip select-none touch-pan-y {dragging
               ? 'cursor-grabbing'
               : 'cursor-ew-resize'}"
-            style:--ba-position="{position}%"
+            style:--ba-position="{shownPosition}%"
             style:--ba-handle-y={handleY}
             onpointerdown={onPointerDown}
             onpointermove={onPointerMove}

@@ -2926,3 +2926,169 @@ Filed: #489 and #490.
 **Not done here: the Roalson content.** `reddoor-la` has no Roalson Interests document (53 `project` documents, none of them Roalson), which is why its page 404s. The slice model also reaches Prismic only at the staging→main promotion. How to stage it is with the operator: the workspace's `decisions/2026-12-22-0404-p-before-after-roalson-content.md`. The white AFTER label on Tim's taupe has a contrast of 2.26:1. That is with him as a design call, and an editor can set a darker colour per slice.
 
 Usage: not readable (get_session returned no usage figures).
+
+## 2026-12-22 — A light caption option on `screen_width_image` (#493, `claude/caption-colour-screen-width-image`)
+
+The slice drew its caption only in black. Tim's Roalson frame sets "New Branding / Current and Custom" on a dark photo of business cards (RD-Portfolio `1257:160`), where black measures about 2:1, so that caption was left empty. `caption_color` is a dark or light choice, with dark for an empty value, so the three captions already published (Revogen's two, Roalson's one) draw as they did.
+
+**A two-way select, not `before_after`'s free colour field.** The rest of that slice's pattern is kept: a `*_color` name, empty means the default, the colour set inline. A free colour would let an editor pick one that nobody has measured against the photo.
+
+**The light colour does not finish the Roalson caption, and that was not expected.** At 1280 and 900 white sits on the concrete, at a median of 10.30:1 and 9.83:1. At 390 the photo is 219px tall but the caption keeps its 16px size and 40px offset, so the second line crosses the white part of a business card, at 1.00:1. No colour fixes a placement problem. No live page shows it, because that caption is empty. It is #494, and it needs a design choice before that caption is filled.
+
+**The first unchanged-page check was wrong, not the page.** Shots of Revogen's pinned slices on staging and on the preview differed by millions of channel values. One staging shot was blank: it was taken before its image had painted. With each slice cloned alone onto the page, its image decoded, and staging also compared with itself as a control, the difference is 0 pixels at 1280, 900 and 390.
+
+**The review's one useful catch was in the test.** It read the first `color:` in the HTML, so it stayed green with the colour on an empty sibling, or as a `background-color`. It now reads the colour of an element still open where the caption text starts, and it accepts `#fff` as well as `#FFFFFF`. A `text-black` utility on the caption's inner paragraph would still get past it, because the unit harness runs no CSS.
+
+Review ran one round on Opus, three lenses: two clean, and one with minors only, folded in. The brief's mutations and the two from the review each turn a test red; the table is in the PR.
+
+**Not done here.** The field reaches Prismic only when `staging` is promoted to `main`. The brief expected the caption to go into the open Roalson release, but the full Roalson page was published from it at 10:19am PT, still tagged `hide`, so the caption now needs a new edit. Figma's red label and 26px serif line are a separate question for Tim.
+
+Usage: $5.48, 1700/35880 tokens, 7363266/537358 cache, rate limit allowed (read before landing).
+
+## 2026-12-22 — The before/after divider glides to a click (#495, `claude/before-after-glide`)
+
+The operator asked for the slider to "lerp to the click instead of snap". A click or tap now eases there; dragging, the keys, a cancelled touch and reduced motion are as they were in #488.
+
+**The first version broke dragging, and its own check passed it.** It blended from where the glide began to the live pointer over 320ms with a cubic ease-out. The brief's trap (press far away, then move) worked, and so did every test. But the blend also damped a drag that had no distance to close: on the deploy preview, a drag from the middle of the handle trailed the pointer by up to 2.51 points, where the old code trailed by 0. The check allowed 3 points and called that a pass. It showed only on reading the number.
+
+**What replaced it: only the gap eases.** The drawn divider is `position + gap`. `position` is the target at once, for the pointer and for `aria-valuenow`; `gap` decays with a 60ms time constant and is zeroed under 0.05 points. A drag away from the divider moves it 1:1, and a drag toward it uses the gap up, then locks on. So the gap can shrink but never grow, the divider cannot leave 0 to 100, and a drag starts with only the distance between the press and the middle of the handle. A plain chasing lerp was not tried: it trails a moving pointer for as long as it moves.
+
+**Measured on the preview** at 1280, 900 and 390: a 30-point click shows 14 or 15 positions in between, is within 1 point after about 220ms and still after about 400ms; pressing 60 points away and dragging steps at most 12.7 points in a frame, against 60 before; a plain drag stays at 0 when pressed on the middle of the handle, and pressed 1.5 points off it peaks at 0.9 while that offset eases out (staging: 0, because it jumps the offset at once). The same script on staging before the change fails the click, tap and press-then-drag checks and passes the rest. Evidence: https://github.com/reddoorla/reddoor-workspace/tree/main/briefs/2026-12-22-before-after-glide
+
+**This suite runs under reduced motion by default, so a motion test proves nothing until it opts out.** Review round 1 found the assertion added to the cancelled-touch test was always true for that reason. The glide tests sit in the nightly tier on Playwright's paused clock, so they step frames instead of racing them. Three other weak assertions were found by mutations that survived: a click at 80% lands at 79.98, so "less than 80" passed with the glide removed.
+
+**Known and left:** pressing an arrow key while a mouse button is held mid-glide makes the next mouse move jump. It did before too, by one key step; now it can be the rest of the glide.
+
+Usage: $6.06, 1149/56912 tokens, 6112142/589262 cache, rate limit allowed (read before review round 2 and landing).
+
+## 2026-12-22 — A per-photo phone crop on `screen_width_image` (#496, `claude/screen-width-phone-crop`)
+
+On phones the photo shrinks and its caption did not. At 390 the Roalson "New Branding" photo was 219px tall and the caption's second line crossed a white business card at 1.00:1 (#494). Asked where the caption should go, the operator answered "can we go a little smaller and change the crop?", and then picked a crop per photo. `phone_crop` is original, 4/3, square or 4/5, with original for an empty value. The caption is now 14px on a 20px line, 20px from the top, on every captioned photo at 767px and below.
+
+With 4/3 at 390, no pixel behind either Roalson caption is below 4.5:1. The lowest is 5.70:1 on "New Branding" and 20.71:1 on "Old Branding". The crop keeps the left edge because the caption sits there: a centred square was worse on both "Old Branding" photos.
+
+**The pin was the hard part.** Revogen's "Old Branding" photo is pinned and the next photo slides over it. Its spacer, sticky offset and pull-up were all inline `100vw * ratio`, one number for every width, and an inline style cannot hold a media query. They now read `--pin`, which a class switches between a wide and a phone value.
+
+**The case that decided the design is a crop on the pinned photo alone.** Revogen's pinned photo at 4/5 is 487.5px tall at 390, and the uncropped photo after it is 419.3px, too short to cover it. Turning the pin off for that pair would have cost the desktop effect, so phones have their own answer: a pin height of 0, which scrolls normally there. The alternative, a pinned pair that ignores the crop, was not smaller, because the second photo would have to look backwards to know it is in a pair. It would also ignore an editor's choice without saying so.
+
+**`sizes` follows the crop.** A 4/3 crop of a 16:9 photo is drawn 134vw wide, so a 3x phone now loads the 1920 file rather than stretching the 1280 one.
+
+Existing pages, staging against the preview, each slice alone: 0 pixels differ at 1280 and 900 on all nine slices. At 390 only the three captions' areas differ. Staging against itself gives 0. The pinned pair holds for its own height at 1280, 900 and 390 with no crop, with 4/3, and with square on both photos.
+
+Two notes for whoever measures this next. Published Revogen pages are prerendered, so an edited field value needs a build or a dev server, not `vite preview`. And Chrome refuses port 4045 (`ERR_UNSAFE_PORT`), which looks like a dead server.
+
+Review ran one round on Opus, three lenses: one clean, two with minors only. The wording ones are folded in. The editor's note about pinning had been put in the crop's placeholder, which Prismic is understood to show only while the field is empty, so it would have been hidden whenever it applied. It is on the `pinned` field now. The unit tests read the values the slice emits, not whether the CSS uses them. That gap is #497.
+
+**Not done here.** The field reaches Prismic only when `staging` is promoted to `main`; one promotion covers #493 and this. The Roalson crops and caption are set after that.
+
+Usage: $5.30, 623/48143 tokens, 6095493/520973 cache, rate limit allowed (read before landing).
+
+## 2026-12-22 — Related projects are picked by industry, then showcase (#498, `claude/related-by-content`)
+
+The operator asked for the two Related Projects to be "more content oriented rather than medium oriented". On the live site GPJ & Reddoor was one of the two on 41 of the 44 public pages, and only 14 different projects were ever shown. The old score added up shared media, weighted by rarity, so a project that ticks many boxes scored high everywhere, and ties went to the newest.
+
+**The brief's model would have published pages.** It asked for a link from `project` to the `industry` type. Those documents are not industries: the three published ones are `/medtech`, `/boise` and `/brand-friction-audit`. Every `industry` document gets a route, a sitemap entry and a share card, so a "Real Estate" one would have been live at `/real-estate`. The operator chose a dropdown on the project instead, and allowed a second one for the projects that span two.
+
+**The order is compared, not summed.** Override, then an industry in common, then a showcase in common, then media and tags, then a hash of the two uids. Each step is read only when the one before it ties, so there are no weights to tune and no pile of shared media can beat an industry. Media are compared as shared over total, so ticking every box no longer helps.
+
+With the confirmed industries, 38 different projects are shown and 78 of 88 cards share an industry with their page (5 before). The most repeated is Texas Organ Sharing Alliance, on 9 pages, because it is one of two projects with a second industry.
+
+**The fields ship empty.** Between the promotion and the release that fills them, showcases and media decide alone. That is already better than before (32 projects shown), but LA County's CEO is on 14 pages.
+
+**Staging and production now agree.** The scoring drops `hide`-tagged projects and showcases itself, even as an override, so staging shows what production will. Two showcases that look like industry groups, `cre-branding-design` and `medical-companies`, are hidden, so they count for nothing.
+
+**Tests that passed by luck.** With a hash deciding ties, a test can be green because one uid happened to land first. "Does not repeat an override" survived its own mutation for that reason. The review found seven more survivors, among them a sort by date, because no fixture had a date, and an exclusion by object identity, because the tests passed the page object that was also in the list; the route never does. The scoring tests now run for five page uids, on a cloned page, with dated fixtures, and all 22 mutations turn one red.
+
+The deploy preview's picks matched the function's on all 44 pages, and the cards are the same size at 1280, 900 and 390. Review ran one round on Opus, three lenses, minors only, folded in. Clipped text on narrow cards predates this: #500.
+
+Usage: $6.35, 1702/58933 tokens, 7921434/587353 cache, rate limit allowed (read before landing).
+
+## 2026-12-24 — Checkout no longer cites policies that do not exist (#503, `claude/r10-checkout-sentence`)
+
+Checkout told the buyer "By placing your order, you agree to Reddoor Creative's privacy notice and conditions of use." Neither exists: `/privacy`, `/privacy-policy` and `/terms` answered 404 again today. The operator's call was to remove the sentence now. The two pages are queued, and their wording is Reddoor's own, with Erik and Tim.
+
+**It was in two places, not one.** The audit named both files, but they are easy to take for one step. With Stripe connected, the review is a step of the payment page, and that copy is the one a buyer saw. `/shop/checkout/review` is the page the shop draws without a processor. Fixing only the page whose address says "review" would have changed nothing live.
+
+The test renders both steps with Place Order on them and fails if either cites a policy. When the pages exist and the sentence comes back with links, that test is the one to change.
+
+The live step was checked by render only. Opening it on a deployed copy starts a real Stripe checkout session, because previews carry the live keys (F08-26). The screenshots are of the keyless review page, from a local server.
+
+Usage: not readable (the session's first turn was still running).
+
+## 2026-12-24 — A booked call reaches Reddoor's store (`claude/r12-bookings-stored`)
+
+No booking ever had a row in Reddoor's submissions store: 162 rows, 0 bookings, read today. `/api/book` sent `formType: "booking"`, and central ingest accepts five types, none of them that one. The refusal was one `console.error` after the visitor had been told they were booked. The CRM always had the appointment; only our copy and its notification were missing.
+
+**The type was one of two reasons.** The page also sent no Turnstile token, and reddoor's site row requires one: ingest files a tokenless row as spam and emails nobody. Fixing the type alone would have put every booking in the spam bucket. The booking form now renders the widget and sends its token.
+
+**It rides as `inquiry`, marked `kind: "booking"`,** the way the friction survey already does. A `booking` type in maintenance would be cleaner, and would need a release there and a bump here.
+
+**The row has no top-level email, on purpose.** Ingest answers an inquiry that has one with "Thanks for your inquiry… someone will be in touch with the details you asked about", to a person whose call the CRM has just confirmed. The address is in `booker`. The cost: replying to the notification does not reply to the visitor.
+
+**An address can look like spam.** Ingest scores the message and every top-level string in `extra` as something the visitor typed. The first version put the booker's address in both, and review ran the real classifier on it: `info@brndstrtgy-group.com` scored 55, and 50 buckets. The address and the two CRM ids are nested, where the scorer does not look.
+
+**The token wait made backing out book the call.** Before, Confirm sent at once. With a wait in front, a visitor who pressed "Pick another", chose a different time or left the page during it was still booked for the first one, because the form treated an abandoned wait like a missing token. Two of three reviewers found it; no test had. The page now checks that the time is still the chosen one before it sends, and books what was validated, not what the fields say later.
+
+A widget that cannot mint a token never stops a booking: after 8 seconds, at once if Cloudflare's script fails, or after 60 if Cloudflare asks for a click and none comes, it goes up without one. That row is spam-bucketed and silent; telling Reddoor about it is the next PR's job.
+
+The payload was run through maintenance's own `normalizeSubmission`, `classifySpam` and email builders: the old type is refused, the new one is accepted, with score 0 for that sample, a notification to info@reddoorla.com, and no email to the visitor. No real booking was made. The smoke suite has no sitekey, so `/dev/schedule-turnstile` is the page that has one.
+
+Usage: not readable (the session's first turn was still running).
+
+## 2026-12-24 — A lead that fails somewhere is kept, and Reddoor is told (`claude/r12-failed-leads`)
+
+After a form was accepted, every later failure was one log line that nobody reads. The site now emails info@reddoorla.com, with everything the visitor sent, when the store does not confirm a lead, when the CRM does not take an inquiry or a survey (or saves the contact without its note, tag or pipeline card), when the CRM fails a booking, and when a booking goes up without a Turnstile token. The email is the copy of last resort: it exists even when the lead was stored nowhere.
+
+**The contact form no longer thanks a visitor for a message nobody will see.** A tokenless message is stored as spam and emails nobody, and the visitor was told "your message is on its way". Two comments in the code said the opposite, "fail-open, never a dropped lead", which stopped being true when the site row began requiring the token. The form now waits for the token on submit. If Cloudflare is asking for a click, it says so and sends nothing. If the check cannot run, the message still goes to the store, and the visitor is asked to email instead, with their text still in the form.
+
+**No alert for a tokenless contact message.** The audit read all 13 since 10-25 and every one was a solicitation. Alerting on them would teach people to ignore the alert.
+
+**The fleet's probe is why the wait has an exception.** maintenance's form check submits `/contact` from a headless browser that never gets a token, and waits for the thank-you. Without the `testMode` exception, in the page and in the action, it would have reported the form broken.
+
+**What this does not cover.** The two real inquiries of 2026-11-10 were stored, and the store's own notification failed. The site cannot see that: ingest answers before it sends. They are `sub_77efae3e-e14c-40ba-aa36-3c91891b7f77` and `sub_b9de9ea4-9a5f-4040-9036-a263cde007d7`. Closing that gap is maintenance's job. An inquiry or survey sent without a token is also still only a spam row plus its CRM contact.
+
+**Review found four majors, and two were the same kind of bug this change exists to fix.** A booking the CRM refused was kept nowhere and alerted nobody, because the store is only written after the appointment. The alert dropped the company a visitor typed on `/contact`. A Cloudflare challenge that failed left the form refusing every later send, with no email address offered. And the survey's older tests had started calling the real api.resend.com, with a fake key, because the test helper defaulted to the global `fetch`.
+
+**"That time was just taken" was the answer to every 4xx.** Round 2 found it: a refused CRM token or a rate limit told each visitor to choose another time, for every time they chose. Only a 400, 409 or 422 means taken now (the live double-booking answered 400); anything else says the booking could not be confirmed, and alerts.
+
+The alert stops at 20 an hour per warm instance, because a bot can set some of these off and Resend's quota is shared with the shop's order email. `/health` now says whether the CRM, Stripe, Stripe webhook and email keys are set, as booleans.
+
+Checked in a browser at 1280, 900 and 390 against a local stand-in for the store, with Cloudflare's real widget and its published test key: sent with a token, blocked, and asked for a click.
+
+Usage: not readable (the session's first turn was still running).
+
+## 2026-12-24 — A lead carries where the visitor came from (`claude/r12-lead-source`)
+
+None of Reddoor's 162 stored leads had a source. The `utm` column was empty on every row, because no form ever sent it. Two forms sent `location.href` and `document.referrer`, but those describe the page the form was sent from: a visitor who lands on an ad's URL and clicks on to `/contact` has lost both.
+
+**The first page is now remembered in sessionStorage and sent with all four forms.** The root layout keeps the landing page, the referring site and the campaign fields (`utm_*`, `gclid`, `gbraid`, `wbraid`, `fbclid`). The campaign fields go in the `utm` column as a query string, which is how maintenance's webhook reads it. The other two go in `extra.source`. A later arrival with a campaign replaces a first one that had none.
+
+**The rest of the query never goes in.** The CRM's own links put a lead's email, name and phone in it, so the campaign fields are an allowlist and a value with an "@" is dropped. The referring site is kept as its origin alone. The paths of `/audit`, `/reschedule`, `/cancel` and `/calendar` are cut to the first segment, because what follows is a secret or a booking's id.
+
+**`extra.source` is nested on purpose.** Ingest scores every top-level string in `extra` as something the visitor typed.
+
+**Long ad URLs were the hole.** Review found that a campaign over 500 characters was dropped whole, which is what a Meta ad with descriptive names produces. It is now cut by whole fields at 1,000 typed characters, click ids first. The same URLs did worse before this change: `/api/inquiry` and `/api/book` refused any page URL over 500 characters with "One of the fields is too long", so the visitor could not send at all. They now cut it at 2,000, and the inquiry cuts its referrer too. Our code for Meta's server copy reads the uncut URL, because it takes the click id from it and half an id is a wrong one.
+
+Nothing written to the CRM changes, except that a visitor on such a URL now gets there. Leads already stored stay without a source; it was never recorded.
+
+Usage: not readable (the session's first turn was still running).
+
+## 2026-12-24 — Staging and previews say noindex; every page names one address (`claude/r12-staging-noindex`)
+
+`staging.reddoorla.com` answered 200 with no `noindex` and production's own `robots.txt`, and no page on either site had a canonical. The same pages also answer at `reddoorla.netlify.app`, `reddoor-staging.netlify.app` and under `/preview`.
+
+**The build decides, not the request.** Most pages are prerendered and never learn their host. `noindexBuild` reads Netlify's build variables: any context but production, or staging's own main address. The context alone is not enough, because staging is its own Netlify site whose production context is the `staging` branch.
+
+**In doubt it says index.** A preview in Google is untidy. Production dropping out of Google because a variable went missing is not a risk worth taking, so a missing `CONTEXT` or `URL` leaves the page indexable, and that is tested.
+
+**Checked with two real builds of the same commit**, one with production's variables and one with staging's. Production: 59 of 63 prerendered pages indexable with a canonical; the other 4 already asked not to be indexed. Staging: 63 of 63 noindex.
+
+The canonical is production's address for the path, without the query or `/preview`. Pages that ask to stay out of search, and errors, name none.
+
+**Review changed three things.** Nothing tested that the build's answer reached the page: deleting the line in `vite.config.js` left every test green. The two tags are now `SearchTags.svelte`, tested from Netlify's variables to the rendered tag. The host check named production's hosts, so a new production domain would have said noindex; it now names staging's. And `/home` named itself, though it is the home page.
+
+**The one risk left:** a deploy preview published as production in Netlify carries its noindex with it. Merge instead.
+
+Not touched: `/showcase` is indexable by its own tags and kept out only by `robots.txt`.
+
+Usage: not readable (the session's first turn was still running).

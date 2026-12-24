@@ -56,10 +56,6 @@
         >
           Preview the next step
         </a>
-        <p class="text-[11px] leading-[1.5] font-light text-[#545454]">
-          By placing your order, you agree to Reddoor Creative’s privacy notice and conditions of
-          use.
-        </p>
       </div>
     </CheckoutSummary>
   {/snippet}

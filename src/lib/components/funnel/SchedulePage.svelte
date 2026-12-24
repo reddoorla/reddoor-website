@@ -1,6 +1,10 @@
 <script lang="ts">
+  import { readSource } from "$lib/attribution";
   import { onMount, tick } from "svelte";
+  import { onNavigate } from "$app/navigation";
   import { page } from "$app/state";
+  import * as publicEnv from "$app/env/public";
+  import { turnstileTokens } from "$lib/turnstile-token";
   import { stripQueryParams } from "$lib/url/stripQueryParams";
   import ContentWidth from "$lib/components/ContentWidth/ContentWidth.svelte";
   import {
@@ -38,7 +42,14 @@
     copy,
     projects = [],
     preview,
-  }: { copy: FunnelCopy; projects?: BookedProject[]; preview?: SchedulePreview } = $props();
+    turnstileSiteKey = publicEnv.PUBLIC_TURNSTILE_SITE_KEY ?? "",
+  }: {
+    copy: FunnelCopy;
+    projects?: BookedProject[];
+    preview?: SchedulePreview;
+    /** Injectable for the smoke fixture; every real page takes the env's. */
+    turnstileSiteKey?: string;
+  } = $props();
   // A preview is fixed for the life of the component: it picks the starting
   // state, it is never toggled.
   // svelte-ignore state_referenced_locally
@@ -127,6 +138,25 @@
   let nameEl = $state<HTMLInputElement>();
   let submitEl = $state<HTMLButtonElement>();
   let bookedEl = $state<HTMLElement>();
+
+  // The booking's row in Reddoor's store needs a Turnstile token: central ingest
+  // files a tokenless one as spam and tells nobody. The appointment does not
+  // need it, so a widget that cannot mint one never stops a booking: past the
+  // wait it goes up without a token.
+  const TOKEN_WAIT = { waitMs: 8_000, capMs: 60_000 };
+  let challenged = $state(false);
+  const tokens = turnstileTokens((asking) => (challenged = asking));
+  let turnstileEl = $state<HTMLDivElement>();
+  let gone = false;
+  // Not onDestroy: the layout keeps a page mounted while it fades out. A hash
+  // link (the skip link) is a navigation too, and leaves nothing.
+  onNavigate(({ from, to }) => {
+    if (from?.url.pathname !== to?.url.pathname) gone = true;
+  });
+  $effect(() => {
+    const key = turnstileSiteKey.trim();
+    if (key && turnstileEl) return tokens.mount(turnstileEl, key);
+  });
 
   /**
    * The CRM's own entry point: its "Schedule Appointment" trigger link appends
@@ -249,19 +279,29 @@
     submitting = true;
     formError = "";
     const chosen = selectedSlot;
+    // As validated above: the fields stay editable during the wait below.
+    const who = { email: email.trim(), name: name.trim(), phone: phone.trim() };
     try {
+      const turnstileToken = await tokens.take(TOKEN_WAIT);
+      // Nothing has been sent yet, so a visitor who picked another time or left
+      // the page during the wait has not booked this one.
+      if (gone || selectedSlot !== chosen) {
+        if (selectedSlot && !gone) {
+          formError = "Your first time wasn’t booked. Confirm the new one when you’re ready.";
+        }
+        return;
+      }
       const res = await fetch("/api/book", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
-          email: email.trim(),
-          name: name.trim(),
-          phone: phone.trim(),
+          ...who,
           startTime: chosen,
           // No `campaign`: the funnel and utm fields are written when the
           // application is submitted, where the landing page is actually known.
           // Sending a value from here would relabel a medtech lead "schedule".
           sourceUrl: location.href,
+          source: readSource(),
           // The same zone this page has been rendering every slot in. Sent so
           // the CRM's confirmation email and text agree with what the visitor
           // just read — without it the contact has no zone and GHL falls back
@@ -269,6 +309,7 @@
           timezone: timeZone,
           botField,
           ts: openedAt,
+          ...(turnstileToken ? { turnstileToken } : {}),
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -491,6 +532,15 @@
                 </div>
               {/if}
 
+              {#if turnstileSiteKey.trim() && !sample}
+                <div class="cf-turnstile" bind:this={turnstileEl}></div>
+                <p class="check-hint" role="status">
+                  {#if submitting && challenged}
+                    Please complete the security check above to finish booking.
+                  {/if}
+                </p>
+              {/if}
+
               <div class="actions">
                 <!-- aria-busy rather than disabled: disabling the button the
                      visitor just pressed drops focus to <body>, and on the
@@ -645,6 +695,18 @@
     color: #6e6f72;
   }
 
+  /* Collapses into the .actions margin while the widget is out of the layout. */
+  .cf-turnstile {
+    margin-top: 12px;
+  }
+  .check-hint {
+    margin: 0;
+  }
+  .check-hint:not(:empty) {
+    font-size: 14px;
+    font-weight: 200;
+    color: #6e6f72;
+  }
   .actions {
     display: flex;
     flex-wrap: wrap;

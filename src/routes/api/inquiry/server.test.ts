@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { resetAlertLimit } from "$lib/server/lead-alert";
 import { resetLeadLimit } from "$lib/server/leadLimit";
 
 // The e2e suite stubs /api/inquiry wholesale, so the handler's own logic —
@@ -17,9 +18,15 @@ const metaEnv = vi.hoisted(() => ({
   // every test except the ones that set it.
   CRM_FUNNEL_ACTIVE_TOKEN: undefined as string | undefined,
 }));
+const ingest = vi.hoisted(() => ({
+  url: "https://ingest.test/api/forms/reddoor" as string | undefined,
+}));
 vi.mock("$app/env/private", () => ({
-  FORMS_INGEST_URL: "https://ingest.test/api/forms/reddoor",
+  get FORMS_INGEST_URL() {
+    return ingest.url;
+  },
   FORMS_INGEST_TOKEN: "test-token",
+  RESEND_API_KEY: "re_test",
   get CRM_FUNNEL_ACTIVE_TOKEN() {
     return metaEnv.CRM_FUNNEL_ACTIVE_TOKEN;
   },
@@ -113,6 +120,7 @@ const lastPayload = () =>
 
 beforeEach(() => {
   resetLeadLimit();
+  resetAlertLimit();
   getByUID.mockReset();
   getByUID.mockRejectedValue(new Error("no such document"));
   submitToIngest.mockReset();
@@ -582,6 +590,15 @@ describe("Meta Lead (Conversions API)", () => {
       fbc: "fb.1.1794000000000.AbCdEf",
     });
 
+    // A page URL longer than what is stored still gives Meta the whole click id.
+    graph.mockClear();
+    const clickId = "Cl1ck".repeat(30);
+    await lead(
+      application({ sourceUrl: `${SOURCE.split("?")[0]}?x=${"y".repeat(1950)}&fbclid=${clickId}` }),
+      { cookies: { _fbp: "fb.1.1794000000000.123456789", _fbc: `fb.1.1794000000000.${clickId}` } },
+    );
+    expect(sentEvent().user_data.fbc).toBe(`fb.1.1794000000000.${clickId}`);
+
     // A malformed _fbc with a valid _fbp still sends, and carries no fbc.
     graph.mockClear();
     await lead(application(), { cookies: { _fbc: "not-meta" } });
@@ -761,5 +778,98 @@ describe("Meta Lead (Conversions API)", () => {
     expect(JSON.parse(String((graphCalls()[0][1] as RequestInit).body)).test_event_code).toBe(
       "TEST12345",
     );
+  });
+});
+
+it("stores where the visitor came from, at the email step and with the answers", async () => {
+  for (const answers of [undefined, [{ label: "Problems", value: "Outdated" }]]) {
+    submitToIngest.mockClear();
+    await call({
+      email: "ann@example.com",
+      name: "Ann Example",
+      phone: "(310) 555-0123",
+      answers,
+      ts: OLD_TS(),
+      source: { landingPage: "/medtech", utm: "utm_source=ig" },
+    });
+    expect(submitToIngest.mock.calls[0][0].payload).toMatchObject({
+      utm: "utm_source=ig",
+      extra: { source: { landingPage: "/medtech" } },
+    });
+  }
+});
+
+it("takes an inquiry from a page whose URL is long, and the campaign from it", async () => {
+  const sourceUrl = `https://reddoorla.com/medtech?utm_source=mail&x=${"x".repeat(2500)}`;
+  const body = { email: "ann@example.com", ts: OLD_TS(), sourceUrl, referrer: sourceUrl };
+  expect((await call(body)).status).toBe(200);
+  const { payload } = submitToIngest.mock.lastCall![0];
+  expect(payload.utm).toBe("utm_source=mail");
+  expect(payload.sourceUrl).toBe(sourceUrl.slice(0, 2000));
+});
+
+// Each of these used to be a log line and nothing else.
+describe("an inquiry that did not get all the way through", () => {
+  const application = (over: Body = {}): Body => ({
+    email: "ann@example.com",
+    name: "Ann Example",
+    phone: "(310) 555-0123",
+    answers: [{ label: "Problems", value: "Outdated materials" }],
+    turnstileToken: "0.tok",
+    ts: OLD_TS(),
+    ...over,
+  });
+  const alerts = () =>
+    graph.mock.calls
+      .filter(([u]) => u === "https://api.resend.com/emails")
+      .map(([, init]) => String(JSON.parse(String((init as RequestInit).body)).text));
+
+  it("emails Reddoor everything the visitor sent when the store refuses it", async () => {
+    submitToIngest.mockResolvedValue({ ok: false, status: 500, error: "boom" });
+    const { status } = await call(application());
+    expect(status).toBe(502);
+    expect(alerts()).toHaveLength(1);
+    for (const kept of ["ann@example.com", "Ann Example", "(310) 555-0123", "Outdated materials"]) {
+      expect(alerts()[0]).toContain(kept);
+    }
+  });
+
+  it("emails Reddoor when the site has no store to send it to", async () => {
+    const url = ingest.url;
+    ingest.url = undefined;
+    const { status } = await call(application());
+    ingest.url = url;
+    expect(status).toBe(500);
+    expect(alerts()).toHaveLength(1);
+  });
+
+  it("emails Reddoor when the CRM does not take a stored inquiry", async () => {
+    metaEnv.CRM_FUNNEL_ACTIVE_TOKEN = "crm-token";
+    crm.application.mockResolvedValueOnce({ ok: false, status: 500, error: "down" } as never);
+    const { status } = await call(application());
+    expect(status).toBe(200);
+    expect(alerts()).toHaveLength(1);
+    expect(alerts()[0]).toMatch(
+      /^This inquiry went to the submissions store .*but the CRM did not take it/,
+    );
+  });
+
+  it("names what the CRM left out when it saved only the contact", async () => {
+    metaEnv.CRM_FUNNEL_ACTIVE_TOKEN = "crm-token";
+    crm.application.mockResolvedValueOnce({
+      ok: true,
+      data: { contactId: "c1", taggedOk: true, opportunityOk: false, noteOk: false },
+    } as never);
+    await call(application());
+    expect(alerts()).toHaveLength(1);
+    expect(alerts()[0]).toMatch(/Missing: opportunity, note\./);
+  });
+
+  it("sends nothing for one that did, or for the fleet's probe", async () => {
+    metaEnv.CRM_FUNNEL_ACTIVE_TOKEN = "crm-token";
+    await call(application());
+    submitToIngest.mockResolvedValue({ ok: false, status: 500, error: "boom" });
+    await call(application({ testMode: true }));
+    expect(alerts()).toEqual([]);
   });
 });

@@ -187,7 +187,8 @@ One consequence worth knowing: `bookAppointment` deliberately leaves
 `ignoreFreeSlotValidation` and `ignoreDateRange` off, so the CRM rejects a slot
 taken between page load and submit. That 4xx becomes a **409 with
 `refreshSlots: true`** and the message "That time was just taken. Please choose
-another." — a real, correctable visitor error `[5]`.
+another." — a real, correctable visitor error `[5]`. Only a 400, 409 or 422 counts as
+taken; any other failure answers 502 and emails Reddoor.
 
 ### 3.4 Security posture
 

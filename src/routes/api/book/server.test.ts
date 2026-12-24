@@ -1,14 +1,26 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { SUBMISSION_FORM_TYPES } from "@reddoorla/maintenance/forms";
+import { resetAlertLimit } from "$lib/server/lead-alert";
 
 // The booking handler's own logic runs nowhere else — the smoke suite stubs
 // /api/book wholesale. This drives it directly against a fetch stub standing in
 // for the CRM, so the ordering (contact → appointment → tag → ingest) and the
 // phone-conflict handling are exercised for real. screenSubmission stays REAL.
 const submitToIngest = vi.fn();
+const priv = vi.hoisted(() => ({ crm: "crm-token" as string | undefined }));
 vi.mock("$app/env/private", () => ({
-  CRM_FUNNEL_ACTIVE_TOKEN: "crm-token",
+  get CRM_FUNNEL_ACTIVE_TOKEN() {
+    return priv.crm;
+  },
   FORMS_INGEST_URL: "https://ingest.test/api/forms/reddoor",
   FORMS_INGEST_TOKEN: "test-token",
+  RESEND_API_KEY: "re_test",
+}));
+const pub = vi.hoisted(() => ({ key: "sitekey" as string | undefined }));
+vi.mock("$app/env/public", () => ({
+  get PUBLIC_TURNSTILE_SITE_KEY() {
+    return pub.key;
+  },
 }));
 vi.mock("@reddoorla/maintenance/forms", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@reddoorla/maintenance/forms")>();
@@ -34,6 +46,7 @@ function crm(
     readFails?: boolean;
     /** The status the appointment create answers with; 422 is a slot taken since page load. */
     appointmentStatus?: number;
+    upsertFails?: boolean;
   } = {},
 ) {
   const calls: Call[] = [];
@@ -86,6 +99,7 @@ function crm(
       );
     }
     if (url.includes("/contacts/upsert")) {
+      if (opts.upsertFails) return new Response("{}", { status: 500 });
       return new Response(
         JSON.stringify({
           contact: { id: "contact_1", ...(opts.storedPhone ? { phone: opts.storedPhone } : {}) },
@@ -275,5 +289,185 @@ describe("what the confirmation page is told", () => {
     const res = await call(BOOKING(), fetchStub);
     expect(res.status).toBe(200);
     expect(res.json).not.toHaveProperty("endTime");
+  });
+});
+
+// The site used to send formType "booking", which central ingest refuses, so no
+// booking ever had a row (B02-02). The type list is ingest's own, from the
+// package, so this fails on any type it would refuse.
+describe("the booking's row in Reddoor's store", () => {
+  const real = () => ({ ...BOOKING(), testMode: false, turnstileToken: "tok-1" });
+  const sent = () => submitToIngest.mock.calls[0]?.[0]?.payload as Record<string, unknown>;
+
+  it("is sent as a type central ingest accepts, marked as a booking", async () => {
+    const { fetchStub } = crm();
+    const { status } = await call(real(), fetchStub);
+    expect(status).toBe(200);
+    expect(submitToIngest).toHaveBeenCalledTimes(1);
+    expect(SUBMISSION_FORM_TYPES).toContain(sent().formType);
+    expect(sent()).toMatchObject({
+      name: "Pat Buyer",
+      phone: "(310) 555-0101",
+      extra: {
+        kind: "booking",
+        // What ingest's duplicate scan reads instead of the message, which is
+        // the same for everyone booking the same time.
+        composedMessage: true,
+        visitorText: "Pat Buyer",
+        booker: { email: "pat@example.com" },
+        startTime: "2026-08-21T15:30:00Z",
+        crm: { appointmentId: "appt_1", contactId: "contact_1" },
+      },
+    });
+  });
+
+  it("carries the Turnstile token, without which the row is spam and nobody is told", async () => {
+    const { fetchStub } = crm();
+    await call(real(), fetchStub);
+    expect(sent()._meta).toMatchObject({ turnstileToken: "tok-1" });
+  });
+
+  it("gives ingest no address to reply to, so the visitor gets no second email", async () => {
+    const { fetchStub } = crm();
+    await call(real(), fetchStub);
+    expect(sent()).not.toHaveProperty("email");
+  });
+
+  // Ingest's spam score reads the message and every top-level string in `extra`
+  // as typed by the visitor, where an unusual domain or a random id adds up.
+  it("keeps the address and the CRM's ids out of what ingest scores as typed", async () => {
+    const { fetchStub } = crm();
+    await call(real(), fetchStub);
+    const { extra, message } = sent() as { extra: Record<string, unknown>; message: string };
+    const scored = [message, ...Object.values(extra).filter((v) => typeof v === "string")].join(
+      " ",
+    );
+    expect(scored).not.toMatch(/pat@example\.com|appt_1|contact_1/);
+  });
+
+  it("drops a token no browser could have been given, and still sends the row", async () => {
+    const { fetchStub } = crm();
+    await call({ ...real(), turnstileToken: "x".repeat(2049) }, fetchStub);
+    expect(sent()._meta).not.toHaveProperty("turnstileToken");
+  });
+
+  it("is still sent when the page could not get a token", async () => {
+    const { fetchStub } = crm();
+    const { turnstileToken: _, ...noToken } = real();
+    const { status } = await call(noToken, fetchStub);
+    expect(status).toBe(200);
+    expect(submitToIngest).toHaveBeenCalledTimes(1);
+    expect(sent()._meta).not.toHaveProperty("turnstileToken");
+  });
+
+  it("is not sent for a slot that was already taken", async () => {
+    const { fetchStub } = crm({ appointmentStatus: 422 });
+    await call(real(), fetchStub);
+    expect(submitToIngest).not.toHaveBeenCalled();
+  });
+});
+
+it("stores where the visitor who booked came from", async () => {
+  submitToIngest.mockResolvedValue({ ok: true, id: "sub_1" });
+  const { fetchStub } = crm();
+  await call(
+    {
+      ...BOOKING(),
+      testMode: false,
+      turnstileToken: "tok-1",
+      source: { landingPage: "/medtech", utm: "utm_source=ig" },
+    },
+    fetchStub,
+  );
+  expect(submitToIngest.mock.lastCall![0].payload).toMatchObject({
+    utm: "utm_source=ig",
+    extra: { kind: "booking", source: { landingPage: "/medtech" } },
+  });
+});
+
+it("books from a page whose URL is long, and takes the campaign from it", async () => {
+  submitToIngest.mockResolvedValue({ ok: true, id: "sub_1" });
+  const { fetchStub } = crm();
+  const sourceUrl = `https://reddoorla.com/medtech?utm_source=mail&x=${"x".repeat(2500)}`;
+  const body = { ...BOOKING(), testMode: false, turnstileToken: "tok-1", sourceUrl };
+  expect((await call(body, fetchStub)).status).toBe(200);
+  const { payload } = submitToIngest.mock.lastCall![0];
+  expect(payload.utm).toBe("utm_source=mail");
+  expect(payload.sourceUrl).toBe(sourceUrl.slice(0, 2000));
+});
+
+// The call is booked whatever the store does, so the visitor hears success. The
+// person who has to notice a missing row is at Reddoor.
+describe("a booking the store did not take cleanly", () => {
+  const real = () => ({ ...BOOKING(), testMode: false, turnstileToken: "tok-1" });
+  const alerts = (calls: Call[]) => calls.filter((c) => c.url === "https://api.resend.com/emails");
+  beforeEach(() => {
+    resetAlertLimit();
+    pub.key = "sitekey";
+    submitToIngest.mockResolvedValue({ ok: true, id: "sub_1" });
+  });
+
+  it("emails Reddoor the booking when the store refuses it", async () => {
+    submitToIngest.mockResolvedValue({ ok: false, status: 500, error: "boom" });
+    const { fetchStub, calls } = crm();
+    const { status, json } = await call(real(), fetchStub);
+    expect(status).toBe(200);
+    expect(json.success).toBe(true);
+    expect(alerts(calls)).toHaveLength(1);
+    expect(alerts(calls)[0].body.to).toEqual(["info@reddoorla.com"]);
+    expect(String(alerts(calls)[0].body.text)).toMatch(
+      /did not confirm the booking[^]*pat@example\.com[^]*Pat Buyer[^]*\(310\) 555-0101/,
+    );
+  });
+
+  it("emails Reddoor when there was no token, so the row is in the spam bucket", async () => {
+    const { fetchStub, calls } = crm();
+    await call({ ...real(), turnstileToken: undefined }, fetchStub);
+    expect(alerts(calls)).toHaveLength(1);
+    expect(String(alerts(calls)[0].body.text)).toMatch(/filed the booking as spam/);
+  });
+
+  it.each([
+    ["the contact", { upsertFails: true }],
+    ["the appointment", { appointmentStatus: 500 }],
+    ["its own token", { appointmentStatus: 401 }],
+    ["a rate limit", { appointmentStatus: 429 }],
+  ])("emails Reddoor when the CRM fails on %s, because nothing else keeps it", async (_, opts) => {
+    const { fetchStub, calls } = crm(opts);
+    expect((await call(real(), fetchStub)).status).toBe(502);
+    expect(submitToIngest).not.toHaveBeenCalled();
+    expect(alerts(calls)).toHaveLength(1);
+    expect(String(alerts(calls)[0].body.text)).toMatch(/pat@example\.com[^]*2026-08-21T15:30:00Z/);
+  });
+
+  it.each([400, 422])(
+    "sends nothing for a time just taken (%i): the visitor picks another",
+    async (s) => {
+      const { fetchStub, calls } = crm({ appointmentStatus: s });
+      expect((await call(real(), fetchStub)).status).toBe(409);
+      expect(alerts(calls)).toHaveLength(0);
+    },
+  );
+
+  it("emails Reddoor when the site has no CRM token, and books nothing", async () => {
+    priv.crm = undefined;
+    const { fetchStub, calls } = crm();
+    const { status } = await call(real(), fetchStub);
+    priv.crm = "crm-token";
+    expect(status).toBe(500);
+    expect(alerts(calls)).toHaveLength(1);
+  });
+
+  it("does not blame a missing token on a deploy with no sitekey", async () => {
+    pub.key = undefined;
+    const { fetchStub, calls } = crm();
+    await call({ ...real(), turnstileToken: undefined }, fetchStub);
+    expect(alerts(calls)).toHaveLength(0);
+  });
+
+  it("sends nothing extra for a booking that was stored with its token", async () => {
+    const { fetchStub, calls } = crm();
+    await call(real(), fetchStub);
+    expect(alerts(calls)).toHaveLength(0);
   });
 });

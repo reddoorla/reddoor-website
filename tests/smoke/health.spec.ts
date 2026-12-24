@@ -13,3 +13,14 @@ test(
     expect(body.hiddenContent).toBe("shown");
   },
 );
+
+test(
+  "/health says which integrations are set, and only that",
+  { tag: "@smoke" },
+  async ({ request }) => {
+    const { integrations } = await (await request.get("/health")).json();
+    expect(Object.keys(integrations).sort()).toEqual(["crm", "email", "stripe", "stripeWebhook"]);
+    // Booleans only: /health is public.
+    for (const v of Object.values(integrations)) expect(typeof v).toBe("boolean");
+  },
+);

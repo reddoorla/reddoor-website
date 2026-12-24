@@ -1,8 +1,11 @@
 import { fail } from "@sveltejs/kit";
 import * as env from "$app/env/private";
+import { PUBLIC_TURNSTILE_SITE_KEY } from "$app/env/public";
 import { submitToIngest, screenSubmission } from "@reddoorla/maintenance/forms";
 import { ogCardPath } from "$lib/og/url";
 import { createClient } from "$lib/prismicio";
+import { leadSource } from "$lib/server/lead-source";
+import { alertLead } from "$lib/server/lead-alert";
 import { replyCopyFor } from "$lib/server/reply-copy";
 import { loadRouteMeta } from "$lib/server/route-meta";
 import type { Actions, PageServerLoad } from "./$types";
@@ -72,8 +75,15 @@ export const actions: Actions = {
       }
     }
 
+    const testMode = form.get("testMode")?.toString() === "true";
+    const alert = (problem: string) =>
+      testMode
+        ? Promise.resolve(false)
+        : alertLead({ form: "contact form", problem, ...fields }, fetch);
+
     if (!env.FORMS_INGEST_URL || !env.FORMS_INGEST_TOKEN) {
       console.error("[contact] FORMS_INGEST_URL / FORMS_INGEST_TOKEN not set");
+      await alert("This message was not stored: the site has no address or token for the store.");
       return fail(500, {
         error: "The contact form is temporarily unavailable. Please email info@reddoorla.com.",
       });
@@ -81,7 +91,8 @@ export const actions: Actions = {
 
     // Transient `_meta` envelope for central ingest: the Cloudflare Turnstile token
     // (verified centrally) plus IP/UA used only for verification + scoring. None of
-    // it is persisted; an absent token leaves central verification fail-open.
+    // it is persisted. Reddoor's site row requires the token: a message without one is
+    // stored as spam and emails nobody (see the end of this action).
     const turnstileToken = form.get("cf-turnstile-response")?.toString().trim();
     const userAgent = request.headers.get("user-agent")?.trim();
     let clientIp: string | undefined;
@@ -102,6 +113,13 @@ export const actions: Actions = {
     // form keeps replying exactly as it does today until copy exists.
     const reply = await replyCopyFor(event, "contact");
 
+    let sentSource: unknown;
+    try {
+      sentSource = JSON.parse(form.get("source")?.toString() ?? "null");
+    } catch {
+      // Not ours: treated as none.
+    }
+
     const result = await submitToIngest({
       url: env.FORMS_INGEST_URL,
       token: env.FORMS_INGEST_TOKEN,
@@ -114,11 +132,12 @@ export const actions: Actions = {
         message: fields.message,
         company: fields.company || undefined,
         sourceUrl: `${url.origin}${url.pathname}`,
+        ...leadSource(sentSource, url.href),
         // Synthetic end-to-end probe marker (the fleet `form-e2e` audit). Forwarded
         // ONLY when the submitted form carries testMode=true — a real visitor never
         // sets it; central ingest recognizes it and routes the submission away from
         // every real sink.
-        ...(form.get("testMode")?.toString() === "true" ? { testMode: true } : {}),
+        ...(testMode ? { testMode: true } : {}),
         ...(Object.keys(meta).length ? { _meta: meta } : {}),
         ...(reply ? { _reply: reply } : {}),
       },
@@ -126,9 +145,22 @@ export const actions: Actions = {
 
     if (!result.ok) {
       console.error(`[contact] ingest failed (${result.status}): ${result.error}`);
+      await alert(
+        "The submissions store did not confirm this message, so it may not be there. The visitor was asked to try again or email.",
+      );
       return fail(502, {
         error:
           "Something went wrong sending your message. Please try again or email info@reddoorla.com.",
+      });
+    }
+    // Stored, but as spam that nobody is emailed about, so do not thank the
+    // visitor for it. No alert here: the 13 tokenless messages read on 12-22
+    // were all solicitations, and a real sender is told what to do. The fleet's
+    // probe sends no token and must see success.
+    if (!turnstileToken && PUBLIC_TURNSTILE_SITE_KEY?.trim() && !testMode) {
+      return fail(400, {
+        error:
+          "Our security check didn’t run in your browser, so your message may not reach us. Please email info@reddoorla.com instead.",
       });
     }
     return { success: true };

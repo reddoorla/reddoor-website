@@ -118,6 +118,7 @@ test(
     );
     expect(posted?.answers).toEqual([...Array(15).fill(1), 5, 5, 5]);
     expect(String(posted?.sourceUrl)).toContain("utm_source=ig");
+    expect(posted?.source).toEqual({ landingPage: PATH, utm: "utm_source=ig" });
 
     // What a low answer tells Reddoor is for Reddoor only (Tim, 2026-12-14).
     const html = await page.content();

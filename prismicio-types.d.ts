@@ -1557,6 +1557,28 @@ interface ProjectDocumentData {
 	digital: prismic.BooleanField;
 	
 	/**
+	 * industry (picks the Related Projects; not shown on the page) field in *project*
+	 *
+	 * - **Field Type**: Select
+	 * - **Placeholder**: *None*
+	 * - **API ID Path**: project.industry
+	 * - **Tab**: Main
+	 * - **Documentation**: https://prismic.io/docs/fields/select
+	 */
+	industry: prismic.SelectField<"Arts" | "Automotive" | "Education" | "Government" | "Healthcare" | "Home & Interiors" | "Media & Marketing" | "Nonprofit" | "Real Estate" | "Retail & Food" | "Sports" | "Technology">;
+	
+	/**
+	 * second industry (only if the project clearly spans two) field in *project*
+	 *
+	 * - **Field Type**: Select
+	 * - **Placeholder**: *None*
+	 * - **API ID Path**: project.second_industry
+	 * - **Tab**: Main
+	 * - **Documentation**: https://prismic.io/docs/fields/select
+	 */
+	second_industry: prismic.SelectField<"Arts" | "Automotive" | "Education" | "Government" | "Healthcare" | "Home & Interiors" | "Media & Marketing" | "Nonprofit" | "Real Estate" | "Retail & Food" | "Sports" | "Technology">;
+	
+	/**
 	 * manually set related project one field in *project*
 	 *
 	 * - **Field Type**: Content Relationship
@@ -4197,11 +4219,33 @@ export interface ScreenWidthImageSliceDefaultPrimary {
 	 * caption (on the image) field in *ScreenWidthMedia → Default → Primary*
 	 *
 	 * - **Field Type**: Rich Text
-	 * - **Placeholder**: Optional, images only (not video). Set in black on the image, top left: light images only. Bold the lead-in, e.g. "Old Branding:"
+	 * - **Placeholder**: Optional, images only (not video). Set on the image, top left, in the caption colour. Bold the lead-in, e.g. "Old Branding:"
 	 * - **API ID Path**: screen_width_image.default.primary.caption
 	 * - **Documentation**: https://prismic.io/docs/fields/rich-text
 	 */
 	caption: prismic.RichTextField;
+	
+	/**
+	 * caption colour (dark for a light image, light for a dark image; empty is dark) field in *ScreenWidthMedia → Default → Primary*
+	 *
+	 * - **Field Type**: Select
+	 * - **Placeholder**: *None*
+	 * - **Default Value**: dark
+	 * - **API ID Path**: screen_width_image.default.primary.caption_color
+	 * - **Documentation**: https://prismic.io/docs/fields/select
+	 */
+	caption_color: prismic.SelectField<"dark" | "light", "filled">;
+	
+	/**
+	 * phone crop (photos only, not video; phones show this shape, trimming the right side, or the top and bottom of a taller photo; empty is original, the same shape as on desktop) field in *ScreenWidthMedia → Default → Primary*
+	 *
+	 * - **Field Type**: Select
+	 * - **Placeholder**: original
+	 * - **Default Value**: original
+	 * - **API ID Path**: screen_width_image.default.primary.phone_crop
+	 * - **Documentation**: https://prismic.io/docs/fields/select
+	 */
+	phone_crop: prismic.SelectField<"original" | "4/3" | "square" | "4/5", "filled">;
 	
 	/**
 	 * pinned field in *ScreenWidthMedia → Default → Primary*

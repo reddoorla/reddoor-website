@@ -1,10 +1,13 @@
 <script lang="ts">
   import ContentWidth from "$lib/components/ContentWidth/ContentWidth.svelte";
   import { animateIn as anim } from "$lib/actions/animateIn";
+  import { tick } from "svelte";
   import { enhance } from "$app/forms";
   import * as env from "$app/env/public";
-  import { loadTurnstile } from "$lib/turnstile";
-  import type { PageData, ActionData } from "./$types";
+  import { addToken } from "$lib/add-token";
+  import { readSource } from "$lib/attribution";
+  import { turnstileTokens } from "$lib/turnstile-token";
+  import type { PageData, ActionData, SubmitFunction } from "./$types";
 
   let { data, form }: { data: PageData; form: ActionData } = $props();
   let submitting = $state(false);
@@ -16,33 +19,42 @@
   const turnstileSiteKey = env.PUBLIC_TURNSTILE_SITE_KEY?.trim();
   let turnstileEl = $state<HTMLDivElement>();
 
-  $effect(() => {
-    const el = turnstileEl;
-    if (!turnstileSiteKey || !el) return;
-    let widgetId: string | undefined;
-    let cancelled = false;
-    loadTurnstile()
-      .then((turnstile) => {
-        if (cancelled || !el.isConnected) return;
-        widgetId = turnstile.render(el, { sitekey: turnstileSiteKey });
-      })
-      .catch((err) => {
-        // Offline / blocked / CSP / misconfigured sitekey: central ingest is
-        // fail-open, so a missing token degrades to honeypot + timing + heuristic
-        // scoring, never a dropped lead. Warn so an operator can triage.
-        console.warn("[turnstile] widget did not render:", err);
-      });
-    return () => {
-      cancelled = true;
-      if (widgetId !== undefined) {
-        try {
-          window.turnstile?.remove(widgetId);
-        } catch {
-          // Widget already torn down (e.g. by navigation) — nothing to clean up.
-        }
-      }
-    };
+  // The submit waits for a token: without one, central ingest stores the message
+  // as spam and emails nobody, and the action tells the visitor to email instead.
+  let challenged = false;
+  const tokens = turnstileTokens((asking) => {
+    challenged = asking;
+    if (!asking) checkError = "";
   });
+  let checkError = $state("");
+
+  $effect(() => {
+    if (turnstileSiteKey && turnstileEl) {
+      return tokens.mount(turnstileEl, turnstileSiteKey, "always");
+    }
+  });
+
+  const submit: SubmitFunction = async ({ formData, formElement, cancel }) => {
+    submitting = true;
+    checkError = "";
+    // Let the cleared message leave the page, so the same one is announced again.
+    await tick();
+    if (turnstileSiteKey) {
+      const latest = () => new FormData(formElement);
+      const problem = await addToken(formData, latest, tokens.take, challenged);
+      if (problem) {
+        cancel();
+        submitting = false;
+        checkError = problem;
+        return;
+      }
+    }
+    formData.set("source", JSON.stringify(readSource() ?? {}));
+    return async ({ update }) => {
+      await update({ reset: true });
+      submitting = false;
+    };
+  };
 </script>
 
 <svelte:head>
@@ -99,13 +111,7 @@
           id="inquire"
           class="h-full w-full mt-8 md:mt-0 md:w-2/3 flex flex-col gap-2 items-start md:pr-24"
           method="POST"
-          use:enhance={() => {
-            submitting = true;
-            return async ({ update }) => {
-              await update({ reset: true });
-              submitting = false;
-            };
-          }}
+          use:enhance={submit}
         >
           <input type="hidden" name="ts" value={data.formTs} />
           <p class="hidden" aria-hidden="true">
@@ -202,8 +208,8 @@
               class="text-primary border-b-2 hover:bg-primary hover:text-white p-3 font-bold border-primary bump cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
             />
           </div>
-          {#if form?.error}
-            <p role="alert" class="text-primary mt-2">{form.error}</p>
+          {#if checkError || form?.error}
+            <p role="alert" class="text-primary mt-2">{checkError || form?.error}</p>
           {/if}
         </form>
       {/if}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { readSource } from "$lib/attribution";
   import { onMount, tick } from "svelte";
   import { fade, scale } from "svelte/transition";
   import { trapFocus } from "$lib/actions/trapFocus";
@@ -627,6 +628,7 @@
           // is built from, so no separate params field is needed.
           sourceUrl: location.href,
           referrer: document.referrer,
+          source: readSource(),
           campaign: campaignSlug(),
           surveyId: resolvedSurveyId,
           // Set on the contact from the first touch, so any CRM send that

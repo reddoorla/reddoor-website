@@ -19,6 +19,9 @@
     index?: number;
   } = $props();
 
+  const CAPTION_DARK: string = "#000000";
+  const CAPTION_LIGHT: string = "#FFFFFF";
+
   const backgroundColorString = $derived("bg-" + slice.primary.background);
 
   const pad = $derived(resolvePadding(slice.primary, false));
@@ -82,6 +85,20 @@
   };
   const heightPerWidth = $derived(ratioOf(slice.primary));
 
+  /** Height over width of the author's crop at 767px and below. A video is never cropped. */
+  const PHONE_CROP: Record<string, number> = { "4/3": 3 / 4, square: 1, "4/5": 5 / 4 };
+  const phoneCropOf = (p: Media): number | undefined =>
+    isVideo(p) ? undefined : PHONE_CROP[p.phone_crop ?? ""];
+  const phoneRatioOf = (p: Media): number => phoneCropOf(p) ?? ratioOf(p);
+  const phoneCrop = $derived(phoneCropOf(slice.primary));
+
+  /** A crop taller than the file scales it up past the screen's width, so ask for that width. */
+  const sizes = $derived.by(() => {
+    const d = slice.primary.image?.dimensions;
+    if (!phoneCrop || !d) return "100vw";
+    return `(max-width: 767px) ${Math.ceil(100 * Math.max(1, (phoneCrop * d.width) / d.height))}vw, 100vw`;
+  });
+
   /**
    * Pinned: the image sticks for one image height while the next slice scrolls
    * over it (spacer plus negative margin). The next visible slice must be a
@@ -89,6 +106,8 @@
    * paints over the sticky image, and it covers all of it. Any other slice
    * would sit under the image. `clip`, not `hidden`: `hidden` makes the
    * section the scroll container and nothing sticks. A video never pins.
+   * Phone crops change both heights, so phones have their own pin height: 0
+   * (scrolls normally) when the next slice is too short there.
    */
   const nextVisible = $derived(slices.slice(index + 1).find((s) => !s.primary?.hide));
   const pinned = $derived(
@@ -98,16 +117,25 @@
       nextVisible?.slice_type === "screen_width_image" &&
       ratioOf(nextVisible.primary as Media) >= heightPerWidth,
   );
+  const pinPhone = $derived.by(() => {
+    if (!pinned) return 0;
+    const height = phoneRatioOf(slice.primary);
+    return phoneRatioOf(nextVisible?.primary as Media) >= height ? height : 0;
+  });
   /** The pull-up: the spacer, plus the bottom padding the next slice would start below. */
-  const pullUp = $derived(`calc(-100vw * ${heightPerWidth}${pad.padBottom ? " - 3rem" : ""})`);
+  const pullUp = $derived(`calc(-100vw * var(--pin)${pad.padBottom ? " - 3rem" : ""})`);
 </script>
 
 <SliceSection
   {slice}
-  class="w-full relative {pinned ? 'overflow-clip' : 'overflow-hidden'} {pad.padTop
+  class="w-full relative {pinned
+    ? 'overflow-clip [--pin:var(--pin-wide)] max-md:[--pin:var(--pin-phone)]'
+    : 'overflow-hidden'} {pinned && !pinPhone ? 'max-md:mb-0!' : ''} {pad.padTop
     ? 'pt-12'
     : ''} {pad.padBottom ? 'pb-12' : ''} {backgroundColorString}"
-  style={pinned ? `margin-bottom: ${pullUp}` : undefined}
+  style={pinned
+    ? `--pin-wide: ${heightPerWidth}; --pin-phone: ${pinPhone}; margin-bottom: ${pullUp}`
+    : undefined}
 >
   {#if slice.primary.vimeoid || video.mp4 || video.mobileMp4}
     <PrismicImage
@@ -142,21 +170,25 @@
   {:else}
     <div
       class={pinned ? "sticky" : "relative"}
-      style={pinned ? `top: min(0px, calc(100svh - 100vw * ${heightPerWidth}))` : undefined}
+      style={pinned ? `top: min(0px, calc(100svh - 100vw * var(--pin)))` : undefined}
+      style:--phone-height={phoneCrop}
       data-pinned={pinned || undefined}
     >
       <PrismicImage
-        class="w-screen object-cover {aspectClass}"
+        class="w-screen object-cover {aspectClass} {phoneCrop
+          ? 'max-md:aspect-[1/var(--phone-height)] max-md:object-left'
+          : ''}"
         field={slice.primary.image}
         imgixParams={{ auto: ["format", "compress"], fit: "max", w: MAX_IMAGE_W }}
         widths={[640, 960, 1280, 1920, 2560]}
-        sizes="100vw"
+        {sizes}
         loading="lazy"
         decoding="async"
       />
       {#if isFilled.richText(slice.primary.caption)}
         <div
-          class="pointer-events-none absolute inset-x-0 top-10 z-10 text-black [&_p]:text-base [&_strong]:font-bold"
+          class="pointer-events-none absolute inset-x-0 top-10 z-10 max-md:top-5 [&_p]:text-base max-md:[&_p]:text-sm max-md:[&_p]:leading-5 [&_strong]:font-bold"
+          style:color={slice.primary.caption_color === "light" ? CAPTION_LIGHT : CAPTION_DARK}
         >
           <ContentWidth class="relative">
             <PrismicRichText field={slice.primary.caption} />
@@ -165,7 +197,7 @@
       {/if}
     </div>
     {#if pinned}
-      <div aria-hidden="true" style="height: calc(100vw * {heightPerWidth})"></div>
+      <div aria-hidden="true" style="height: calc(100vw * var(--pin))"></div>
     {/if}
   {/if}
 </SliceSection>
