@@ -3056,3 +3056,19 @@ The alert stops at 20 an hour per warm instance, because a bot can set some of t
 Checked in a browser at 1280, 900 and 390 against a local stand-in for the store, with Cloudflare's real widget and its published test key: sent with a token, blocked, and asked for a click.
 
 Usage: not readable (the session's first turn was still running).
+
+## 2026-12-24 — A lead carries where the visitor came from (`claude/r12-lead-source`)
+
+None of Reddoor's 162 stored leads had a source. The `utm` column was empty on every row, because no form ever sent it. Two forms sent `location.href` and `document.referrer`, but those describe the page the form was sent from: a visitor who lands on an ad's URL and clicks on to `/contact` has lost both.
+
+**The first page is now remembered in sessionStorage and sent with all four forms.** The root layout keeps the landing page, the referring site and the campaign fields (`utm_*`, `gclid`, `gbraid`, `wbraid`, `fbclid`). The campaign fields go in the `utm` column as a query string, which is how maintenance's webhook reads it. The other two go in `extra.source`. A later arrival with a campaign replaces a first one that had none.
+
+**The rest of the query never goes in.** The CRM's own links put a lead's email, name and phone in it, so the campaign fields are an allowlist and a value with an "@" is dropped. The referring site is kept as its origin alone. The paths of `/audit`, `/reschedule`, `/cancel` and `/calendar` are cut to the first segment, because what follows is a secret or a booking's id.
+
+**`extra.source` is nested on purpose.** Ingest scores every top-level string in `extra` as something the visitor typed.
+
+**Long ad URLs were the hole.** Review found that a campaign over 500 characters was dropped whole, which is what a Meta ad with descriptive names produces. It is now cut by whole fields at 1,000 typed characters, click ids first. The same URLs did worse before this change: `/api/inquiry` and `/api/book` refused any page URL over 500 characters with "One of the fields is too long", so the visitor could not send at all. They now cut it at 2,000, and the inquiry cuts its referrer too. Our code for Meta's server copy reads the uncut URL, because it takes the click id from it and half an id is a wrong one.
+
+Nothing written to the CRM changes, except that a visitor on such a URL now gets there. Leads already stored stay without a source; it was never recorded.
+
+Usage: not readable (the session's first turn was still running).

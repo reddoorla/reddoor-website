@@ -367,6 +367,35 @@ describe("the booking's row in Reddoor's store", () => {
   });
 });
 
+it("stores where the visitor who booked came from", async () => {
+  submitToIngest.mockResolvedValue({ ok: true, id: "sub_1" });
+  const { fetchStub } = crm();
+  await call(
+    {
+      ...BOOKING(),
+      testMode: false,
+      turnstileToken: "tok-1",
+      source: { landingPage: "/medtech", utm: "utm_source=ig" },
+    },
+    fetchStub,
+  );
+  expect(submitToIngest.mock.lastCall![0].payload).toMatchObject({
+    utm: "utm_source=ig",
+    extra: { kind: "booking", source: { landingPage: "/medtech" } },
+  });
+});
+
+it("books from a page whose URL is long, and takes the campaign from it", async () => {
+  submitToIngest.mockResolvedValue({ ok: true, id: "sub_1" });
+  const { fetchStub } = crm();
+  const sourceUrl = `https://reddoorla.com/medtech?utm_source=mail&x=${"x".repeat(2500)}`;
+  const body = { ...BOOKING(), testMode: false, turnstileToken: "tok-1", sourceUrl };
+  expect((await call(body, fetchStub)).status).toBe(200);
+  const { payload } = submitToIngest.mock.lastCall![0];
+  expect(payload.utm).toBe("utm_source=mail");
+  expect(payload.sourceUrl).toBe(sourceUrl.slice(0, 2000));
+});
+
 // The call is booked whatever the store does, so the visitor hears success. The
 // person who has to notice a missing row is at Reddoor.
 describe("a booking the store did not take cleanly", () => {

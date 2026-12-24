@@ -19,6 +19,7 @@ import {
 import { ROLES, SCALE, STAGES, STATEMENTS } from "$lib/friction-score/survey";
 import { LOW_ANSWER_MAX, LOW_ANSWER_TELLS } from "$lib/server/friction-survey-notes";
 import { oneLine, sendLead } from "$lib/server/lead";
+import { leadSource } from "$lib/server/lead-source";
 import { alertLead } from "$lib/server/lead-alert";
 import * as env from "$app/env/private";
 import type { RequestHandler } from "./$types";
@@ -178,6 +179,7 @@ export const POST: RequestHandler = async ({ request, fetch, url, getClientAddre
     );
   }
 
+  const from = leadSource(body.source, str(body.sourceUrl));
   const ingest = await submitToIngest({
     url: env.FORMS_INGEST_URL,
     token: env.FORMS_INGEST_TOKEN,
@@ -193,7 +195,9 @@ export const POST: RequestHandler = async ({ request, fetch, url, getClientAddre
       firstName,
       message,
       sourceUrl: source,
+      utm: from.utm,
       extra: {
+        ...from.extra,
         survey: "brand-friction",
         answers,
         score: result.overall,
@@ -230,7 +234,8 @@ export const POST: RequestHandler = async ({ request, fetch, url, getClientAddre
     ? Promise.resolve()
     : sendLead({
         tag: body.metaLead,
-        sourceUrl,
+        // Uncut, as on /api/inquiry.
+        sourceUrl: str(body.sourceUrl),
         url,
         userAgent,
         clientIp,

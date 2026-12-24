@@ -6,6 +6,7 @@ import { DEFAULT_INQUIRY_SURVEY_ID } from "$lib/ghl/constants";
 import { questionsFor } from "$lib/ghl/questions";
 import { createClient } from "$lib/prismicio";
 import { oneLine, sendLead } from "$lib/server/lead";
+import { leadSource } from "$lib/server/lead-source";
 import { alertLead } from "$lib/server/lead-alert";
 import * as env from "$app/env/private";
 import type { Content } from "@prismicio/client";
@@ -23,13 +24,13 @@ export const prerender = false;
 const MAX_LEN = {
   email: 254,
   step: 200,
-  sourceUrl: 500,
+  sourceUrl: 2000,
   name: 200,
   phone: 40,
   // CRM identifiers: 20-char ids in practice, bounded well above that.
   fieldTag: 64,
   surveyId: 64,
-  referrer: 500,
+  referrer: 2000,
   campaign: 100,
   // Cloudflare documents a token as at most 2048 characters.
   turnstileToken: 2048,
@@ -176,14 +177,17 @@ export const POST: RequestHandler = async ({ request, fetch, url, getClientAddre
   const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
   const email = str(body.email);
   const step = str(body.step);
-  const sourceUrl = str(body.sourceUrl);
+  // This and the referrer are cut, never refused: an ad's URL can be longer, and
+  // the visitor cannot fix it.
+  const sentFrom = str(body.sourceUrl);
+  const sourceUrl = sentFrom.slice(0, MAX_LEN.sourceUrl);
   const name = str(body.name);
   const phone = str(body.phone);
   const smsConsent = body.smsConsent === true;
   // For the CRM sync only: the referrer and the survey whose field ids the
   // answers are keyed by. Both are advisory — a missing survey id falls back to
   // the default, and a missing referrer just shortens the attribution note.
-  const referrer = str(body.referrer);
+  const referrer = str(body.referrer).slice(0, MAX_LEN.referrer);
   const surveyId = str(body.surveyId) || DEFAULT_INQUIRY_SURVEY_ID;
   // The industry page's uid. Fills utm_campaign when the visitor arrived with
   // none, and is recorded as the CRM's `funnel` value either way.
@@ -231,10 +235,8 @@ export const POST: RequestHandler = async ({ request, fetch, url, getClientAddre
   if (
     email.length > MAX_LEN.email ||
     step.length > MAX_LEN.step ||
-    sourceUrl.length > MAX_LEN.sourceUrl ||
     name.length > MAX_LEN.name ||
     phone.length > MAX_LEN.phone ||
-    referrer.length > MAX_LEN.referrer ||
     surveyId.length > MAX_LEN.surveyId ||
     campaign.length > MAX_LEN.campaign ||
     answersChars > MAX_ANSWERS_TOTAL
@@ -298,6 +300,7 @@ export const POST: RequestHandler = async ({ request, fetch, url, getClientAddre
     );
   }
 
+  const from = leadSource(body.source, sentFrom);
   const result = await submitToIngest({
     url: env.FORMS_INGEST_URL,
     token: env.FORMS_INGEST_TOKEN,
@@ -314,6 +317,7 @@ export const POST: RequestHandler = async ({ request, fetch, url, getClientAddre
       ...(phone ? { phone } : {}),
       message,
       sourceUrl: sourceUrl || `${url.origin}${url.pathname}`,
+      utm: from.utm,
       // Structured copy of the same answers, for anything downstream that
       // would rather not parse the message back apart. `composedMessage` tells
       // central ingest that this endpoint wrote `message` from a template, not
@@ -324,6 +328,7 @@ export const POST: RequestHandler = async ({ request, fetch, url, getClientAddre
       // Turnstile, with a token that passed on this site's own host, and then
       // scans `visitorText` (see visitorTextOf) instead of the whole message.
       extra: {
+        ...from.extra,
         ...(isApplication ? { answers, smsConsent } : {}),
         composedMessage: true,
         visitorText: visitorTextOf(
@@ -361,7 +366,8 @@ export const POST: RequestHandler = async ({ request, fetch, url, getClientAddre
     body.testMode !== true && isApplication
       ? sendLead({
           tag: body.metaLead,
-          sourceUrl,
+          // Uncut: Meta's click id is read from it, and half of one is wrong.
+          sourceUrl: sentFrom,
           url,
           userAgent,
           clientIp,

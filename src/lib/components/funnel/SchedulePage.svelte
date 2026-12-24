@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { readSource } from "$lib/attribution";
   import { onMount, tick } from "svelte";
   import { onNavigate } from "$app/navigation";
   import { page } from "$app/state";
@@ -300,6 +301,7 @@
           // application is submitted, where the landing page is actually known.
           // Sending a value from here would relabel a medtech lead "schedule".
           sourceUrl: location.href,
+          source: readSource(),
           // The same zone this page has been rendering every slot in. Sent so
           // the CRM's confirmation email and text agree with what the visitor
           // just read — without it the contact has no zone and GHL falls back

@@ -12,13 +12,14 @@ import {
 import { normalizeZone } from "$lib/schedule/timezone";
 import { bookAppointment, TAG_SCHEDULED_A_CALL } from "$lib/ghl/booking";
 import { fetchAppointment } from "$lib/ghl/appointment";
+import { leadSource } from "$lib/server/lead-source";
 import { alertLead } from "$lib/server/lead-alert";
 import { auditBookingNote } from "$lib/report/schedule-link";
 import type { RequestHandler } from "./$types";
 
 export const prerender = false;
 
-const MAX_LEN = { email: 254, name: 200, phone: 40, sourceUrl: 500, campaign: 100, startTime: 40 };
+const MAX_LEN = { email: 254, name: 200, phone: 40, sourceUrl: 2000, campaign: 100, startTime: 40 };
 // Cloudflare documents a token as at most 2048 characters.
 const MAX_TOKEN = 2048;
 
@@ -44,7 +45,9 @@ export const POST: RequestHandler = async ({ request, fetch, url, getClientAddre
   const name = str(body.name);
   const phone = str(body.phone);
   const startTime = str(body.startTime);
-  const sourceUrl = str(body.sourceUrl);
+  // Cut, never refused: an ad's URL can be longer, and the visitor cannot fix it.
+  const sentFrom = str(body.sourceUrl);
+  const sourceUrl = sentFrom.slice(0, MAX_LEN.sourceUrl);
   const campaign = str(body.campaign);
   // Dropped rather than rejected when unrecognised: the booking is what matters
   // here, and an absent zone only costs the visitor the Mountain-time rendering
@@ -76,7 +79,6 @@ export const POST: RequestHandler = async ({ request, fetch, url, getClientAddre
     email.length > MAX_LEN.email ||
     name.length > MAX_LEN.name ||
     phone.length > MAX_LEN.phone ||
-    sourceUrl.length > MAX_LEN.sourceUrl ||
     campaign.length > MAX_LEN.campaign ||
     startTime.length > MAX_LEN.startTime
   ) {
@@ -233,6 +235,7 @@ export const POST: RequestHandler = async ({ request, fetch, url, getClientAddre
       ...(clientIp ? { clientIp } : {}),
       ...(userAgent ? { userAgent } : {}),
     };
+    const from = leadSource(body.source, sentFrom);
     const result = await submitToIngest({
       url: env.FORMS_INGEST_URL,
       token: env.FORMS_INGEST_TOKEN,
@@ -253,7 +256,9 @@ export const POST: RequestHandler = async ({ request, fetch, url, getClientAddre
         // the call. The address is in `booker` below instead.
         message: `Intro call booked for ${appointment.data.startTime}.`,
         sourceUrl: sourceUrl || `${url.origin}${url.pathname}`,
+        utm: from.utm,
         extra: {
+          ...from.extra,
           kind: "booking",
           // Nested, as `crm` is: ingest's spam score reads the message and every
           // top-level string as something the visitor typed. There, an address like

@@ -22,6 +22,7 @@
   // Modal mechanics are InquiryModal's: trapFocus (Escape closes, focus is
   // restored), the scroll lock, the backdrop, role="dialog" aria-modal, and the
   // radio-card options with real radio inputs.
+  import { readSource } from "$lib/attribution";
   import { fade, scale } from "svelte/transition";
   import { tick } from "svelte";
   import { trapFocus } from "$lib/actions/trapFocus";
@@ -370,6 +371,7 @@
           // location.href keeps the campaign's utm_* params for the CRM note.
           sourceUrl: location.href,
           referrer: document.referrer,
+          source: readSource(),
           timezone: resolveTimeZone(),
           ...(token ? { turnstileToken: token } : {}),
           ...(lead ? { metaLead: { eventId: lead.eventId, consent: "accepted" } } : {}),
