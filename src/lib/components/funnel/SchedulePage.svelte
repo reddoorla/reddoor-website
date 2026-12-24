@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, tick } from "svelte";
+  import { onDestroy, onMount, tick } from "svelte";
   import { page } from "$app/state";
   import * as publicEnv from "$app/env/public";
   import { turnstileTokens } from "$lib/turnstile-token";
@@ -142,8 +142,11 @@
   // need it, so a widget that cannot mint one never stops a booking: past the
   // wait it goes up without a token.
   const TOKEN_WAIT = { waitMs: 8_000, capMs: 60_000 };
-  const tokens = turnstileTokens();
+  let challenged = $state(false);
+  const tokens = turnstileTokens((asking) => (challenged = asking));
   let turnstileEl = $state<HTMLDivElement>();
+  let gone = false;
+  onDestroy(() => (gone = true));
   $effect(() => {
     const key = turnstileSiteKey.trim();
     if (key && turnstileEl) return tokens.mount(turnstileEl, key);
@@ -270,15 +273,18 @@
     submitting = true;
     formError = "";
     const chosen = selectedSlot;
+    // As validated above: the fields stay editable during the wait below.
+    const who = { email: email.trim(), name: name.trim(), phone: phone.trim() };
     try {
       const turnstileToken = await tokens.take(TOKEN_WAIT);
+      // Nothing has been sent yet, so a visitor who picked another time or left
+      // the page during the wait has not booked this one.
+      if (gone || selectedSlot !== chosen) return;
       const res = await fetch("/api/book", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
-          email: email.trim(),
-          name: name.trim(),
-          phone: phone.trim(),
+          ...who,
           startTime: chosen,
           // No `campaign`: the funnel and utm fields are written when the
           // application is submitted, where the landing page is actually known.
@@ -516,6 +522,11 @@
 
               {#if turnstileSiteKey.trim() && !sample}
                 <div class="cf-turnstile" bind:this={turnstileEl}></div>
+                <p class="check-hint" role="status">
+                  {#if submitting && challenged}
+                    Please complete the security check above to finish booking.
+                  {/if}
+                </p>
               {/if}
 
               <div class="actions">
@@ -675,6 +686,14 @@
   /* Collapses into the .actions margin while the widget is out of the layout. */
   .cf-turnstile {
     margin-top: 12px;
+  }
+  .check-hint {
+    margin: 0;
+  }
+  .check-hint:not(:empty) {
+    font-size: 14px;
+    font-weight: 200;
+    color: #6e6f72;
   }
   .actions {
     display: flex;

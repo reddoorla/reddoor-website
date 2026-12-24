@@ -774,6 +774,39 @@ test.describe("the booking's Turnstile token", () => {
     expect(bookCalls[0].turnstileToken).toBe("tok-1");
   });
 
+  // The wait comes before anything is sent, with the picker still live.
+  test("a time given up during the wait is not booked", { tag: "@smoke" }, async ({ page }) => {
+    await page.addInitScript(() => {
+      const w = window as unknown as { turnstile: unknown; __mint?: () => void };
+      w.turnstile = {
+        render(_: HTMLElement, opts: { callback?: (t: string) => void }) {
+          w.__mint = () => opts.callback?.("tok-late");
+          return "w1";
+        },
+        reset: () => {},
+        remove: () => {},
+      };
+    });
+    const { bookCalls } = await stubApi(page);
+    await gotoHydrated(page, "/dev/schedule-turnstile");
+    await page.getByRole("button", { name: "8:00 AM", exact: true }).click();
+    await page.locator("#book-name").fill("Pat Buyer");
+    await page.locator("#book-email").fill("buyer@example.com");
+    await page.getByRole("button", { name: "Confirm this time" }).click();
+    await expect(page.getByRole("button", { name: "Booking", exact: true })).toBeVisible();
+
+    await page.getByRole("button", { name: "8:30 AM", exact: true }).click();
+    await page.evaluate(() => (window as unknown as { __mint: () => void }).__mint());
+    const confirm = page.getByRole("button", { name: "Confirm this time" });
+    await expect(confirm).toBeVisible();
+    expect(bookCalls).toEqual([]);
+
+    await confirm.click();
+    await page.evaluate(() => (window as unknown as { __mint: () => void }).__mint());
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("You’re on the calendar");
+    expect(bookCalls.map((b) => b.startTime)).toEqual(["2026-08-19T09:30:00-06:00"]);
+  });
+
   test(
     "never stops a booking when Cloudflare is unreachable",
     { tag: "@smoke" },

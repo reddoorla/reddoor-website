@@ -3023,12 +3023,14 @@ No booking ever had a row in Reddoor's submissions store: 162 rows, 0 bookings, 
 
 **It rides as `inquiry`, marked `kind: "booking"`,** the way the friction survey already does. A `booking` type in maintenance would be cleaner, and would need a release there and a bump here.
 
-**The row has no top-level email, on purpose.** Ingest answers an inquiry that has one with "Thanks for your inquiry… someone will be in touch with the details you asked about", to a person whose call the CRM has just confirmed. The address is in the message and in `booker_email`. The cost: replying to the notification does not reply to the visitor.
+**The row has no top-level email, on purpose.** Ingest answers an inquiry that has one with "Thanks for your inquiry… someone will be in touch with the details you asked about", to a person whose call the CRM has just confirmed. The address is in `booker`. The cost: replying to the notification does not reply to the visitor.
 
-**A random id can look like spam.** Ingest scores every top-level string in `extra` as something the visitor typed, and a 20-character CRM id can read as keyboard mash (+35 of the 50 that buckets). The two ids are nested, where the scorer does not look.
+**An address can look like spam.** Ingest scores the message and every top-level string in `extra` as something the visitor typed. The first version put the booker's address in both, and review ran the real classifier on it: `info@brndstrtgy-group.com` scored 55, and 50 buckets. The address and the two CRM ids are nested, where the scorer does not look.
 
-A widget that cannot mint a token never stops a booking: after 8 seconds, or at once if Cloudflare's script fails, it goes up without one. That row is spam-bucketed and silent; telling Reddoor about it is the next PR's job.
+**The token wait made backing out book the call.** Before, Confirm sent at once. With a wait in front, a visitor who pressed "Pick another", chose a different time or left the page during it was still booked for the first one, because the form treated an abandoned wait like a missing token. Two of three reviewers found it; no test had. The page now checks that the time is still the chosen one before it sends, and books what was validated, not what the fields say later.
 
-The payload was run through maintenance's own `normalizeSubmission`, `classifySpam` and email builders: the old type is refused, the new one is accepted with score 0, a notification to info@reddoorla.com, and no email to the visitor. No real booking was made. The smoke suite has no sitekey, so `/dev/schedule-turnstile` is the page that has one.
+A widget that cannot mint a token never stops a booking: after 8 seconds, at once if Cloudflare's script fails, or after 60 if Cloudflare asks for a click and none comes, it goes up without one. That row is spam-bucketed and silent; telling Reddoor about it is the next PR's job.
+
+The payload was run through maintenance's own `normalizeSubmission`, `classifySpam` and email builders: the old type is refused, the new one is accepted, with score 0 for that sample, a notification to info@reddoorla.com, and no email to the visitor. No real booking was made. The smoke suite has no sitekey, so `/dev/schedule-turnstile` is the page that has one.
 
 Usage: not readable (the session's first turn was still running).

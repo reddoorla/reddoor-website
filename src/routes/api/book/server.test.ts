@@ -297,12 +297,15 @@ describe("the booking's row in Reddoor's store", () => {
       phone: "(310) 555-0101",
       extra: {
         kind: "booking",
-        booker_email: "pat@example.com",
+        // What ingest's duplicate scan reads instead of the message, which is
+        // the same for everyone booking the same time.
+        composedMessage: true,
+        visitorText: "Pat Buyer",
+        booker: { email: "pat@example.com" },
         startTime: "2026-08-21T15:30:00Z",
         crm: { appointmentId: "appt_1", contactId: "contact_1" },
       },
     });
-    expect(String(sent().message)).toContain("pat@example.com");
   });
 
   it("carries the Turnstile token, without which the row is spam and nobody is told", async () => {
@@ -315,6 +318,24 @@ describe("the booking's row in Reddoor's store", () => {
     const { fetchStub } = crm();
     await call(real(), fetchStub);
     expect(sent()).not.toHaveProperty("email");
+  });
+
+  // Ingest's spam score reads the message and every top-level string in `extra`
+  // as typed by the visitor, where an unusual domain or a random id adds up.
+  it("keeps the address and the CRM's ids out of what ingest scores as typed", async () => {
+    const { fetchStub } = crm();
+    await call(real(), fetchStub);
+    const { extra, message } = sent() as { extra: Record<string, unknown>; message: string };
+    const scored = [message, ...Object.values(extra).filter((v) => typeof v === "string")].join(
+      " ",
+    );
+    expect(scored).not.toMatch(/pat@example\.com|appt_1|contact_1/);
+  });
+
+  it("drops a token no browser could have been given, and still sends the row", async () => {
+    const { fetchStub } = crm();
+    await call({ ...real(), turnstileToken: "x".repeat(2049) }, fetchStub);
+    expect(sent()._meta).not.toHaveProperty("turnstileToken");
   });
 
   it("is still sent when the page could not get a token", async () => {
