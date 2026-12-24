@@ -3002,3 +3002,13 @@ With the confirmed industries, 38 different projects are shown and 78 of 88 card
 The deploy preview's picks matched the function's on all 44 pages, and the cards are the same size at 1280, 900 and 390. Review ran one round on Opus, three lenses, minors only, folded in. Clipped text on narrow cards predates this: #500.
 
 Usage: $6.35, 1702/58933 tokens, 7921434/587353 cache, rate limit allowed (read before landing).
+
+## 2026-12-24 — Checkout no longer cites policies that do not exist (`claude/r10-checkout-sentence`)
+
+Checkout told the buyer "By placing your order, you agree to Reddoor Creative's privacy notice and conditions of use." Neither exists: `/privacy`, `/privacy-policy` and `/terms` answered 404 again today. The operator's call was to remove the sentence now. The two pages are queued, and their wording is Reddoor's own, with Erik and Tim.
+
+**It was in two places, not one.** The audit named both files, but they are easy to take for one step. With Stripe connected, the review is a step of the payment page, and that copy is the one a buyer saw. `/shop/checkout/review` is the page the shop draws without a processor. Fixing only the page whose address says "review" would have changed nothing live.
+
+The test renders both steps with Place Order on them and fails if either cites a policy. When the pages exist and the sentence comes back with links, that test is the one to change.
+
+The live step was checked by render only. Opening it on a deployed copy starts a real Stripe checkout session, because previews carry the live keys (F08-26). The screenshots are of the keyless review page, from a local server.
