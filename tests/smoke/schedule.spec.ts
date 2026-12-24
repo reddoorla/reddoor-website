@@ -757,6 +757,21 @@ test.describe("the booking's Turnstile token", () => {
     await expect(page.getByRole("heading", { level: 1 })).toContainText("You’re on the calendar");
   }
 
+  /** A widget that mints only when the test says so, through __mint. */
+  async function stubSlowWidget(page: Page) {
+    await page.addInitScript(() => {
+      const w = window as unknown as { turnstile: unknown; __mint?: () => void };
+      w.turnstile = {
+        render(_: HTMLElement, opts: { callback?: (t: string) => void }) {
+          w.__mint = () => opts.callback?.("tok-late");
+          return "w1";
+        },
+        reset: () => {},
+        remove: () => {},
+      };
+    });
+  }
+
   test("is sent with the booking", { tag: "@smoke" }, async ({ page }) => {
     await page.addInitScript(() => {
       (window as unknown as { turnstile: unknown }).turnstile = {
@@ -774,19 +789,33 @@ test.describe("the booking's Turnstile token", () => {
     expect(bookCalls[0].turnstileToken).toBe("tok-1");
   });
 
+  test("leaving the page during the wait books nothing", { tag: "@smoke" }, async ({ page }) => {
+    await stubSlowWidget(page);
+    const { bookCalls } = await stubApi(page);
+    await gotoHydrated(page, "/dev/schedule-turnstile");
+    await page.getByRole("button", { name: "8:00 AM", exact: true }).click();
+    await page.locator("#book-name").fill("Pat Buyer");
+    await page.locator("#book-email").fill("buyer@example.com");
+    await page.getByRole("button", { name: "Confirm this time" }).click();
+    await expect(page.getByRole("button", { name: "Booking", exact: true })).toBeVisible();
+
+    // The token arrives as the page starts to fade out, still mounted.
+    await page.evaluate(() => {
+      const w = window as unknown as { __mint: () => void };
+      new MutationObserver((_, o) => {
+        o.disconnect();
+        w.__mint();
+      }).observe(document.getElementById("main-content")!, { childList: true });
+      document.querySelector<HTMLAnchorElement>('a[href="/contact"]')!.click();
+    });
+    await expect(page).toHaveURL(/\/contact$/);
+    await expect(page.locator("[data-page-transition]")).toHaveCount(1);
+    expect(bookCalls).toEqual([]);
+  });
+
   // The wait comes before anything is sent, with the picker still live.
   test("a time given up during the wait is not booked", { tag: "@smoke" }, async ({ page }) => {
-    await page.addInitScript(() => {
-      const w = window as unknown as { turnstile: unknown; __mint?: () => void };
-      w.turnstile = {
-        render(_: HTMLElement, opts: { callback?: (t: string) => void }) {
-          w.__mint = () => opts.callback?.("tok-late");
-          return "w1";
-        },
-        reset: () => {},
-        remove: () => {},
-      };
-    });
+    await stubSlowWidget(page);
     const { bookCalls } = await stubApi(page);
     await gotoHydrated(page, "/dev/schedule-turnstile");
     await page.getByRole("button", { name: "8:00 AM", exact: true }).click();
@@ -799,6 +828,7 @@ test.describe("the booking's Turnstile token", () => {
     await page.evaluate(() => (window as unknown as { __mint: () => void }).__mint());
     const confirm = page.getByRole("button", { name: "Confirm this time" });
     await expect(confirm).toBeVisible();
+    await expect(page.getByRole("alert")).toContainText("wasn’t booked");
     expect(bookCalls).toEqual([]);
 
     await confirm.click();

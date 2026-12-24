@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { onDestroy, onMount, tick } from "svelte";
+  import { onMount, tick } from "svelte";
+  import { onNavigate } from "$app/navigation";
   import { page } from "$app/state";
   import * as publicEnv from "$app/env/public";
   import { turnstileTokens } from "$lib/turnstile-token";
@@ -146,7 +147,11 @@
   const tokens = turnstileTokens((asking) => (challenged = asking));
   let turnstileEl = $state<HTMLDivElement>();
   let gone = false;
-  onDestroy(() => (gone = true));
+  // Not onDestroy: the layout keeps a page mounted while it fades out. A hash
+  // link (the skip link) is a navigation too, and leaves nothing.
+  onNavigate(({ from, to }) => {
+    if (from?.url.pathname !== to?.url.pathname) gone = true;
+  });
   $effect(() => {
     const key = turnstileSiteKey.trim();
     if (key && turnstileEl) return tokens.mount(turnstileEl, key);
@@ -279,7 +284,12 @@
       const turnstileToken = await tokens.take(TOKEN_WAIT);
       // Nothing has been sent yet, so a visitor who picked another time or left
       // the page during the wait has not booked this one.
-      if (gone || selectedSlot !== chosen) return;
+      if (gone || selectedSlot !== chosen) {
+        if (selectedSlot && !gone) {
+          formError = "Your first time wasn’t booked. Confirm the new one when you’re ready.";
+        }
+        return;
+      }
       const res = await fetch("/api/book", {
         method: "POST",
         headers: { "content-type": "application/json" },
