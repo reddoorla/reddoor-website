@@ -3077,7 +3077,7 @@ Usage: not readable (the session's first turn was still running).
 
 `staging.reddoorla.com` answered 200 with no `noindex` and production's own `robots.txt`, and no page on either site had a canonical. The same pages also answer at `reddoorla.netlify.app`, `reddoor-staging.netlify.app` and under `/preview`.
 
-**The build decides, not the request.** Most pages are prerendered and never learn their host. `noindexBuild` reads Netlify's build variables: any context but production, or a main address that is not production's. The context alone is not enough, because staging is its own Netlify site whose production context is the `staging` branch.
+**The build decides, not the request.** Most pages are prerendered and never learn their host. `noindexBuild` reads Netlify's build variables: any context but production, or staging's own main address. The context alone is not enough, because staging is its own Netlify site whose production context is the `staging` branch.
 
 **In doubt it says index.** A preview in Google is untidy. Production dropping out of Google because a variable went missing is not a risk worth taking, so a missing `CONTEXT` or `URL` leaves the page indexable, and that is tested.
 

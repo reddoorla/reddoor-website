@@ -9,7 +9,7 @@
     page.data.meta_robots || (import.meta.env.VITE_NOINDEX ? "noindex" : undefined),
   );
   // Pages that ask to stay out of search, and errors, name no address. The audit
-  // and dev pages ask with a tag of their own.
+  // pages ask with a tag of their own; the dev pages are not public.
   const canonical = $derived(
     page.status < 400 && !page.data.meta_robots && !/^\/(audit|dev)\//.test(page.url.pathname)
       ? canonicalUrl(SITE_URL, page.url.pathname)

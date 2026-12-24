@@ -10,7 +10,7 @@ const STAGING_HOSTS = ["staging.reddoorla.com", "reddoor-staging.netlify.app"];
  * Netlify site, whose own production context is the `staging` branch, so the
  * context alone cannot tell the two apart; `URL` is the site's main address.
  *
- * When in doubt, and off Netlify, it answers false. A preview that gets indexed is untidy;
+ * When in doubt, as on a laptop with none of these set, it answers false. A preview that gets indexed is untidy;
  * production dropping out of Google is not something to risk on a variable.
  *
  * The answer is baked into the deploy, so never publish a deploy preview as
