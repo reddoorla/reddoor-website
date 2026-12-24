@@ -19,7 +19,7 @@ import type { RequestHandler } from "./$types";
 
 export const prerender = false;
 
-const MAX_LEN = { email: 254, name: 200, phone: 40, sourceUrl: 500, campaign: 100, startTime: 40 };
+const MAX_LEN = { email: 254, name: 200, phone: 40, sourceUrl: 2000, campaign: 100, startTime: 40 };
 // Cloudflare documents a token as at most 2048 characters.
 const MAX_TOKEN = 2048;
 

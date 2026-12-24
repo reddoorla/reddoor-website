@@ -590,6 +590,15 @@ describe("Meta Lead (Conversions API)", () => {
       fbc: "fb.1.1794000000000.AbCdEf",
     });
 
+    // A page URL longer than what is stored still gives Meta the whole click id.
+    graph.mockClear();
+    const clickId = "Cl1ck".repeat(30);
+    await lead(
+      application({ sourceUrl: `${SOURCE.split("?")[0]}?x=${"y".repeat(1950)}&fbclid=${clickId}` }),
+      { cookies: { _fbp: "fb.1.1794000000000.123456789", _fbc: `fb.1.1794000000000.${clickId}` } },
+    );
+    expect(sentEvent().user_data.fbc).toBe(`fb.1.1794000000000.${clickId}`);
+
     // A malformed _fbc with a valid _fbp still sends, and carries no fbc.
     graph.mockClear();
     await lead(application(), { cookies: { _fbc: "not-meta" } });
@@ -791,11 +800,12 @@ it("stores where the visitor came from, at the email step and with the answers",
 });
 
 it("takes an inquiry from a page whose URL is long, and the campaign from it", async () => {
-  const sourceUrl = `https://reddoorla.com/medtech?utm_source=mail&x=${"x".repeat(600)}`;
-  expect((await call({ email: "ann@example.com", ts: OLD_TS(), sourceUrl })).status).toBe(200);
+  const sourceUrl = `https://reddoorla.com/medtech?utm_source=mail&x=${"x".repeat(2500)}`;
+  const body = { email: "ann@example.com", ts: OLD_TS(), sourceUrl, referrer: sourceUrl };
+  expect((await call(body)).status).toBe(200);
   const { payload } = submitToIngest.mock.lastCall![0];
   expect(payload.utm).toBe("utm_source=mail");
-  expect(payload.sourceUrl).toBe(sourceUrl.slice(0, 500));
+  expect(payload.sourceUrl).toBe(sourceUrl.slice(0, 2000));
 });
 
 // Each of these used to be a log line and nothing else.

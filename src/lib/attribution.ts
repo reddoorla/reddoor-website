@@ -29,11 +29,14 @@ const CLICK_ID = /^(gclid|gbraid|wbraid|fbclid)$/;
 export function campaignFields(search: string): string {
   const all = [...new URLSearchParams(search)];
   const out = new URLSearchParams();
+  let room = MAX_UTM;
   for (const kind of [UTM, CLICK_ID]) {
     for (const [k, v] of all) {
       if (!kind.test(k) || !v || /@|%40/i.test(v) || out.has(k)) continue;
-      out.set(k, v.slice(0, MAX_VALUE));
-      if (out.toString().length > MAX_UTM) out.delete(k);
+      const value = v.slice(0, MAX_VALUE);
+      if (k.length + value.length > room) continue;
+      room -= k.length + value.length;
+      out.set(k, value);
     }
   }
   return out.toString();
