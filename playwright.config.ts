@@ -65,6 +65,9 @@ if (EDIT_STUB.enabled) {
 delete process.env.SHOPIFY_STORE_DOMAIN;
 delete process.env.SHOPIFY_STOREFRONT_TOKEN;
 
+// A smoke run on a machine that holds the real key must not email Reddoor.
+delete process.env.RESEND_API_KEY;
+
 const stubServer = {
   command: `node tests/smoke/maintenance-stub.mjs`,
   url: `${EDIT_STUB.url}/health`,

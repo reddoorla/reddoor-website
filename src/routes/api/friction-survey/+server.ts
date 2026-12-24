@@ -140,14 +140,6 @@ export const POST: RequestHandler = async ({ request, fetch, url, getClientAddre
     return json({ error: "One of the fields is too long — please shorten it." }, { status: 400 });
   }
 
-  if (!env.FORMS_INGEST_URL || !env.FORMS_INGEST_TOKEN) {
-    console.error("[friction-survey] FORMS_INGEST_URL / FORMS_INGEST_TOKEN not set");
-    return json(
-      { error: "The survey is temporarily unavailable. Please email info@reddoorla.com." },
-      { status: 500 },
-    );
-  }
-
   // Forwarded as /api/inquiry forwards it: the reddoor site row requires
   // Turnstile, so a tokenless submission is stored as spam and emails nobody.
   // Only length-checked here; central ingest verifies it.
@@ -171,6 +163,20 @@ export const POST: RequestHandler = async ({ request, fetch, url, getClientAddre
   const message = composeMessage(result, answers, { company, role, stage });
   const source = sourceUrl || `${url.origin}${url.pathname}`;
   const testMode = body.testMode === true;
+
+  const alert = (problem: string) =>
+    testMode
+      ? Promise.resolve(false)
+      : alertLead({ form: "friction survey", problem, email, name: firstName, message }, fetch);
+
+  if (!env.FORMS_INGEST_URL || !env.FORMS_INGEST_TOKEN) {
+    console.error("[friction-survey] FORMS_INGEST_URL / FORMS_INGEST_TOKEN not set");
+    await alert("This survey was not stored: the site has no address or token for the store.");
+    return json(
+      { error: "The survey is temporarily unavailable. Please email info@reddoorla.com." },
+      { status: 500 },
+    );
+  }
 
   const ingest = await submitToIngest({
     url: env.FORMS_INGEST_URL,
@@ -206,14 +212,11 @@ export const POST: RequestHandler = async ({ request, fetch, url, getClientAddre
       ...(Object.keys(meta).length ? { _meta: meta } : {}),
     },
   });
-  const alert = (problem: string) =>
-    testMode
-      ? Promise.resolve(false)
-      : alertLead({ form: "friction survey", problem, email, name: firstName, message }, fetch);
-
   if (!ingest.ok) {
     console.error(`[friction-survey] ingest failed (${ingest.status}): ${ingest.error}`);
-    await alert("The submissions store did not take this survey, and it is not in the CRM.");
+    await alert(
+      "The submissions store did not confirm this survey, so it may not be there. It is not in the CRM.",
+    );
     return json(
       { error: "Something went wrong. Please try again or email info@reddoorla.com." },
       { status: 502 },
@@ -261,11 +264,15 @@ export const POST: RequestHandler = async ({ request, fetch, url, getClientAddre
       });
       if (!contact.ok) {
         console.error(`[friction-survey] CRM upsert failed (${contact.status}): ${contact.error}`);
-        await alert("This survey is in the submissions store, but the CRM did not take it.");
+        await alert(
+          "This survey went to the submissions store (look under spam too), but the CRM did not take it.",
+        );
       } else if (!contact.data.contactId) {
         // An upsert that names no contact: tags and a note would go nowhere.
         console.error("[friction-survey] CRM upsert returned no contact id");
-        await alert("This survey is in the submissions store, but the CRM did not take it.");
+        await alert(
+          "This survey went to the submissions store (look under spam too), but the CRM did not take it.",
+        );
       } else {
         const contactId = contact.data.contactId;
         const [tagged, noted] = await Promise.all([

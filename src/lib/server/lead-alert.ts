@@ -26,6 +26,7 @@ export interface LeadAlert {
   email: string;
   name?: string;
   phone?: string;
+  company?: string;
   message?: string;
 }
 
@@ -40,6 +41,7 @@ export function leadAlertText(a: LeadAlert): string {
     ...field("Email", a.email),
     ...field("Name", a.name),
     ...field("Phone", a.phone),
+    ...field("Company", a.company),
     ...field("What they sent", a.message),
     "",
   ].join("\n");

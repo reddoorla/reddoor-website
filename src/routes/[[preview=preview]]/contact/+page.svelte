@@ -1,8 +1,10 @@
 <script lang="ts">
   import ContentWidth from "$lib/components/ContentWidth/ContentWidth.svelte";
   import { animateIn as anim } from "$lib/actions/animateIn";
+  import { tick } from "svelte";
   import { enhance } from "$app/forms";
   import * as env from "$app/env/public";
+  import { addToken } from "$lib/add-token";
   import { turnstileTokens } from "$lib/turnstile-token";
   import type { PageData, ActionData, SubmitFunction } from "./$types";
 
@@ -23,7 +25,6 @@
     challenged = asking;
     if (!asking) checkError = "";
   });
-  const TOKEN_WAIT = { waitMs: 15_000, capMs: 20_000 };
   let checkError = $state("");
 
   $effect(() => {
@@ -32,19 +33,20 @@
     }
   });
 
-  const submit: SubmitFunction = async ({ formData, cancel }) => {
+  const submit: SubmitFunction = async ({ formData, formElement, cancel }) => {
     submitting = true;
     checkError = "";
-    // The fleet's probe submits from a headless browser that gets no token.
-    if (turnstileSiteKey && formData.get("testMode") !== "true") {
-      const token = challenged ? null : await tokens.take(TOKEN_WAIT);
-      if (token === null) {
+    // Let the cleared message leave the page, so the same one is announced again.
+    await tick();
+    if (turnstileSiteKey) {
+      const latest = () => new FormData(formElement);
+      const problem = await addToken(formData, latest, tokens.take, challenged);
+      if (problem) {
         cancel();
         submitting = false;
-        checkError = "Please complete the security check above, then send your message again.";
+        checkError = problem;
         return;
       }
-      if (token) formData.set("cf-turnstile-response", token);
     }
     return async ({ update }) => {
       await update({ reset: true });

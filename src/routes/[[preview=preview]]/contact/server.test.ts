@@ -31,6 +31,7 @@ async function send(over: Record<string, string> = {}) {
     name: "Ada Lovelace",
     email: "ada@example.com",
     phone: "(310) 555-0101",
+    company: "Lovelace Medical",
     message: "We need a brand.",
     ts: String(Date.now() - 60_000),
     "cf-turnstile-response": "tok",
@@ -79,13 +80,24 @@ describe("the contact form", () => {
     expect(resend).toHaveBeenCalledTimes(1);
     const body = JSON.parse(String(resend.mock.calls[0][1]?.body));
     expect(body.to).toEqual(["info@reddoorla.com"]);
-    expect(body.text).toMatch(/ada@example\.com[^]*We need a brand\./);
+    for (const kept of [
+      "ada@example.com",
+      "Ada Lovelace",
+      "(310) 555-0101",
+      "Lovelace Medical",
+      "We need a brand.",
+    ]) {
+      expect(body.text).toContain(kept);
+    }
   });
 
   it("still answers the fleet's probe, which has no token, with success", async () => {
     expect(await send({ "cf-turnstile-response": "", testMode: "true" })).toEqual({
       success: true,
     });
+    submitToIngest.mockResolvedValue({ ok: false, status: 500, error: "boom" });
+    await send({ testMode: "true" });
+    expect(resend).not.toHaveBeenCalled();
   });
 
   it("thanks a visitor on a deploy with no sitekey, where no token can exist", async () => {

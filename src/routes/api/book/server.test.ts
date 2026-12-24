@@ -13,6 +13,12 @@ vi.mock("$app/env/private", () => ({
   FORMS_INGEST_TOKEN: "test-token",
   RESEND_API_KEY: "re_test",
 }));
+const pub = vi.hoisted(() => ({ key: "sitekey" as string | undefined }));
+vi.mock("$app/env/public", () => ({
+  get PUBLIC_TURNSTILE_SITE_KEY() {
+    return pub.key;
+  },
+}));
 vi.mock("@reddoorla/maintenance/forms", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@reddoorla/maintenance/forms")>();
   return { ...actual, submitToIngest: (opts: unknown) => submitToIngest(opts) };
@@ -37,6 +43,7 @@ function crm(
     readFails?: boolean;
     /** The status the appointment create answers with; 422 is a slot taken since page load. */
     appointmentStatus?: number;
+    upsertFails?: boolean;
   } = {},
 ) {
   const calls: Call[] = [];
@@ -89,6 +96,7 @@ function crm(
       );
     }
     if (url.includes("/contacts/upsert")) {
+      if (opts.upsertFails) return new Response("{}", { status: 500 });
       return new Response(
         JSON.stringify({
           contact: { id: "contact_1", ...(opts.storedPhone ? { phone: opts.storedPhone } : {}) },
@@ -361,7 +369,11 @@ describe("the booking's row in Reddoor's store", () => {
 describe("a booking the store did not take cleanly", () => {
   const real = () => ({ ...BOOKING(), testMode: false, turnstileToken: "tok-1" });
   const alerts = (calls: Call[]) => calls.filter((c) => c.url === "https://api.resend.com/emails");
-  beforeEach(() => resetAlertLimit());
+  beforeEach(() => {
+    resetAlertLimit();
+    pub.key = "sitekey";
+    submitToIngest.mockResolvedValue({ ok: true, id: "sub_1" });
+  });
 
   it("emails Reddoor the booking when the store refuses it", async () => {
     submitToIngest.mockResolvedValue({ ok: false, status: 500, error: "boom" });
@@ -372,7 +384,7 @@ describe("a booking the store did not take cleanly", () => {
     expect(alerts(calls)).toHaveLength(1);
     expect(alerts(calls)[0].body.to).toEqual(["info@reddoorla.com"]);
     expect(String(alerts(calls)[0].body.text)).toMatch(
-      /did not take the booking[^]*pat@example\.com/,
+      /did not confirm the booking[^]*pat@example\.com[^]*Pat Buyer[^]*\(310\) 555-0101/,
     );
   });
 
@@ -381,6 +393,30 @@ describe("a booking the store did not take cleanly", () => {
     await call({ ...real(), turnstileToken: undefined }, fetchStub);
     expect(alerts(calls)).toHaveLength(1);
     expect(String(alerts(calls)[0].body.text)).toMatch(/filed the booking as spam/);
+  });
+
+  it.each([
+    ["the contact", { upsertFails: true }],
+    ["the appointment", { appointmentStatus: 500 }],
+  ])("emails Reddoor when the CRM fails on %s, because nothing else keeps it", async (_, opts) => {
+    const { fetchStub, calls } = crm(opts);
+    expect((await call(real(), fetchStub)).status).toBe(502);
+    expect(submitToIngest).not.toHaveBeenCalled();
+    expect(alerts(calls)).toHaveLength(1);
+    expect(String(alerts(calls)[0].body.text)).toMatch(/pat@example\.com[^]*2026-08-21T15:30:00Z/);
+  });
+
+  it("sends nothing for a time that was just taken: the visitor picks another", async () => {
+    const { fetchStub, calls } = crm({ appointmentStatus: 422 });
+    expect((await call(real(), fetchStub)).status).toBe(409);
+    expect(alerts(calls)).toHaveLength(0);
+  });
+
+  it("does not blame a missing token on a deploy with no sitekey", async () => {
+    pub.key = undefined;
+    const { fetchStub, calls } = crm();
+    await call({ ...real(), turnstileToken: undefined }, fetchStub);
+    expect(alerts(calls)).toHaveLength(0);
   });
 
   it("sends nothing extra for a booking that was stored with its token", async () => {

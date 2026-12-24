@@ -20,6 +20,21 @@ function stub() {
 }
 
 describe("turnstileTokens", () => {
+  it("lets a submit through again after a challenge that failed", async () => {
+    const { api, opts } = stub();
+    const asked: boolean[] = [];
+    const tokens = turnstileTokens(
+      (asking) => asked.push(asking),
+      async () => api,
+    );
+    tokens.mount(el, "key");
+    await Promise.resolve();
+    opts()["before-interactive-callback"]!();
+    opts()["error-callback"]!("600010");
+    expect(asked).toEqual([true, false]);
+    expect(await tokens.take(WAIT)).toBeUndefined();
+  });
+
   it("hands over a minted token once, and asks the widget for the next", async () => {
     const { api, opts } = stub();
     const tokens = turnstileTokens(undefined, async () => api);

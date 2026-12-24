@@ -74,8 +74,15 @@ export const actions: Actions = {
       }
     }
 
+    const testMode = form.get("testMode")?.toString() === "true";
+    const alert = (problem: string) =>
+      testMode
+        ? Promise.resolve(false)
+        : alertLead({ form: "contact form", problem, ...fields }, fetch);
+
     if (!env.FORMS_INGEST_URL || !env.FORMS_INGEST_TOKEN) {
       console.error("[contact] FORMS_INGEST_URL / FORMS_INGEST_TOKEN not set");
+      await alert("This message was not stored: the site has no address or token for the store.");
       return fail(500, {
         error: "The contact form is temporarily unavailable. Please email info@reddoorla.com.",
       });
@@ -103,8 +110,6 @@ export const actions: Actions = {
     // server-side. Undefined until the `form replies` document is written —
     // the shared package then sends its own per-form-type default, so this
     // form keeps replying exactly as it does today until copy exists.
-    const testMode = form.get("testMode")?.toString() === "true";
-
     const reply = await replyCopyFor(event, "contact");
 
     const result = await submitToIngest({
@@ -131,17 +136,9 @@ export const actions: Actions = {
 
     if (!result.ok) {
       console.error(`[contact] ingest failed (${result.status}): ${result.error}`);
-      if (!testMode) {
-        await alertLead(
-          {
-            form: "contact form",
-            problem:
-              "The submissions store did not take this message. The visitor was asked to try again or email.",
-            ...fields,
-          },
-          fetch,
-        );
-      }
+      await alert(
+        "The submissions store did not confirm this message, so it may not be there. The visitor was asked to try again or email.",
+      );
       return fail(502, {
         error:
           "Something went wrong sending your message. Please try again or email info@reddoorla.com.",

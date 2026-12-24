@@ -8,7 +8,7 @@ import { waitForToken, type TokenWidget } from "$lib/friction-score/token-wait";
  * once. The wait's own rules are in token-wait.ts.
  *
  * `onchallenge` hears when Cloudflare starts asking the visitor to click
- * (true) and when a token has answered it (false).
+ * (true) and when that is over (false): answered, failed or torn down.
  */
 export function turnstileTokens(
   onchallenge: (asking: boolean) => void = () => {},
@@ -56,9 +56,11 @@ export function turnstileTokens(
             "expired-callback": () => {
               w.token = "";
             },
-            // Returning nothing lets Turnstile retry on its own.
+            // Returning nothing lets Turnstile retry on its own. A challenge that
+            // failed is over: left standing, it would hold every later submit.
             "error-callback": () => {
               w.token = "";
+              if (w.challenged) challenged(false);
             },
             "timeout-callback": () => reset(),
           });

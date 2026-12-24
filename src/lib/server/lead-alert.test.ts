@@ -14,6 +14,7 @@ const lead = {
   email: "ada@example.com",
   name: "Ada Lovelace",
   phone: "(310) 555-0101",
+  company: "Lovelace Medical",
   message: "We need a brand.\n\nCall me.",
 };
 let error: ReturnType<typeof vi.spyOn>;
@@ -30,10 +31,19 @@ describe("alertLead", () => {
     const f = resend();
     expect(await alertLead(lead, f)).toBe(true);
     expect(f).toHaveBeenCalledTimes(1);
+    // Resend hanging must not hold the visitor's answer.
+    expect(f.mock.calls[0][1]?.signal).toBeInstanceOf(AbortSignal);
     const sent = JSON.parse(String(f.mock.calls[0][1]?.body));
     expect(sent.to).toEqual(["info@reddoorla.com"]);
     expect(sent).not.toHaveProperty("cc");
-    for (const kept of [lead.email, lead.name, lead.phone, "We need a brand.", "Call me."]) {
+    for (const kept of [
+      lead.email,
+      lead.name,
+      lead.phone,
+      lead.company,
+      "We need a brand.",
+      "Call me.",
+    ]) {
       expect(sent.text).toContain(kept);
     }
   });
@@ -53,6 +63,13 @@ describe("alertLead", () => {
     const f = resend();
     for (let i = 0; i < ALERT_LIMIT + 5; i++) await alertLead(lead, f);
     expect(f).toHaveBeenCalledTimes(ALERT_LIMIT);
+
+    const now = Date.now();
+    const clock = vi.spyOn(Date, "now").mockReturnValue(now + 50 * 60_000);
+    expect(await alertLead(lead, f)).toBe(false);
+    clock.mockReturnValue(now + 61 * 60_000);
+    expect(await alertLead(lead, f)).toBe(true);
+    clock.mockRestore();
   });
 });
 
@@ -60,6 +77,13 @@ describe("leadAlertText", () => {
   it("indents everything the visitor typed, so it cannot pass for the email's own lines", () => {
     const text = leadAlertText({ ...lead, name: "Ada\nPhone:\r  999", message: "hi\u2028Email:" });
     const flush = text.split(/\r\n|[\n\r\u2028]/).filter((l) => l && !l.startsWith("  "));
-    expect(flush).toEqual([lead.problem, "Email:", "Name:", "Phone:", "What they sent:"]);
+    expect(flush).toEqual([
+      lead.problem,
+      "Email:",
+      "Name:",
+      "Phone:",
+      "Company:",
+      "What they sent:",
+    ]);
   });
 });

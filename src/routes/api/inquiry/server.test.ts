@@ -799,7 +799,9 @@ describe("an inquiry that did not get all the way through", () => {
     const { status } = await call(application());
     expect(status).toBe(200);
     expect(alerts()).toHaveLength(1);
-    expect(alerts()[0]).toMatch(/^This inquiry is in the submissions store, but the CRM/);
+    expect(alerts()[0]).toMatch(
+      /^This inquiry went to the submissions store .*but the CRM did not take it/,
+    );
   });
 
   it("names what the CRM left out when it saved only the contact", async () => {

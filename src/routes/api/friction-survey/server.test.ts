@@ -61,7 +61,9 @@ function valid(over: Record<string, unknown> = {}) {
   };
 }
 
-async function post(body: unknown, fetchFn: typeof fetch = fetch) {
+const noNetwork: typeof fetch = async () => new Response("{}", { status: 200 });
+
+async function post(body: unknown, fetchFn: typeof fetch = noNetwork) {
   const request = new Request("https://reddoorla.com/api/friction-survey", {
     method: "POST",
     headers: { "content-type": "application/json", "user-agent": "test" },
@@ -320,5 +322,25 @@ describe("a survey that did not get all the way through", () => {
     expect((await post(valid(), f)).status).toBe(200);
     expect(texts(f)).toHaveLength(1);
     expect(texts(f)[0]).toMatch(/the CRM did not take it/);
+
+    crm.upsert.mockResolvedValueOnce({ ok: true, data: { contactId: "" } } as never);
+    await post(valid(), f);
+    expect(texts(f)).toHaveLength(2);
+  });
+
+  it("names what the CRM left out when it saved only the contact", async () => {
+    env.CRM_FUNNEL_ACTIVE_TOKEN = "crm-token";
+    crm.note.mockResolvedValueOnce({ ok: false, status: 500, error: "x" } as never);
+    const f = resend();
+    await post(valid(), f);
+    expect(texts(f)).toHaveLength(1);
+    expect(texts(f)[0]).toMatch(/Missing: note\./);
+  });
+
+  it("sends nothing for the fleet's probe", async () => {
+    submitToIngest.mockResolvedValueOnce({ ok: false, status: 500, error: "boom" });
+    const f = resend();
+    await post(valid({ testMode: true }), f);
+    expect(f).not.toHaveBeenCalled();
   });
 });

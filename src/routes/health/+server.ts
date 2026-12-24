@@ -51,8 +51,8 @@ export const GET: RequestHandler = async ({ fetch }) => {
     // real lead).
     testMode: true,
   };
-  // What a lead or an order needs after it is accepted. Without one of these it
-  // still reaches the visitor as a success, so say here which are unset.
+  // Whether each key is set, not whether it works. A lead or an order that needs
+  // one that is unset fails without the visitor being told.
   const integrations = {
     crm: !!privateEnv.CRM_FUNNEL_ACTIVE_TOKEN,
     stripe: !!privateEnv.STRIPE_SECRET_KEY?.trim(),
