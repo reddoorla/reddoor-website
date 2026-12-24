@@ -111,5 +111,17 @@ export async function bookAppointment(opts: {
   );
 }
 
+/**
+ * Whether the CRM refused a create or a move because the slot is gone.
+ *
+ * Slot validation is left on, so a time taken between page load and submit is a
+ * 400, measured live on a create (docs/inquiry-funnel.md). The visitor CAN fix
+ * that, by choosing again. Any other 4xx (a refused token, a missing calendar, a
+ * rate limit) would refuse every slot alike.
+ */
+export function slotTaken(status: number): boolean {
+  return [400, 409, 422].includes(status);
+}
+
 /** The tag the CRM uses for a booked call. Re-exported so callers need one import. */
 export { TAG_SCHEDULED_A_CALL };

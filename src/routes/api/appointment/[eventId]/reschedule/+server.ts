@@ -2,6 +2,7 @@ import { json } from "@sveltejs/kit";
 import * as env from "$app/env/private";
 import { screenSubmission } from "@reddoorla/maintenance/forms";
 import { fetchAppointment, publicView, rescheduleAppointment } from "$lib/ghl/appointment";
+import { slotTaken } from "$lib/ghl/booking";
 import type { RequestHandler } from "./$types";
 
 export const prerender = false;
@@ -82,9 +83,7 @@ export const POST: RequestHandler = async ({ params, request, fetch }) => {
   const moved = await rescheduleAppointment({ token, fetch, eventId, startTime });
   if (!moved.ok) {
     console.error(`[reschedule] move failed (${moved.status}): ${moved.error}`);
-    // Slot validation is left on, so the CRM rejects a time taken between page
-    // load and submit. That is the likely 4xx, and the visitor CAN fix it.
-    const taken = moved.status >= 400 && moved.status < 500;
+    const taken = slotTaken(moved.status);
     return json(
       {
         error: taken

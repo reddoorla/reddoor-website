@@ -10,7 +10,7 @@ import {
   phoneWasDropped,
 } from "$lib/ghl/client";
 import { normalizeZone } from "$lib/schedule/timezone";
-import { bookAppointment, TAG_SCHEDULED_A_CALL } from "$lib/ghl/booking";
+import { bookAppointment, slotTaken, TAG_SCHEDULED_A_CALL } from "$lib/ghl/booking";
 import { fetchAppointment } from "$lib/ghl/appointment";
 import { leadSource } from "$lib/server/lead-source";
 import { alertLead } from "$lib/server/lead-alert";
@@ -167,12 +167,9 @@ export const POST: RequestHandler = async ({ request, fetch, url, getClientAddre
   });
   if (!appointment.ok) {
     console.error(`[book] appointment failed (${appointment.status}): ${appointment.error}`);
-    // Slot validation is left ON in bookAppointment, so the CRM rejects a time
-    // that was taken between page load and submit: a 400, measured live
-    // (docs/inquiry-funnel.md). The visitor CAN fix that, by choosing again — so
-    // say so, and tell the page to refresh its slots. Any other 4xx (a refused
-    // token, a missing calendar, a rate limit) would refuse every slot alike.
-    const taken = [400, 409, 422].includes(appointment.status);
+    // A taken time is the visitor's to fix, so say so and have the page refresh
+    // its slots. Any other refusal is ours.
+    const taken = slotTaken(appointment.status);
     if (!taken) {
       await alert(
         "The CRM did not confirm this call: check the calendar. The visitor was told to try again or email. The contact is in the CRM, but this booking is not in the submissions store.",
