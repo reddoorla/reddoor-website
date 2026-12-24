@@ -3067,7 +3067,7 @@ None of Reddoor's 162 stored leads had a source. The `utm` column was empty on e
 
 **`extra.source` is nested on purpose.** Ingest scores every top-level string in `extra` as something the visitor typed.
 
-**Long ad URLs were the hole.** Review found that a campaign over 500 characters was dropped whole, which is what a Meta ad with descriptive names produces. It is now cut by whole fields at 1,000, click ids first. The same URLs did worse before this change: `/api/inquiry` and `/api/book` refused any page URL over 500 characters with "One of the fields is too long", so the visitor could not send at all. They now cut it at 2,000, and the referrer too. Meta's server copy gets the uncut URL, because it reads the click id from it and half an id is a wrong one.
+**Long ad URLs were the hole.** Review found that a campaign over 500 characters was dropped whole, which is what a Meta ad with descriptive names produces. It is now cut by whole fields at 1,000 typed characters, click ids first. The same URLs did worse before this change: `/api/inquiry` and `/api/book` refused any page URL over 500 characters with "One of the fields is too long", so the visitor could not send at all. They now cut it at 2,000, and the inquiry cuts its referrer too. Our code for Meta's server copy reads the uncut URL, because it takes the click id from it and half an id is a wrong one.
 
 Nothing written to the CRM changes, except that a visitor on such a URL now gets there. Leads already stored stay without a source; it was never recorded.
 
