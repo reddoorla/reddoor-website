@@ -364,6 +364,24 @@ describe("the booking's row in Reddoor's store", () => {
   });
 });
 
+it("stores where the visitor who booked came from", async () => {
+  submitToIngest.mockResolvedValue({ ok: true, id: "sub_1" });
+  const { fetchStub } = crm();
+  await call(
+    {
+      ...BOOKING(),
+      testMode: false,
+      turnstileToken: "tok-1",
+      source: { landingPage: "/medtech", utm: "utm_source=ig" },
+    },
+    fetchStub,
+  );
+  expect(submitToIngest.mock.lastCall![0].payload).toMatchObject({
+    utm: "utm_source=ig",
+    extra: { kind: "booking", source: { landingPage: "/medtech" } },
+  });
+});
+
 // The call is booked whatever the store does, so the visitor hears success. The
 // person who has to notice a missing row is at Reddoor.
 describe("a booking the store did not take cleanly", () => {

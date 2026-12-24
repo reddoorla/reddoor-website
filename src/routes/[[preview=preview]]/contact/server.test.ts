@@ -64,6 +64,15 @@ describe("the contact form", () => {
     expect(resend).not.toHaveBeenCalled();
   });
 
+  it("stores where the visitor came from", async () => {
+    await send({ source: JSON.stringify({ landingPage: "/medtech", utm: "utm_source=ig" }) });
+    expect(submitToIngest.mock.calls[0][0].payload).toMatchObject({
+      utm: "utm_source=ig",
+      extra: { source: { landingPage: "/medtech" } },
+    });
+    expect(await send({ source: "{not json" })).toEqual({ success: true });
+  });
+
   it("does not thank a visitor whose message had no token: it is stored as spam and emails nobody", async () => {
     const r = await send({ "cf-turnstile-response": "" });
     expect(r.success).toBeUndefined();

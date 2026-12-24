@@ -12,6 +12,7 @@ import {
 import { normalizeZone } from "$lib/schedule/timezone";
 import { bookAppointment, TAG_SCHEDULED_A_CALL } from "$lib/ghl/booking";
 import { fetchAppointment } from "$lib/ghl/appointment";
+import { leadSource } from "$lib/server/lead-source";
 import { alertLead } from "$lib/server/lead-alert";
 import { auditBookingNote } from "$lib/report/schedule-link";
 import type { RequestHandler } from "./$types";
@@ -231,6 +232,7 @@ export const POST: RequestHandler = async ({ request, fetch, url, getClientAddre
       ...(clientIp ? { clientIp } : {}),
       ...(userAgent ? { userAgent } : {}),
     };
+    const from = leadSource(body.source, sourceUrl);
     const result = await submitToIngest({
       url: env.FORMS_INGEST_URL,
       token: env.FORMS_INGEST_TOKEN,
@@ -251,7 +253,9 @@ export const POST: RequestHandler = async ({ request, fetch, url, getClientAddre
         // the call. The address is in `booker` below instead.
         message: `Intro call booked for ${appointment.data.startTime}.`,
         sourceUrl: sourceUrl || `${url.origin}${url.pathname}`,
+        ...(from.utm ? { utm: from.utm } : {}),
         extra: {
+          ...from.extra,
           kind: "booking",
           // Nested, as `crm` is: ingest's spam score reads the message and every
           // top-level string as something the visitor typed. There, an address like

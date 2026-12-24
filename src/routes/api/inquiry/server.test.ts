@@ -767,6 +767,24 @@ describe("Meta Lead (Conversions API)", () => {
   });
 });
 
+it("stores where the visitor came from, at the email step and with the answers", async () => {
+  for (const answers of [undefined, [{ label: "Problems", value: "Outdated" }]]) {
+    submitToIngest.mockClear();
+    await call({
+      email: "ann@example.com",
+      name: "Ann Example",
+      phone: "(310) 555-0123",
+      answers,
+      ts: OLD_TS(),
+      source: { landingPage: "/medtech", utm: "utm_source=ig" },
+    });
+    expect(submitToIngest.mock.calls[0][0].payload).toMatchObject({
+      utm: "utm_source=ig",
+      extra: { source: { landingPage: "/medtech" } },
+    });
+  }
+});
+
 // Each of these used to be a log line and nothing else.
 describe("an inquiry that did not get all the way through", () => {
   const application = (over: Body = {}): Body => ({

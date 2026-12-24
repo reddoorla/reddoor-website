@@ -6,6 +6,7 @@ import { DEFAULT_INQUIRY_SURVEY_ID } from "$lib/ghl/constants";
 import { questionsFor } from "$lib/ghl/questions";
 import { createClient } from "$lib/prismicio";
 import { oneLine, sendLead } from "$lib/server/lead";
+import { leadSource } from "$lib/server/lead-source";
 import { alertLead } from "$lib/server/lead-alert";
 import * as env from "$app/env/private";
 import type { Content } from "@prismicio/client";
@@ -298,6 +299,7 @@ export const POST: RequestHandler = async ({ request, fetch, url, getClientAddre
     );
   }
 
+  const from = leadSource(body.source, sourceUrl);
   const result = await submitToIngest({
     url: env.FORMS_INGEST_URL,
     token: env.FORMS_INGEST_TOKEN,
@@ -323,7 +325,9 @@ export const POST: RequestHandler = async ({ request, fetch, url, getClientAddre
       // spam (2026-11-03). Ingest honours the flag only on a site that requires
       // Turnstile, with a token that passed on this site's own host, and then
       // scans `visitorText` (see visitorTextOf) instead of the whole message.
+      ...(from.utm ? { utm: from.utm } : {}),
       extra: {
+        ...from.extra,
         ...(isApplication ? { answers, smsConsent } : {}),
         composedMessage: true,
         visitorText: visitorTextOf(

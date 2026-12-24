@@ -301,6 +301,14 @@ describe("Meta Lead (Conversions API)", () => {
   });
 });
 
+it("stores where the visitor came from", async () => {
+  await post(valid({ source: { landingPage: "/", utm: "gclid=abc" } }));
+  expect(submitToIngest.mock.calls[0][0].payload).toMatchObject({
+    utm: "gclid=abc",
+    extra: { survey: "brand-friction", source: { landingPage: "/" } },
+  });
+});
+
 describe("a survey that did not get all the way through", () => {
   const resend = () => vi.fn<typeof fetch>(async () => new Response("{}", { status: 200 }));
   const texts = (f: ReturnType<typeof resend>) =>

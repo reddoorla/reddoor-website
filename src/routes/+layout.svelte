@@ -4,6 +4,7 @@
   import { page } from "$app/state";
   import { repositoryName } from "$lib/prismic-repo";
   import { SITE_URL } from "$lib/site";
+  import { rememberSource } from "$lib/attribution";
 
   import "../app.css";
 
@@ -30,6 +31,7 @@
   // on `html[data-hydrated]` instead of guessing with fixed timeouts. Costs one
   // attribute set; no behavioral effect.
   onMount(() => document.documentElement.setAttribute("data-hydrated", "true"));
+  onMount(() => rememberSource(new URL(location.href), document.referrer));
 
   const SITE_NAV_LINKS = [
     { label: "Portfolio", href: "/portfolio" },

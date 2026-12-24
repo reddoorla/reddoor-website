@@ -5,6 +5,7 @@
   import { enhance } from "$app/forms";
   import * as env from "$app/env/public";
   import { addToken } from "$lib/add-token";
+  import { readSource } from "$lib/attribution";
   import { turnstileTokens } from "$lib/turnstile-token";
   import type { PageData, ActionData, SubmitFunction } from "./$types";
 
@@ -48,6 +49,7 @@
         return;
       }
     }
+    formData.set("source", JSON.stringify(readSource() ?? {}));
     return async ({ update }) => {
       await update({ reset: true });
       submitting = false;
