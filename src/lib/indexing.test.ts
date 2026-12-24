@@ -12,6 +12,10 @@ describe("noindexBuild", () => {
     ["production", netlify("production", "https://reddoorla.com")],
     ["production, were www primary", netlify("production", "https://www.reddoorla.com")],
     ["production, had it lost its domain", netlify("production", "https://reddoorla.netlify.app")],
+    [
+      "production on a domain this file has not heard of",
+      netlify("production", "https://new.test"),
+    ],
     ["production with no URL set", netlify("production", undefined)],
     ["Netlify telling us nothing", netlify(undefined, undefined)],
     ["a laptop or CI", {}],
@@ -35,6 +39,8 @@ describe("canonicalUrl", () => {
     ["/portfolio/rubrik", "https://reddoorla.com/portfolio/rubrik"],
     ["/preview", "https://reddoorla.com/"],
     ["/preview/about", "https://reddoorla.com/about"],
+    ["/home", "https://reddoorla.com/"],
+    ["/preview/home", "https://reddoorla.com/"],
     ["/previewed", "https://reddoorla.com/previewed"],
   ])("%s", (path, url) => {
     expect(canonicalUrl("https://reddoorla.com", path)).toBe(url);

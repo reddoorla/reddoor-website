@@ -52,7 +52,7 @@ export default defineConfig({
   // SvelteKit 3 takes its configuration here, not from svelte.config.js (which
   // it refuses to start beside); sveltekit.config.js holds the object.
   plugins: [tailwindcss(), sveltekit(kitConfig), imagetools(), ogAssets()],
-  // Read by the root layout; see src/lib/indexing.ts.
+  // Read by SearchTags.svelte; see src/lib/indexing.ts.
   define: { "import.meta.env.VITE_NOINDEX": JSON.stringify(noindexBuild(process.env)) },
   server: {
     fs: {

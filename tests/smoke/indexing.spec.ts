@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 
 // This server is neither staging nor a preview, so it stands for production:
 // a noindex here would take the site out of Google. The other builds are in
-// src/lib/indexing.test.ts.
+// src/lib/components/SearchTags.test.ts.
 test("public pages are indexable, each under one address", { tag: "@smoke" }, async ({ page }) => {
   for (const [path, canonical] of [
     ["/", "https://reddoorla.com/"],
