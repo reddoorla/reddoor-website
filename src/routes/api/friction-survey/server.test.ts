@@ -312,6 +312,8 @@ it("stores where the visitor came from", async () => {
     utm: "gclid=abc",
     extra: { survey: "brand-friction", source: { landingPage: "/" } },
   });
+  await post(valid());
+  expect(submitToIngest.mock.lastCall![0].payload.utm).toBe("utm_source=ig");
 });
 
 describe("a survey that did not get all the way through", () => {

@@ -385,6 +385,17 @@ it("stores where the visitor who booked came from", async () => {
   });
 });
 
+it("books from a page whose URL is long, and takes the campaign from it", async () => {
+  submitToIngest.mockResolvedValue({ ok: true, id: "sub_1" });
+  const { fetchStub } = crm();
+  const sourceUrl = `https://reddoorla.com/medtech?utm_source=mail&x=${"x".repeat(600)}`;
+  const body = { ...BOOKING(), testMode: false, turnstileToken: "tok-1", sourceUrl };
+  expect((await call(body, fetchStub)).status).toBe(200);
+  const { payload } = submitToIngest.mock.lastCall![0];
+  expect(payload.utm).toBe("utm_source=mail");
+  expect(payload.sourceUrl).toBe(sourceUrl.slice(0, 500));
+});
+
 // The call is booked whatever the store does, so the visitor hears success. The
 // person who has to notice a missing row is at Reddoor.
 describe("a booking the store did not take cleanly", () => {

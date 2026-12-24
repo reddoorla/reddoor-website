@@ -1,4 +1,4 @@
-import { campaignFields } from "$lib/attribution";
+import { campaignFields, storablePath } from "$lib/attribution";
 
 const MAX = 500;
 
@@ -27,10 +27,19 @@ export function leadSource(
   } catch {
     // Not a URL: no fallback.
   }
-  const utm = campaignFields(str(sent.utm)) || campaignFields(pageQuery);
+  // Not length-checked first: campaignFields sets its own bound, by whole fields.
+  const utm =
+    campaignFields(typeof sent.utm === "string" ? sent.utm : "") || campaignFields(pageQuery);
 
-  const landingPage = /^\/[^\s?#]*$/.test(str(sent.landingPage)) ? str(sent.landingPage) : "";
-  const referrer = /^https?:\/\/[^\s?#]+$/.test(str(sent.referrer)) ? str(sent.referrer) : "";
+  const path = str(sent.landingPage);
+  const landingPage = /^\/(?!\/)[^\s?#]*$/.test(path) ? storablePath(path) : undefined;
+  let referrer: string | undefined;
+  try {
+    const from = new URL(str(sent.referrer));
+    if (/^https?:$/.test(from.protocol)) referrer = from.origin;
+  } catch {
+    // None, or not a URL.
+  }
   return {
     ...(utm ? { utm } : {}),
     extra:

@@ -7,7 +7,7 @@ test.use({ timezoneId: "America/Los_Angeles" });
 const LANDING = "/about?utm_source=ig&utm_campaign=fall&email=buyer%40example.com";
 const SOURCE = {
   landingPage: "/about",
-  referrer: "https://news.example/story",
+  referrer: "https://news.example",
   utm: "utm_source=ig&utm_campaign=fall",
 };
 
