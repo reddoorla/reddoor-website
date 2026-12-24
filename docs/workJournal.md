@@ -3092,3 +3092,17 @@ The canonical is production's address for the path, without the query or `/previ
 Not touched: `/showcase` is indexable by its own tags and kept out only by `robots.txt`.
 
 Usage: not readable (the session's first turn was still running).
+
+## 2026-12-24 — Rescheduling blames the time only when the time is the problem (`claude/reschedule-crm-refusals`)
+
+`/api/appointment/[eventId]/reschedule` called every 4xx from the CRM "just taken". With a refused token or a rate limit, a visitor moving a call was sent round every slot, and each one failed the same way. #505 fixed this for new bookings and left this route.
+
+**Both routes now ask one function, `slotTaken`:** 400, 409 and 422 mean the slot is gone, and anything else answers 502 with "try again or email". Two copies of that list is how this route was missed.
+
+**The 400 is measured on a create, not on a move.** `PUT` with a taken time has never been tried against the live CRM (docs/inquiry-funnel.md), so it is assumed to refuse as `POST` does.
+
+**No email goes to Reddoor**, unlike a failed booking: the call is still on the calendar at its old time.
+
+The route had no tests of its own; the smoke spec stubs it wholesale. Checked in a browser at 1280, 900 and 390, on a production build with a stand-in for the CRM. The stand-in first read every `PUT` as a `GET`, because SvelteKit hands `fetch` a `Request`, and so showed a success that never happened.
+
+Usage: see ledger, session_013FT5PFASzLWbUZvrQNjpcn
