@@ -19,6 +19,7 @@ import {
 import { ROLES, SCALE, STAGES, STATEMENTS } from "$lib/friction-score/survey";
 import { LOW_ANSWER_MAX, LOW_ANSWER_TELLS } from "$lib/server/friction-survey-notes";
 import { oneLine, sendLead } from "$lib/server/lead";
+import { alertLead } from "$lib/server/lead-alert";
 import * as env from "$app/env/private";
 import type { RequestHandler } from "./$types";
 
@@ -205,8 +206,14 @@ export const POST: RequestHandler = async ({ request, fetch, url, getClientAddre
       ...(Object.keys(meta).length ? { _meta: meta } : {}),
     },
   });
+  const alert = (problem: string) =>
+    testMode
+      ? Promise.resolve(false)
+      : alertLead({ form: "friction survey", problem, email, name: firstName, message }, fetch);
+
   if (!ingest.ok) {
     console.error(`[friction-survey] ingest failed (${ingest.status}): ${ingest.error}`);
+    await alert("The submissions store did not take this survey, and it is not in the CRM.");
     return json(
       { error: "Something went wrong. Please try again or email info@reddoorla.com." },
       { status: 502 },
@@ -254,9 +261,11 @@ export const POST: RequestHandler = async ({ request, fetch, url, getClientAddre
       });
       if (!contact.ok) {
         console.error(`[friction-survey] CRM upsert failed (${contact.status}): ${contact.error}`);
+        await alert("This survey is in the submissions store, but the CRM did not take it.");
       } else if (!contact.data.contactId) {
         // An upsert that names no contact: tags and a note would go nowhere.
         console.error("[friction-survey] CRM upsert returned no contact id");
+        await alert("This survey is in the submissions store, but the CRM did not take it.");
       } else {
         const contactId = contact.data.contactId;
         const [tagged, noted] = await Promise.all([
@@ -278,6 +287,9 @@ export const POST: RequestHandler = async ({ request, fetch, url, getClientAddre
         if (failed.length) {
           console.warn(
             `[friction-survey] contact ${contactId} saved; failed: ${failed.join(", ")}`,
+          );
+          await alert(
+            `The CRM saved this contact, but not everything with it. Missing: ${failed.join(", ")}.`,
           );
         }
       }

@@ -84,7 +84,7 @@ export const variables = defineEnvVars({
   RESEND_API_KEY: {
     schema: optional,
     description:
-      "Resend API key (re_…) for the email that tells info@reddoorla.com a shop order is paid. Server-side only. Unset, the shop takes orders and sends no email.",
+      "Resend API key (re_…) for the emails that tell info@reddoorla.com a shop order is paid, or that a website lead failed somewhere. Server-side only. Unset, neither is sent.",
   },
   STRIPE_AUTOMATIC_TAX: {
     schema: optional,

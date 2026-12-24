@@ -6,6 +6,7 @@ import { DEFAULT_INQUIRY_SURVEY_ID } from "$lib/ghl/constants";
 import { questionsFor } from "$lib/ghl/questions";
 import { createClient } from "$lib/prismicio";
 import { oneLine, sendLead } from "$lib/server/lead";
+import { alertLead } from "$lib/server/lead-alert";
 import * as env from "$app/env/private";
 import type { Content } from "@prismicio/client";
 import type { RequestHandler } from "./$types";
@@ -334,8 +335,14 @@ export const POST: RequestHandler = async ({ request, fetch, url, getClientAddre
     },
   });
 
+  const alert = (problem: string) =>
+    body.testMode === true
+      ? Promise.resolve(false)
+      : alertLead({ form: "inquiry", problem, email, name, phone, message }, fetch);
+
   if (!result.ok) {
     console.error(`[inquiry] ingest failed (${result.status}): ${result.error}`);
+    await alert("The submissions store did not take this inquiry, and it is not in the CRM.");
     return json(
       { error: "Something went wrong. Please try again or email info@reddoorla.com." },
       { status: 502 },
@@ -403,6 +410,7 @@ export const POST: RequestHandler = async ({ request, fetch, url, getClientAddre
           });
       if (!sync.ok) {
         console.error(`[inquiry] CRM sync failed (${sync.status}): ${sync.error}`);
+        await alert("This inquiry is in the submissions store, but the CRM did not take it.");
       } else {
         // Logged on SUCCESS too, not just on a partial failure. This id is the
         // only link between an ingest submission and the CRM record it became,
@@ -422,6 +430,9 @@ export const POST: RequestHandler = async ({ request, fetch, url, getClientAddre
         ].filter(Boolean);
         if (failed.length) {
           console.warn(`[inquiry] contact ${d.contactId} saved; failed: ${failed.join(", ")}`);
+          await alert(
+            `The CRM saved this contact, but not everything with it. Missing: ${failed.join(", ")}.`,
+          );
         }
         // Its own line, because it is not a transport failure and reads as a
         // clean success everywhere else: the number collided with another

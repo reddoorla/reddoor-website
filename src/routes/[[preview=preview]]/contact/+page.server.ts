@@ -1,8 +1,10 @@
 import { fail } from "@sveltejs/kit";
 import * as env from "$app/env/private";
+import { PUBLIC_TURNSTILE_SITE_KEY } from "$app/env/public";
 import { submitToIngest, screenSubmission } from "@reddoorla/maintenance/forms";
 import { ogCardPath } from "$lib/og/url";
 import { createClient } from "$lib/prismicio";
+import { alertLead } from "$lib/server/lead-alert";
 import { replyCopyFor } from "$lib/server/reply-copy";
 import { loadRouteMeta } from "$lib/server/route-meta";
 import type { Actions, PageServerLoad } from "./$types";
@@ -81,7 +83,8 @@ export const actions: Actions = {
 
     // Transient `_meta` envelope for central ingest: the Cloudflare Turnstile token
     // (verified centrally) plus IP/UA used only for verification + scoring. None of
-    // it is persisted; an absent token leaves central verification fail-open.
+    // it is persisted. Reddoor's site row requires the token: a message without one is
+    // stored as spam and emails nobody (see the end of this action).
     const turnstileToken = form.get("cf-turnstile-response")?.toString().trim();
     const userAgent = request.headers.get("user-agent")?.trim();
     let clientIp: string | undefined;
@@ -100,6 +103,8 @@ export const actions: Actions = {
     // server-side. Undefined until the `form replies` document is written —
     // the shared package then sends its own per-form-type default, so this
     // form keeps replying exactly as it does today until copy exists.
+    const testMode = form.get("testMode")?.toString() === "true";
+
     const reply = await replyCopyFor(event, "contact");
 
     const result = await submitToIngest({
@@ -118,7 +123,7 @@ export const actions: Actions = {
         // ONLY when the submitted form carries testMode=true — a real visitor never
         // sets it; central ingest recognizes it and routes the submission away from
         // every real sink.
-        ...(form.get("testMode")?.toString() === "true" ? { testMode: true } : {}),
+        ...(testMode ? { testMode: true } : {}),
         ...(Object.keys(meta).length ? { _meta: meta } : {}),
         ...(reply ? { _reply: reply } : {}),
       },
@@ -126,9 +131,30 @@ export const actions: Actions = {
 
     if (!result.ok) {
       console.error(`[contact] ingest failed (${result.status}): ${result.error}`);
+      if (!testMode) {
+        await alertLead(
+          {
+            form: "contact form",
+            problem:
+              "The submissions store did not take this message. The visitor was asked to try again or email.",
+            ...fields,
+          },
+          fetch,
+        );
+      }
       return fail(502, {
         error:
           "Something went wrong sending your message. Please try again or email info@reddoorla.com.",
+      });
+    }
+    // Stored, but as spam that nobody is emailed about, so do not thank the
+    // visitor for it. No alert here: the 13 tokenless messages read on 12-22
+    // were all solicitations, and a real sender is told what to do. The fleet's
+    // probe sends no token and must see success.
+    if (!turnstileToken && PUBLIC_TURNSTILE_SITE_KEY?.trim() && !testMode) {
+      return fail(400, {
+        error:
+          "Our security check didn’t run in your browser, so your message may not reach us. Please email info@reddoorla.com instead.",
       });
     }
     return { success: true };

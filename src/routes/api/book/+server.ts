@@ -11,6 +11,7 @@ import {
 import { normalizeZone } from "$lib/schedule/timezone";
 import { bookAppointment, TAG_SCHEDULED_A_CALL } from "$lib/ghl/booking";
 import { fetchAppointment } from "$lib/ghl/appointment";
+import { alertLead } from "$lib/server/lead-alert";
 import { auditBookingNote } from "$lib/report/schedule-link";
 import type { RequestHandler } from "./$types";
 
@@ -254,6 +255,22 @@ export const POST: RequestHandler = async ({ request, fetch, url, getClientAddre
       },
     });
     if (!result.ok) console.error(`[book] ingest failed (${result.status}): ${result.error}`);
+    // The call is booked either way, so the visitor's answer does not change.
+    if (!result.ok || !turnstileToken) {
+      await alertLead(
+        {
+          form: "booking",
+          problem: result.ok
+            ? "This call is booked in the CRM. The page could not get a Turnstile token, so the store filed the booking as spam."
+            : "This call is booked in the CRM, but the submissions store did not take the booking.",
+          email,
+          name,
+          phone,
+          message: `Intro call booked for ${appointment.data.startTime}.`,
+        },
+        fetch,
+      );
+    }
   }
 
   // The create response carries no end (measured on a live booking,

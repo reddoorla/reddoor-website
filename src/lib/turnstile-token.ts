@@ -12,6 +12,11 @@ export function turnstileTokens(load: () => Promise<TurnstileApi> = loadTurnstil
   let reset = () => {};
 
   return {
+    /** Cloudflare is asking the visitor to click, and they have not yet. */
+    get challenged() {
+      return w.challenged;
+    },
+
     mount(
       el: HTMLElement,
       sitekey: string,
@@ -27,7 +32,8 @@ export function turnstileTokens(load: () => Promise<TurnstileApi> = loadTurnstil
             sitekey,
             appearance,
             // "flexible" has a 300px floor, so a narrower mount gets "compact".
-            size: el.clientWidth < 300 ? "compact" : "flexible",
+            size:
+              appearance === "always" ? "normal" : el.clientWidth < 300 ? "compact" : "flexible",
             callback: (token) => {
               Object.assign(w, { token, down: false, challenged: false });
             },

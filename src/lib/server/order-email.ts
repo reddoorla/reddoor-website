@@ -14,7 +14,7 @@ export const ORDER_EMAIL_TO = "info@reddoorla.com";
 /** reddoorla.com is verified in Resend (checked 12-14), so any address on it sends. */
 export const ORDER_EMAIL_FROM = "Reddoor Shop <shop@reddoorla.com>";
 
-const RESEND_EMAILS = "https://api.resend.com/emails";
+export const RESEND_EMAILS = "https://api.resend.com/emails";
 
 const money = (amount: string) => formatAmount({ amount, currencyCode: "USD" });
 
@@ -33,7 +33,8 @@ const esc = (s: string) =>
  * starts a line flush left and passes for one of this email's own sections
  * (review rounds 1 and 2).
  */
-const typed = (s: string) => s.split(/\r\n|[\n\r\v\f\u0085\u2028\u2029]/).map((l) => `  ${l}`);
+export const typed = (s: string) =>
+  s.split(/\r\n|[\n\r\v\f\u0085\u2028\u2029]/).map((l) => `  ${l}`);
 
 export interface OrderEmail {
   subject: string;
