@@ -10,8 +10,13 @@ const env = vi.hoisted(() => ({
   CRM_FUNNEL_ACTIVE_TOKEN: undefined as string | undefined,
   META_CAPI_ACCESS_TOKEN: undefined as string | undefined,
 }));
+const ingest = vi.hoisted(() => ({
+  url: "https://ingest.test/api/forms/reddoor" as string | undefined,
+}));
 vi.mock("$app/env/private", () => ({
-  FORMS_INGEST_URL: "https://ingest.test/api/forms/reddoor",
+  get FORMS_INGEST_URL() {
+    return ingest.url;
+  },
   FORMS_INGEST_TOKEN: "test-token",
   RESEND_API_KEY: "re_test",
   get META_CAPI_ACCESS_TOKEN() {
@@ -321,6 +326,16 @@ describe("a survey that did not get all the way through", () => {
     expect((await post(valid(), f)).status).toBe(502);
     expect(texts(f)).toHaveLength(1);
     expect(texts(f)[0]).toMatch(/ada@example\.com[^]*Lovelace Medical/);
+  });
+
+  it("emails Reddoor when the site has no store to send it to", async () => {
+    const url = ingest.url;
+    ingest.url = undefined;
+    const f = resend();
+    const { status } = await post(valid(), f);
+    ingest.url = url;
+    expect(status).toBe(500);
+    expect(texts(f)).toHaveLength(1);
   });
 
   it("emails Reddoor when the CRM does not take it", async () => {

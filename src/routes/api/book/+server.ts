@@ -91,7 +91,8 @@ export const POST: RequestHandler = async ({ request, fetch, url, getClientAddre
           { form: "booking", problem, email, name, phone, message: `Intro call for ${time}.` },
           fetch,
         );
-  const NOT_BOOKED = "This call is NOT booked, and nothing was stored. The visitor was told so.";
+  const NOT_BOOKED =
+    "This call is NOT booked, and the submissions store has nothing. The visitor was asked to try again or email.";
 
   if (!env.CRM_FUNNEL_ACTIVE_TOKEN) {
     console.error("[book] CRM_FUNNEL_ACTIVE_TOKEN not set");
@@ -166,13 +167,14 @@ export const POST: RequestHandler = async ({ request, fetch, url, getClientAddre
   if (!appointment.ok) {
     console.error(`[book] appointment failed (${appointment.status}): ${appointment.error}`);
     // Slot validation is left ON in bookAppointment, so the CRM rejects a time
-    // that was taken between page load and submit. That is the likely 4xx here
-    // and the visitor CAN fix it, by choosing again — so say so, and tell the
-    // page to refresh its slots.
-    const taken = appointment.status >= 400 && appointment.status < 500;
+    // that was taken between page load and submit: a 400, measured live
+    // (docs/inquiry-funnel.md). The visitor CAN fix that, by choosing again — so
+    // say so, and tell the page to refresh its slots. Any other 4xx (a refused
+    // token, a missing calendar, a rate limit) would refuse every slot alike.
+    const taken = [400, 409, 422].includes(appointment.status);
     if (!taken) {
       await alert(
-        "The CRM did not confirm this call: check the calendar. The visitor was told it may not be booked, and nothing was stored.",
+        "The CRM did not confirm this call: check the calendar. The visitor was told to try again or email. The contact is in the CRM, but the submissions store has nothing.",
         startTime,
       );
     }

@@ -18,8 +18,13 @@ const metaEnv = vi.hoisted(() => ({
   // every test except the ones that set it.
   CRM_FUNNEL_ACTIVE_TOKEN: undefined as string | undefined,
 }));
+const ingest = vi.hoisted(() => ({
+  url: "https://ingest.test/api/forms/reddoor" as string | undefined,
+}));
 vi.mock("$app/env/private", () => ({
-  FORMS_INGEST_URL: "https://ingest.test/api/forms/reddoor",
+  get FORMS_INGEST_URL() {
+    return ingest.url;
+  },
   FORMS_INGEST_TOKEN: "test-token",
   RESEND_API_KEY: "re_test",
   get CRM_FUNNEL_ACTIVE_TOKEN() {
@@ -809,6 +814,15 @@ describe("an inquiry that did not get all the way through", () => {
     for (const kept of ["ann@example.com", "Ann Example", "(310) 555-0123", "Outdated materials"]) {
       expect(alerts()[0]).toContain(kept);
     }
+  });
+
+  it("emails Reddoor when the site has no store to send it to", async () => {
+    const url = ingest.url;
+    ingest.url = undefined;
+    const { status } = await call(application());
+    ingest.url = url;
+    expect(status).toBe(500);
+    expect(alerts()).toHaveLength(1);
   });
 
   it("emails Reddoor when the CRM does not take a stored inquiry", async () => {

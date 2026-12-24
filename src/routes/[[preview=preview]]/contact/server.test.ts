@@ -10,8 +10,13 @@ vi.mock("$app/env/public", () => ({
     return pub.key;
   },
 }));
+const ingest = vi.hoisted(() => ({
+  url: "https://ingest.test/api/forms/reddoor" as string | undefined,
+}));
 vi.mock("$app/env/private", () => ({
-  FORMS_INGEST_URL: "https://ingest.test/api/forms/reddoor",
+  get FORMS_INGEST_URL() {
+    return ingest.url;
+  },
   FORMS_INGEST_TOKEN: "test-token",
   RESEND_API_KEY: "re_test",
 }));
@@ -98,6 +103,15 @@ describe("the contact form", () => {
     ]) {
       expect(body.text).toContain(kept);
     }
+  });
+
+  it("emails Reddoor the message when the site has no store to send it to", async () => {
+    const url = ingest.url;
+    ingest.url = undefined;
+    const r = await send();
+    ingest.url = url;
+    expect(r.status).toBe(500);
+    expect(resend).toHaveBeenCalledTimes(1);
   });
 
   it("still answers the fleet's probe, which has no token, with success", async () => {

@@ -3049,6 +3049,8 @@ After a form was accepted, every later failure was one log line that nobody read
 
 **Review found four majors, and two were the same kind of bug this change exists to fix.** A booking the CRM refused was kept nowhere and alerted nobody, because the store is only written after the appointment. The alert dropped the company a visitor typed on `/contact`. A Cloudflare challenge that failed left the form refusing every later send, with no email address offered. And the survey's older tests had started calling the real api.resend.com, with a fake key, because the test helper defaulted to the global `fetch`.
 
+**"That time was just taken" was the answer to every 4xx.** Round 2 found it: a refused CRM token or a rate limit told each visitor to choose another time, for every time they chose. Only a 400, 409 or 422 means taken now (the live double-booking answered 400); anything else says the booking could not be confirmed, and alerts.
+
 The alert stops at 20 an hour per warm instance, because a bot can set some of these off and Resend's quota is shared with the shop's order email. `/health` now says whether the CRM, Stripe, Stripe webhook and email keys are set, as booleans.
 
 Checked in a browser at 1280, 900 and 390 against a local stand-in for the store, with Cloudflare's real widget and its published test key: sent with a token, blocked, and asked for a click.
