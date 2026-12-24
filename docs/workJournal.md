@@ -3072,3 +3072,19 @@ None of Reddoor's 162 stored leads had a source. The `utm` column was empty on e
 Nothing written to the CRM changes, except that a visitor on such a URL now gets there. Leads already stored stay without a source; it was never recorded.
 
 Usage: not readable (the session's first turn was still running).
+
+## 2026-12-24 — Staging and previews say noindex; every page names one address (`claude/r12-staging-noindex`)
+
+`staging.reddoorla.com` answered 200 with no `noindex` and production's own `robots.txt`, and no page on either site had a canonical. The same pages also answer at `reddoorla.netlify.app`, `reddoor-staging.netlify.app` and under `/preview`.
+
+**The build decides, not the request.** Most pages are prerendered and never learn their host. `noindexBuild` reads Netlify's build variables: any context but production, or a main address that is not production's. The context alone is not enough, because staging is its own Netlify site whose production context is the `staging` branch.
+
+**In doubt it says index.** A preview in Google is untidy. Production dropping out of Google because a variable went missing is not a risk worth taking, so a missing `CONTEXT` or `URL` leaves the page indexable, and that is tested.
+
+**Checked with two real builds of the same commit**, one with production's variables and one with staging's. Production: 59 of 63 prerendered pages indexable with a canonical; the other 4 already asked not to be indexed. Staging: 63 of 63 noindex.
+
+The canonical is production's address for the path, without the query or `/preview`. Pages that ask to stay out of search, and errors, name none.
+
+Not touched: `/showcase` is indexable by its own tags and kept out only by `robots.txt`.
+
+Usage: not readable (the session's first turn was still running).
