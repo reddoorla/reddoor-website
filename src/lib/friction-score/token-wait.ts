@@ -7,7 +7,7 @@
  *   submit (`null`): central ingest files a tokenless post as spam and emails
  *   nobody, so a tokenless send then is a silently lost lead;
  * - a widget that neither mints nor shows a challenge for `waitMs` is down,
- *   and the submit goes up tokenless (`undefined`), as /contact fails open;
+ *   and the submit goes up tokenless (`undefined`);
  * - however a challenge behaves, the wait ends at `capMs` with `null`.
  */
 export type TokenWidget = {

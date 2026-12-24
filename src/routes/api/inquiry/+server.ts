@@ -6,6 +6,7 @@ import { DEFAULT_INQUIRY_SURVEY_ID } from "$lib/ghl/constants";
 import { questionsFor } from "$lib/ghl/questions";
 import { createClient } from "$lib/prismicio";
 import { oneLine, sendLead } from "$lib/server/lead";
+import { alertLead } from "$lib/server/lead-alert";
 import * as env from "$app/env/private";
 import type { Content } from "@prismicio/client";
 import type { RequestHandler } from "./$types";
@@ -241,14 +242,6 @@ export const POST: RequestHandler = async ({ request, fetch, url, getClientAddre
     return json({ error: "One of the fields is too long — please shorten it." }, { status: 400 });
   }
 
-  if (!env.FORMS_INGEST_URL || !env.FORMS_INGEST_TOKEN) {
-    console.error("[inquiry] FORMS_INGEST_URL / FORMS_INGEST_TOKEN not set");
-    return json(
-      { error: "The form is temporarily unavailable. Please email info@reddoorla.com." },
-      { status: 500 },
-    );
-  }
-
   // Transient `_meta` envelope for central ingest — the Turnstile token, IP and
   // UA are used only for verification and scoring, none of it persisted. The
   // token is forwarded exactly as /contact's action forwards its
@@ -290,6 +283,20 @@ export const POST: RequestHandler = async ({ request, fetch, url, getClientAddre
         `SMS consent: ${smsConsent ? "yes" : "no"}`,
       ].join("\n")
     : opened;
+
+  const alert = (problem: string) =>
+    body.testMode === true
+      ? Promise.resolve(false)
+      : alertLead({ form: "inquiry", problem, email, name, phone, message }, fetch);
+
+  if (!env.FORMS_INGEST_URL || !env.FORMS_INGEST_TOKEN) {
+    console.error("[inquiry] FORMS_INGEST_URL / FORMS_INGEST_TOKEN not set");
+    await alert("This inquiry was not stored: the site has no address or token for the store.");
+    return json(
+      { error: "The form is temporarily unavailable. Please email info@reddoorla.com." },
+      { status: 500 },
+    );
+  }
 
   const result = await submitToIngest({
     url: env.FORMS_INGEST_URL,
@@ -336,6 +343,9 @@ export const POST: RequestHandler = async ({ request, fetch, url, getClientAddre
 
   if (!result.ok) {
     console.error(`[inquiry] ingest failed (${result.status}): ${result.error}`);
+    await alert(
+      "The submissions store did not confirm this inquiry, so it may not be there. It is not in the CRM.",
+    );
     return json(
       { error: "Something went wrong. Please try again or email info@reddoorla.com." },
       { status: 502 },
@@ -403,6 +413,9 @@ export const POST: RequestHandler = async ({ request, fetch, url, getClientAddre
           });
       if (!sync.ok) {
         console.error(`[inquiry] CRM sync failed (${sync.status}): ${sync.error}`);
+        await alert(
+          "This inquiry went to the submissions store (look under spam too), but the CRM did not take it.",
+        );
       } else {
         // Logged on SUCCESS too, not just on a partial failure. This id is the
         // only link between an ingest submission and the CRM record it became,
@@ -422,6 +435,9 @@ export const POST: RequestHandler = async ({ request, fetch, url, getClientAddre
         ].filter(Boolean);
         if (failed.length) {
           console.warn(`[inquiry] contact ${d.contactId} saved; failed: ${failed.join(", ")}`);
+          await alert(
+            `The CRM saved this contact, but not everything with it. Missing: ${failed.join(", ")}.`,
+          );
         }
         // Its own line, because it is not a transport failure and reads as a
         // clean success everywhere else: the number collided with another

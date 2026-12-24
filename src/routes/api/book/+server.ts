@@ -1,5 +1,6 @@
 import { json } from "@sveltejs/kit";
 import * as env from "$app/env/private";
+import { PUBLIC_TURNSTILE_SITE_KEY } from "$app/env/public";
 import { submitToIngest, screenSubmission } from "@reddoorla/maintenance/forms";
 import {
   upsertCrmContact,
@@ -11,6 +12,7 @@ import {
 import { normalizeZone } from "$lib/schedule/timezone";
 import { bookAppointment, TAG_SCHEDULED_A_CALL } from "$lib/ghl/booking";
 import { fetchAppointment } from "$lib/ghl/appointment";
+import { alertLead } from "$lib/server/lead-alert";
 import { auditBookingNote } from "$lib/report/schedule-link";
 import type { RequestHandler } from "./$types";
 
@@ -81,8 +83,19 @@ export const POST: RequestHandler = async ({ request, fetch, url, getClientAddre
     return json({ error: "One of the fields is too long — please shorten it." }, { status: 400 });
   }
 
+  const alert = (problem: string, time: string) =>
+    body.testMode === true
+      ? Promise.resolve(false)
+      : alertLead(
+          { form: "booking", problem, email, name, phone, message: `Intro call for ${time}.` },
+          fetch,
+        );
+  const NOT_BOOKED =
+    "This call is NOT booked, and this booking is not in the submissions store. The visitor was told it failed.";
+
   if (!env.CRM_FUNNEL_ACTIVE_TOKEN) {
     console.error("[book] CRM_FUNNEL_ACTIVE_TOKEN not set");
+    await alert(NOT_BOOKED, startTime);
     return json(
       { error: "Booking is temporarily unavailable. Please email info@reddoorla.com." },
       { status: 500 },
@@ -103,6 +116,7 @@ export const POST: RequestHandler = async ({ request, fetch, url, getClientAddre
   });
   if (!contact.ok) {
     console.error(`[book] contact upsert failed (${contact.status}): ${contact.error}`);
+    await alert(NOT_BOOKED, startTime);
     return json(
       { error: "Something went wrong. Please try again or email info@reddoorla.com." },
       { status: 502 },
@@ -152,10 +166,17 @@ export const POST: RequestHandler = async ({ request, fetch, url, getClientAddre
   if (!appointment.ok) {
     console.error(`[book] appointment failed (${appointment.status}): ${appointment.error}`);
     // Slot validation is left ON in bookAppointment, so the CRM rejects a time
-    // that was taken between page load and submit. That is the likely 4xx here
-    // and the visitor CAN fix it, by choosing again — so say so, and tell the
-    // page to refresh its slots.
-    const taken = appointment.status >= 400 && appointment.status < 500;
+    // that was taken between page load and submit: a 400, measured live
+    // (docs/inquiry-funnel.md). The visitor CAN fix that, by choosing again — so
+    // say so, and tell the page to refresh its slots. Any other 4xx (a refused
+    // token, a missing calendar, a rate limit) would refuse every slot alike.
+    const taken = [400, 409, 422].includes(appointment.status);
+    if (!taken) {
+      await alert(
+        "The CRM did not confirm this call: check the calendar. The visitor was told to try again or email. The contact is in the CRM, but this booking is not in the submissions store.",
+        startTime,
+      );
+    }
     return json(
       {
         error: taken
@@ -194,6 +215,7 @@ export const POST: RequestHandler = async ({ request, fetch, url, getClientAddre
     }
   }
 
+  let alerted: Promise<boolean> | undefined;
   if (env.FORMS_INGEST_URL && env.FORMS_INGEST_TOKEN && body.testMode !== true) {
     const userAgent = request.headers.get("user-agent")?.trim();
     let clientIp: string | undefined;
@@ -258,6 +280,19 @@ export const POST: RequestHandler = async ({ request, fetch, url, getClientAddre
       },
     });
     if (!result.ok) console.error(`[book] ingest failed (${result.status}): ${result.error}`);
+    // The call is booked either way, so the visitor's answer does not change.
+    // Not awaited here, so it runs alongside the read below.
+    if (!result.ok) {
+      alerted = alert(
+        "This call is booked in the CRM, but the submissions store did not confirm the booking.",
+        appointment.data.startTime,
+      );
+    } else if (!turnstileToken && PUBLIC_TURNSTILE_SITE_KEY?.trim()) {
+      alerted = alert(
+        "This call is booked in the CRM. The page could not get a Turnstile token, so the store filed the booking as spam.",
+        appointment.data.startTime,
+      );
+    }
   }
 
   // The create response carries no end (measured on a live booking,
@@ -274,6 +309,8 @@ export const POST: RequestHandler = async ({ request, fetch, url, getClientAddre
     if (read.ok) endTime = read.data.endTime;
     else console.warn(`[book] end read failed (${read.status}): ${read.error}`);
   }
+
+  await alerted;
 
   // The id is the same bearer id the CRM's confirmation email links by, so the
   // page can offer the same calendar, reschedule and cancel routes it does.

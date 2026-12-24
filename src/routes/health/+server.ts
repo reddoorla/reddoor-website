@@ -51,11 +51,19 @@ export const GET: RequestHandler = async ({ fetch }) => {
     // real lead).
     testMode: true,
   };
+  // Whether each key is set, not whether it works. A lead or an order that needs
+  // one that is unset fails without the visitor being told.
+  const integrations = {
+    crm: !!privateEnv.CRM_FUNNEL_ACTIVE_TOKEN,
+    stripe: !!privateEnv.STRIPE_SECRET_KEY?.trim(),
+    stripeWebhook: !!privateEnv.STRIPE_WEBHOOK_SECRET?.trim(),
+    email: !!privateEnv.RESEND_API_KEY?.trim(),
+  };
   // We're inside the handler, so the function ran; ok is false only when the
   // Prismic probe actively errored.
   const ok = prismic !== "error";
   // Per deploy, not per request: the cookie case is a preview session, not a
   // mode. Production answers "hidden"; the staging site answers "shown".
   const hiddenContent = currentlyShowsHidden(undefined) ? "shown" : "hidden";
-  return json({ ok, prismic, forms, hiddenContent });
+  return json({ ok, prismic, forms, integrations, hiddenContent });
 };

@@ -8,7 +8,7 @@ import { waitForToken, type TokenWidget } from "$lib/friction-score/token-wait";
  * once. The wait's own rules are in token-wait.ts.
  *
  * `onchallenge` hears when Cloudflare starts asking the visitor to click
- * (true) and when a token has answered it (false).
+ * (true) and when that is over (false): answered, failed or torn down.
  */
 export function turnstileTokens(
   onchallenge: (asking: boolean) => void = () => {},
@@ -25,7 +25,11 @@ export function turnstileTokens(
   }
 
   return {
-    mount(el: HTMLElement, sitekey: string): () => void {
+    mount(
+      el: HTMLElement,
+      sitekey: string,
+      appearance: "always" | "interaction-only" = "interaction-only",
+    ): () => void {
       let cancelled = false;
       let remove = () => {};
       show = () => el.scrollIntoView({ block: "nearest" });
@@ -35,9 +39,10 @@ export function turnstileTokens(
           if (cancelled) return;
           const id = turnstile.render(el, {
             sitekey,
-            appearance: "interaction-only",
+            appearance,
             // "flexible" has a 300px floor, so a narrower mount gets "compact".
-            size: el.clientWidth < 300 ? "compact" : "flexible",
+            size:
+              appearance === "always" ? "normal" : el.clientWidth < 300 ? "compact" : "flexible",
             callback: (token) => {
               Object.assign(w, { token, down: false });
               challenged(false);
@@ -51,9 +56,11 @@ export function turnstileTokens(
             "expired-callback": () => {
               w.token = "";
             },
-            // Returning nothing lets Turnstile retry on its own.
+            // Returning nothing lets Turnstile retry on its own. A challenge that
+            // failed is over: left standing, it would hold every later submit.
             "error-callback": () => {
               w.token = "";
+              if (w.challenged) challenged(false);
             },
             "timeout-callback": () => reset(),
           });
