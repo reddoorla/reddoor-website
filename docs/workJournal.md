@@ -3034,3 +3034,21 @@ A widget that cannot mint a token never stops a booking: after 8 seconds, at onc
 The payload was run through maintenance's own `normalizeSubmission`, `classifySpam` and email builders: the old type is refused, the new one is accepted, with score 0 for that sample, a notification to info@reddoorla.com, and no email to the visitor. No real booking was made. The smoke suite has no sitekey, so `/dev/schedule-turnstile` is the page that has one.
 
 Usage: not readable (the session's first turn was still running).
+
+## 2026-12-24 — A lead that fails somewhere is kept, and Reddoor is told (`claude/r12-failed-leads`)
+
+After a form was accepted, every later failure was one log line that nobody reads. The site now emails info@reddoorla.com, with everything the visitor sent, when the store refuses a lead, when the CRM does not take an inquiry or a survey (or saves the contact without its note, tag or pipeline card), and when a booking goes up without a Turnstile token. The email is the copy of last resort: it exists even when the lead was stored nowhere.
+
+**The contact form no longer thanks a visitor for a message nobody will see.** A tokenless message is stored as spam and emails nobody, and the visitor was told "your message is on its way". Two comments in the code said the opposite, "fail-open, never a dropped lead", which stopped being true when the site row began requiring the token. The form now waits for the token on submit. If Cloudflare is asking for a click, it says so and sends nothing. If the check cannot run, the message still goes to the store, and the visitor is asked to email instead, with their text still in the form.
+
+**No alert for a tokenless contact message.** The audit read all 13 since 10-25 and every one was a solicitation. Alerting on them would teach people to ignore the alert.
+
+**The fleet's probe is why the wait has an exception.** maintenance's form check submits `/contact` from a headless browser that never gets a token, and waits for the thank-you. Without the `testMode` exception, in the page and in the action, it would have reported the form broken.
+
+**What this does not cover.** The two real inquiries of 2026-11-10 were stored, and the store's own notification failed. The site cannot see that: ingest answers before it sends. They are `sub_77efae3e-e14c-40ba-aa36-3c91891b7f77` and `sub_b9de9ea4-9a5f-4040-9036-a263cde007d7`. Closing that gap is maintenance's job. An inquiry or survey sent without a token is also still only a spam row plus its CRM contact.
+
+The alert stops at 20 an hour per warm instance, because a bot can set some of these off and Resend's quota is shared with the shop's order email. `/health` now says whether the CRM, Stripe, Stripe webhook and email keys are set, as booleans.
+
+Checked in a browser at 1280, 900 and 390 against a local stand-in for the store, with Cloudflare's real widget and its published test key: sent with a token, blocked, and asked for a click.
+
+Usage: not readable (the session's first turn was still running).
