@@ -5,11 +5,12 @@
   import { repositoryName } from "$lib/prismic-repo";
   import { SITE_URL } from "$lib/site";
   import { rememberSource } from "$lib/attribution";
+  import { boundaryClickTarget, crossesCredentialBoundary } from "$lib/url/credentialPaths";
 
   import "../app.css";
 
   import { fly, fade } from "svelte/transition";
-  import { afterNavigate, disableScrollHandling } from "$app/navigation";
+  import { afterNavigate, beforeNavigate, disableScrollHandling } from "$app/navigation";
 
   import ContentWidth from "$lib/components/ContentWidth/ContentWidth.svelte";
   import DefaultButton from "$lib/components/Buttons/DefaultButton.svelte";
@@ -180,6 +181,22 @@
     disableScrollRestoration();
   });
 
+  // Analytics must never share a document with a URL that is a credential, so
+  // crossing between the two is a full page load: links here, `goto` below.
+  function loadAcrossBoundary(event: MouseEvent) {
+    const href = boundaryClickTarget(event, new URL(window.location.href));
+    if (!href) return;
+    event.preventDefault();
+    window.location.href = href;
+  }
+
+  beforeNavigate((nav) => {
+    if (nav.willUnload || !nav.from || !nav.to) return;
+    if (!crossesCredentialBoundary(nav.from.url, nav.to.url)) return;
+    nav.cancel();
+    window.location.href = nav.to.url.href;
+  });
+
   afterNavigate(() => {
     disableScrollHandling();
     if (typeof window !== "undefined" && window.location.hash) return;
@@ -190,7 +207,7 @@
   });
 </script>
 
-<svelte:window bind:scrollY onresize={measureHero} />
+<svelte:window bind:scrollY onresize={measureHero} onclickcapture={loadAcrossBoundary} />
 
 <SearchTags />
 

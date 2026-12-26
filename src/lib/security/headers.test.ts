@@ -110,6 +110,17 @@ describe("applySecurityHeaders", () => {
     expect(applySecurityHeaders(r).headers.get("referrer-policy")).toBe("no-referrer");
   });
 
+  it("sends no referrer from a URL that is a credential, whatever the page renders", () => {
+    const page = () => new Response("<p>hi</p>", { headers: { "content-type": "text/html" } });
+    for (const path of ["/audit/tok", "/reschedule/abc", "/cancel/abc", "/calendar/abc"]) {
+      const headers = applySecurityHeaders(page(), path).headers;
+      expect(headers.get("referrer-policy"), path).toBe("no-referrer");
+    }
+    expect(applySecurityHeaders(page(), "/contact").headers.get("referrer-policy")).toBe(
+      "strict-origin-when-cross-origin",
+    );
+  });
+
   it("does not disturb a route's own cache directives", () => {
     const r = new Response("{}", {
       headers: { "content-type": "application/json", "cache-control": "no-store" },

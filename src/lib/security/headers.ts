@@ -1,3 +1,5 @@
+import { isCredentialPath } from "$lib/url/credentialPaths";
+
 /**
  * The site's security headers, in one place.
  *
@@ -115,10 +117,11 @@ export const BASE_SECURITY_HEADERS: Record<string, string> = {
 /**
  * Apply the headers to a response, without clobbering what a route already set.
  *
- * The exemption matters: `/reschedule`, `/cancel`, `/calendar` and
- * `/meeting-outcome` set `Referrer-Policy: no-referrer` through a meta tag
- * because their URLs carry a credential, and several API routes set
- * `cache-control: no-store`. A blanket overwrite here would quietly undo both.
+ * The exemption matters: some routes set their own `Referrer-Policy`, and
+ * several API routes set `cache-control: no-store`. A blanket overwrite here
+ * would quietly undo both. A path whose URL is a credential gets `no-referrer`
+ * from here too, because the meta tag those pages render is missing when their
+ * load fails and the error page answers instead.
  * CSP goes on HTML only — a JSON error body has no content to govern, and a
  * policy header on it is noise in every response the funnel makes.
  *
@@ -130,7 +133,12 @@ export function applySecurityHeaders(response: Response, pathname = ""): Respons
   const checkout = isCheckout(pathname);
   for (const [name, value] of Object.entries(BASE_SECURITY_HEADERS)) {
     if (cmsFramed && name === "X-Frame-Options") continue;
-    const v = checkout && name === "Permissions-Policy" ? CHECKOUT_PERMISSIONS_POLICY : value;
+    const v =
+      checkout && name === "Permissions-Policy"
+        ? CHECKOUT_PERMISSIONS_POLICY
+        : name === "Referrer-Policy" && isCredentialPath(pathname)
+          ? "no-referrer"
+          : value;
     if (!response.headers.has(name)) response.headers.set(name, v);
   }
   const type = response.headers.get("content-type") ?? "";
