@@ -21,7 +21,14 @@
   import { DEFAULT_INQUIRY_SURVEY_ID } from "$lib/ghl/constants";
   import * as publicEnv from "$app/env/public";
   import { loadTurnstile } from "$lib/turnstile";
-  import { prepareLead, readConsent, trackLead, type PixelWindow } from "$lib/consent/metaPixel";
+  import {
+    prepareLead,
+    readConsent,
+    stillAgreed,
+    trackLead,
+    untouchedPrefill,
+    type PixelWindow,
+  } from "$lib/consent/metaPixel";
 
   export type InquiryStep = {
     title: string;
@@ -103,6 +110,8 @@
   let answers = $state<InquiryAnswers>({});
   let fullName = $state("");
   let phone = $state("");
+  // What a follow-up link filled in, which may be somebody else's (#356).
+  let linked: { email?: string; phone?: string } = {};
   let smsConsent = $state(false);
   /** Field-level messages for the contact frame; keyed by input. */
   let contactErrors = $state<{ name?: string; phone?: string; consent?: string }>({});
@@ -363,6 +372,8 @@
         status = "idle";
         error = "";
       }
+      // Consent may have been taken back while it was closed.
+      if (frame === "contact") decideLead();
       open = true;
       return;
     }
@@ -422,6 +433,7 @@
     phone = "";
     smsConsent = false;
     contactErrors = {};
+    linked = {};
     // A new wizard session gets its own Lead id on its first submit.
     leadTag = undefined;
   }
@@ -498,6 +510,7 @@
     email = linkEmail;
     fullName = linkName;
     phone = linkPhone;
+    linked = { email: linkEmail, phone: linkPhone };
     open = true;
     // Where a build has no question set for this survey, there is nothing to
     // resume INTO; frame one prefilled is the honest fallback.
@@ -637,6 +650,8 @@
           timezone: resolveTimeZone(),
           ...(turnstileTokenForPost ? { turnstileToken: turnstileTokenForPost } : {}),
           ...payload,
+          // Taken back while the token was awaited: no Lead.
+          ...(readConsent(() => localStorage) === "accepted" ? {} : { metaLead: undefined }),
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -708,7 +723,13 @@
    * source that throws means no Lead.
    */
   function decideLead() {
-    if (leadTag !== undefined) return;
+    if (leadTag !== undefined) {
+      leadTag = stillAgreed(
+        leadTag,
+        readConsent(() => localStorage),
+      );
+      return;
+    }
     try {
       leadTag = prepareLead(
         location.pathname,
@@ -718,6 +739,15 @@
       leadTag = null;
     }
   }
+
+  // Consent taken back in another tab, with the notice on screen here.
+  $effect(() => {
+    const recheck = () => {
+      if (leadTag) decideLead();
+    };
+    window.addEventListener("storage", recheck);
+    return () => window.removeEventListener("storage", recheck);
+  });
 
   async function nextQuestion(e: SubmitEvent) {
     e.preventDefault();
@@ -801,7 +831,15 @@
       // The same answers keyed by CRM field id. The server whitelists these
       // against its own question table, so an unknown id is dropped, not written.
       fields: pruned,
-      ...(lead ? { metaLead: { eventId: lead.eventId, consent: "accepted" } } : {}),
+      ...(lead
+        ? {
+            metaLead: {
+              eventId: lead.eventId,
+              consent: "accepted",
+              prefilled: untouchedPrefill(linked, { email: capturedEmail, phone: capturedPhone }),
+            },
+          }
+        : {}),
     });
     if (!res.ok) {
       if (session === mySession) {
@@ -812,7 +850,13 @@
     }
     // Once the application is in, whatever happens to the session below: the
     // Lead is a submitted application, budget "No" included.
-    if (lead) trackLead(window as unknown as PixelWindow, document, lead.eventId);
+    if (lead)
+      trackLead(
+        window as unknown as PixelWindow,
+        document,
+        lead.eventId,
+        readConsent(() => localStorage),
+      );
 
     // Advance only if this is still the live session AND still on the contact
     // frame — a Back during a slow submit must not be yanked to the thank-you.
@@ -1186,7 +1230,8 @@
 
             {#if leadTag}
               <p id="inquiry-lead-note" class="inquiry-lead-note">
-                We share a hashed copy of your email and phone with Meta to measure our ads.
+                We share a hashed copy of your email and phone, plus your IP address, browser and
+                cookie details, with Meta to measure our ads.
               </p>
             {/if}
           </form>

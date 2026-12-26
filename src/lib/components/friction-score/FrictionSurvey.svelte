@@ -27,7 +27,13 @@
   import { tick } from "svelte";
   import { trapFocus } from "$lib/actions/trapFocus";
   import { loadTurnstile } from "$lib/turnstile";
-  import { prepareLead, readConsent, trackLead, type PixelWindow } from "$lib/consent/metaPixel";
+  import {
+    prepareLead,
+    readConsent,
+    stillAgreed,
+    trackLead,
+    type PixelWindow,
+  } from "$lib/consent/metaPixel";
   import { resolveTimeZone } from "$lib/schedule/slots";
   import * as publicEnv from "$app/env/public";
   import { SURVEY_ANCHOR } from "$lib/friction-score/config";
@@ -88,6 +94,8 @@
 
   async function show() {
     if (!openedAt) openedAt = Date.now();
+    // Consent may have been taken back while it was closed.
+    if (screen === "gate") decideLead();
     open = true;
     await tick();
     heading?.focus();
@@ -266,7 +274,13 @@
   }
 
   function decideLead() {
-    if (leadTag !== undefined) return;
+    if (leadTag !== undefined) {
+      leadTag = stillAgreed(
+        leadTag,
+        readConsent(() => localStorage),
+      );
+      return;
+    }
     try {
       leadTag = prepareLead(
         location.pathname,
@@ -276,6 +290,15 @@
       leadTag = null;
     }
   }
+
+  // Consent taken back in another tab, with the notice on screen here.
+  $effect(() => {
+    const recheck = () => {
+      if (leadTag) decideLead();
+    };
+    window.addEventListener("storage", recheck);
+    return () => window.removeEventListener("storage", recheck);
+  });
 
   // ---- The questions -------------------------------------------------------
   function next(e: SubmitEvent) {
@@ -341,7 +364,6 @@
     status = "sending";
     error = "";
     const complete = answers as number[];
-    const lead = leadTag;
     const token = await takeTurnstileToken();
     if (token === null) {
       // Closed mid-wait: nothing was sent, and the gate waits as they left it.
@@ -355,6 +377,9 @@
       }
       return;
     }
+    // After the wait, during which consent may have been taken back.
+    decideLead();
+    const lead = leadTag;
     try {
       const res = await fetch("/api/friction-survey", {
         method: "POST",
@@ -388,7 +413,13 @@
       error = "Something went wrong. Please try again.";
       return;
     }
-    if (lead) trackLead(window as unknown as PixelWindow, document, lead.eventId);
+    if (lead)
+      trackLead(
+        window as unknown as PixelWindow,
+        document,
+        lead.eventId,
+        readConsent(() => localStorage),
+      );
     result = scoreSurvey(complete);
     printed = { name: firstName.trim(), title: company.trim(), date: localDate() };
     await go("result");
