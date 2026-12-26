@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { createContext, runInContext } from "node:vm";
 import { SITE_URL } from "./site";
+import { CREDENTIAL_PATHS, crossesCredentialBoundary } from "./url/credentialPaths";
 
 /**
  * Analytics measures production, and nothing else — and never a URL that is
@@ -15,8 +16,8 @@ import { SITE_URL } from "./site";
  * `localhost`, and the maintenance report mailed that out as a 510% rise.
  * Real traffic over the same window was 87, and falling.
  *
- * A report URL *is* its credential, and gtag reads `location.href`, so the tag
- * must also stay away from `/audit/`. (The other channel that reads the URL
+ * Some URLs *are* credentials (a report's token, an appointment id), and gtag
+ * reads `location.href`, so the tag must also stay away from those. (The other channel that reads the URL
  * automatically, the Referer header, is covered by load.test.ts and the smoke
  * suite's `meta[name="referrer"]` checks.)
  *
@@ -98,10 +99,16 @@ describe("the analytics tag only loads on the production host", () => {
 });
 
 describe("analytics must not see a credential-bearing URL", () => {
-  it("never loads on a report or its print view", () => {
+  it("never loads on a page whose address is a credential", () => {
     for (const href of [
       "https://reddoorla.com/audit/tok",
       "https://reddoorla.com/audit/tok/print",
+      // An appointment id moves or cancels the booking (#246).
+      "https://reddoorla.com/reschedule/yeNIKuJ12o9bnPIUweNV",
+      "https://reddoorla.com/cancel/yeNIKuJ12o9bnPIUweNV",
+      "https://reddoorla.com/calendar/yeNIKuJ12o9bnPIUweNV",
+      // The internal tool's key, and a client's name and email.
+      "https://reddoorla.com/meeting-outcome?k=key&email=a%40b.co&first_name=A",
       // A paid order's session id unlocks the buyer's details (P1-139).
       "https://reddoorla.com/shop/checkout/thank-you?session_id=cs_live_abc",
     ]) {
@@ -111,6 +118,28 @@ describe("analytics must not see a credential-bearing URL", () => {
     }
   });
 
+  it("agrees with the list the layout uses, in both directions", () => {
+    for (const path of CREDENTIAL_PATHS) {
+      const page = open(`https://reddoorla.com${path}`);
+      page.pointerdown();
+      expect(page.loadsGA(), path).toBe(false);
+    }
+    // The pages a visitor reaches those from, and the id-less addresses beside
+    // them, carry no credential and are measured.
+    for (const path of ["/", "/contact", "/schedule", "/reschedule", "/cancel", "/shop/checkout"]) {
+      const page = open(`https://reddoorla.com${path}`);
+      page.pointerdown();
+      expect(page.loadsGA(), path).toBe(true);
+      expect(crossesCredentialBoundary(path, "/audit/tok"), path).toBe(true);
+      expect(crossesCredentialBoundary("/audit/tok", path), path).toBe(true);
+    }
+  });
+
+  it("leaves navigation between two ordinary, or two credential, pages alone", () => {
+    expect(crossesCredentialBoundary("/", "/contact")).toBe(false);
+    expect(crossesCredentialBoundary("/calendar/abc", "/reschedule/abc")).toBe(false);
+  });
+
   it("checks the path the reader is on when gtag would load, not the one they landed on", () => {
     const page = open("https://reddoorla.com/");
     page.navigate("/audit/tok");
@@ -118,9 +147,8 @@ describe("analytics must not see a credential-bearing URL", () => {
     expect(page.loadsGA()).toBe(false);
   });
 
-  // The subtle half. This is a SPA: a reader can navigate from a report to an
-  // ordinary page in the same document. If the bail latched or removed the
-  // listeners, analytics would stay dead for the rest of the session.
+  // If the bail latched or removed the listeners, a document that moved on to an
+  // ordinary page would never be measured.
   it("bails WITHOUT latching, so analytics still starts if they navigate onward", () => {
     const page = open("https://reddoorla.com/audit/tok");
     page.pointerdown();

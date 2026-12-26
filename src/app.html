@@ -70,12 +70,25 @@
         // stripping cannot help, because you cannot strip the URL the page IS.
         //
         // A prefix list, not an exact match — /audit/{token} and
-        // /audit/{token}/print both qualify.
+        // /audit/{token}/print both qualify. It repeats CREDENTIAL_PATHS in
+        // $lib/url/credentialPaths.ts, which this file cannot import; a unit
+        // test keeps the two in step. That file also says why the layout makes
+        // every navigation into or out of these paths a full page load.
+        //
+        // An appointment id moves or cancels a booking, and /meeting-outcome
+        // carries its key and a client's name and email in the query string.
         //
         // A paid shop order's thank-you page (P1-139) is the same case: its
         // `?session_id=cs_…` reads the buyer's name, email and address back
         // from our server, and Stripe sends the buyer there with a full load.
-        var CREDENTIAL_PATHS = ["/audit/", "/shop/checkout/thank-you"];
+        var CREDENTIAL_PATHS = [
+          "/audit/",
+          "/reschedule/",
+          "/cancel/",
+          "/calendar/",
+          "/meeting-outcome",
+          "/shop/checkout/thank-you",
+        ];
         function urlIsSecret() {
           return CREDENTIAL_PATHS.some(function (p) {
             return location.pathname.indexOf(p) === 0;
@@ -105,9 +118,9 @@
           if (loaded) return;
           if (!hostIsMeasured()) return;
           // Checked here rather than at registration, and deliberately WITHOUT
-          // setting `loaded` or removing the listeners: this is a SPA, so a
-          // visitor can navigate from a report to an ordinary page in the same
-          // document. Bailing without latching lets analytics start there.
+          // setting `loaded` or removing the listeners, so the answer always
+          // depends on the page the visitor is on now, not the one they landed
+          // on.
           if (urlIsSecret()) return;
           loaded = true;
           events.forEach(function (e) {

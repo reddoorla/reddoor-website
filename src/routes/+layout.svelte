@@ -5,11 +5,12 @@
   import { repositoryName } from "$lib/prismic-repo";
   import { SITE_URL } from "$lib/site";
   import { rememberSource } from "$lib/attribution";
+  import { crossesCredentialBoundary } from "$lib/url/credentialPaths";
 
   import "../app.css";
 
   import { fly, fade } from "svelte/transition";
-  import { afterNavigate, disableScrollHandling } from "$app/navigation";
+  import { afterNavigate, beforeNavigate, disableScrollHandling } from "$app/navigation";
 
   import ContentWidth from "$lib/components/ContentWidth/ContentWidth.svelte";
   import DefaultButton from "$lib/components/Buttons/DefaultButton.svelte";
@@ -178,6 +179,14 @@
 
   $effect(() => {
     disableScrollRestoration();
+  });
+
+  // Analytics must never share a document with a URL that is a credential.
+  beforeNavigate((nav) => {
+    if (nav.willUnload || !nav.from || !nav.to) return;
+    if (!crossesCredentialBoundary(nav.from.url.pathname, nav.to.url.pathname)) return;
+    nav.cancel();
+    window.location.href = nav.to.url.href;
   });
 
   afterNavigate(() => {
