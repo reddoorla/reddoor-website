@@ -487,6 +487,11 @@ describe.each([
     expect(text).toContain(CONTRADICTED.siteQuote!);
   });
 
+  it("promises no score it does not print, and no finding a reader could always repeat", () => {
+    expect(text).not.toMatch(/score above/i);
+    expect(text).not.toMatch(/you can reproduce/i);
+  });
+
   it("asserts nothing about what crawlers do with JavaScript", () => {
     expect(text).not.toMatch(/Most AI crawlers/);
     expect(text).not.toMatch(/crawlers (run|execute) no/i);
