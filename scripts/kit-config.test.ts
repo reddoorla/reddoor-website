@@ -15,6 +15,7 @@
 //   - a `$app/stores` import, whose stores throw app_stores_removed in kit 3.
 // Run by vitest (vitest.config.js includes scripts/**/*.test.ts), node env.
 import { describe, it, expect, vi } from "vitest";
+import { parse } from "svelte/compiler";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -54,6 +55,7 @@ async function kitOptions(
 const NETLIFY_BUILD = {
   NETLIFY: "true",
   CI: "true",
+  CONTEXT: "production",
   URL: "https://reddoorla.com",
   DEPLOY_PRIME_URL: "https://deploy-preview-1--reddoorla.netlify.app",
   VITE_REDDOOR_GATE_FIXTURES: undefined,
@@ -113,47 +115,6 @@ function walk(dir: string, out: string[] = []): string[] {
   return out;
 }
 
-// What a source file reads from "$app/env/<type>": through a namespace import
-// (`env.NAME`, `env["NAME"]`, `const { NAME } = env`) or a named import. kit 3
-// exports only the declared names, so any of these on an undeclared name is
-// `undefined` at runtime with at most a build warning.
-function envReads(source: string): { type: "public" | "private"; name: string }[] {
-  const reads: { type: "public" | "private"; name: string }[] = [];
-  const add = (type: string, name: string) =>
-    reads.push({ type: type as "public" | "private", name });
-  const namespaces = source.matchAll(
-    /import\s+\*\s+as\s+(\w+)\s+from\s+["']\$app\/env\/(public|private)["']/g,
-  );
-  for (const [, binding, type] of namespaces) {
-    for (const [, name] of source.matchAll(new RegExp(`\\b${binding}\\.([A-Z][A-Z0-9_]*)`, "g"))) {
-      add(type, name);
-    }
-    for (const [, name] of source.matchAll(
-      new RegExp(`\\b${binding}\\[\\s*["'\`]([A-Z][A-Z0-9_]*)["'\`]\\s*\\]`, "g"),
-    )) {
-      add(type, name);
-    }
-    for (const [, body] of source.matchAll(
-      new RegExp(`\\{([^}]*)\\}\\s*=\\s*${binding}\\b`, "g"),
-    )) {
-      for (const [, name] of body.matchAll(/(?:^|,)\s*([A-Z][A-Z0-9_]*)\b/g)) add(type, name);
-    }
-  }
-  const named = source.matchAll(
-    /import\s*\{([^}]*)\}\s*from\s+["']\$app\/env\/(public|private)["']/g,
-  );
-  for (const [, body, type] of named) {
-    for (const [, name] of body.matchAll(/(?:^|,)\s*([A-Z][A-Z0-9_]*)\b/g)) add(type, name);
-  }
-  return reads;
-}
-
-const withoutComments = (source: string): string =>
-  source
-    .replace(/<!--[\s\S]*?-->/g, "")
-    .replace(/\/\*[\s\S]*?\*\//g, "")
-    .replace(/(^|[^:"'`\\])\/\/.*$/gm, "$1");
-
 /** Functions that are handed the whole private namespace, and where they are.
  *  Each file reads it through a parameter called `env`. */
 const ENV_READERS: Record<string, string> = {
@@ -161,45 +122,124 @@ const ENV_READERS: Record<string, string> = {
   stripeSettings: "src/lib/server/shop.ts",
 };
 
+type EnvRead = { type: "public" | "private"; name: string };
+type Node = { type: string; [key: string]: unknown };
+const isNode = (value: unknown): value is Node =>
+  typeof (value as Node | null)?.type === "string" && value !== null;
+
 /**
- * Every use of `$app/env/*` whose variable names cannot be read off the source,
- * so cannot be checked against src/env.ts. Stated as what IS readable (the
- * forms `envReads` handles) and everything else refused: a computed key, a
- * cast, an alias, the namespace passed to a function, a dynamic import or a
- * re-export all hide the name the same way. The one exception is a call to a
- * reader listed in ENV_READERS, whose own reads are checked instead.
+ * What a source file does with "$app/env/public" and "$app/env/private".
+ *
+ * `reads` are the variables it names, through a namespace import (`env.NAME`,
+ * `env["NAME"]`, `const { NAME } = env`) or a named import. kit 3 exports only
+ * the declared names, so any of these on an undeclared name is `undefined` at
+ * runtime with at most a build warning.
+ *
+ * `opaque` is every other use, whose variable cannot be read off the source and
+ * so cannot be checked against src/env.ts: a computed key, a cast, an alias, a
+ * spread, a dynamic import, a re-export. The exception is a call to one of
+ * ENV_READERS, whose own reads are checked instead.
+ *
+ * Svelte's parser reads the .ts files too, wrapped in a script tag, so markup
+ * and script go through one walk.
  */
-function opaqueEnvUses(raw: string): string[] {
-  const source = withoutComments(raw);
-  const out: string[] = [];
-  const staticImport =
-    /import\s+(?:\*\s+as\s+(\w+)|\{[^}]*\})\s+from\s+["']\$app\/env\/(?:public|private)["']/g;
-  const bindings = [...source.matchAll(staticImport)].flatMap(([, name]) => (name ? [name] : []));
-  let body = source.replace(staticImport, "");
-  for (const [m] of body.matchAll(/["'`]\$app\/env\/(?:public|private)["'`]/g)) out.push(m);
-  // `$app/env` itself holds `dev` and `browser`, no variables.
-  body = body.replace(/["'`]\$app\/env(?:\/(?:public|private))?["'`]/g, '""');
-  for (const binding of bindings) {
-    const readable = new RegExp(
-      `\\{[^}.]*\\}\\s*=\\s*${binding}\\s*(?=[;\\n])` +
-        `|(?<![\\w$.])${binding}\\.[A-Z][A-Z0-9_]*\\b` +
-        `|(?<![\\w$.])${binding}\\[\\s*(["'\`])[A-Z][A-Z0-9_]*\\1\\s*\\]` +
-        `|\\b(?:${Object.keys(ENV_READERS).join("|")})\\(\\s*${binding}(?=\\s*[,)])`,
-      "g",
-    );
-    const rest = body.replace(readable, "");
-    for (const [m] of rest.matchAll(new RegExp(`(?<![\\w$.])${binding}\\b.{0,30}`, "g"))) {
-      out.push(m);
+function envUses(
+  file: string,
+  code: string,
+  /** Names already bound to a namespace, for the ENV_READERS files. */
+  bound: Record<string, EnvRead["type"]> = {},
+): { reads: EnvRead[]; opaque: string[] } {
+  const source = file.endsWith(".svelte") ? code : `<script lang="ts">\n${code}\n</script>`;
+  const reads: EnvRead[] = [];
+  const opaque: string[] = [];
+  const namespaces = new Map(Object.entries(bound));
+  const textOf = (node: Node) => source.slice(node.start as number, node.end as number);
+  const envModule = (node: unknown) =>
+    isNode(node) && typeof node.value === "string"
+      ? (/^\$app\/env\/(public|private)$/.exec(node.value)?.[1] as EnvRead["type"] | undefined)
+      : undefined;
+  /** A name written out in the source: `NAME`, or "NAME" where a string can stand. */
+  const spelled = (key: unknown, computed: unknown) => {
+    if (!isNode(key)) return undefined;
+    if (key.type === "Literal" && typeof key.value === "string") return key.value;
+    return key.type === "Identifier" && !computed ? (key.name as string) : undefined;
+  };
+
+  function visit(node: Node, parent: Node | null, key: string) {
+    if (node.type === "ImportDeclaration") {
+      const type = envModule(node.source);
+      if (type) {
+        for (const specifier of node.specifiers as Node[]) {
+          const local = (specifier.local as Node).name as string;
+          const imported = spelled(specifier.imported, false);
+          if (specifier.type === "ImportNamespaceSpecifier") namespaces.set(local, type);
+          else if (imported) reads.push({ type, name: imported });
+          else opaque.push(textOf(node));
+        }
+      }
+      return;
+    }
+    if (envModule(node.source)) opaque.push(textOf(node));
+    if (node.type === "Identifier" && namespaces.has(node.name as string)) {
+      use(node, parent!, key, namespaces.get(node.name as string)!);
+      return;
+    }
+    for (const [childKey, child] of Object.entries(node)) {
+      for (const each of Array.isArray(child) ? child : [child]) {
+        if (isNode(each)) visit(each, node, childKey);
+      }
     }
   }
-  return out;
+
+  function use(node: Node, parent: Node, key: string, type: EnvRead["type"]) {
+    // `other.env`, `{ env: … }` and `typeof env` are not uses of the namespace;
+    // a parameter called `env` is what a file in ENV_READERS reads it through.
+    if (key === "property" && !parent.computed) return;
+    if (key === "key" && !parent.computed) return;
+    if (parent.type === "TSTypeQuery" || key === "params") return;
+
+    if (key === "object" && parent.type === "MemberExpression") {
+      const name = spelled(parent.property, parent.computed);
+      if (name) reads.push({ type, name });
+      else opaque.push(textOf(parent));
+      return;
+    }
+    const pattern = parent.id;
+    if (key === "init" && isNode(pattern) && pattern.type === "ObjectPattern") {
+      for (const property of pattern.properties as Node[]) {
+        const name = spelled(property.key, property.computed);
+        if (name) reads.push({ type, name });
+        else opaque.push(textOf(parent));
+      }
+      return;
+    }
+    const callee = parent.callee;
+    if (key === "arguments" && isNode(callee) && (callee.name as string) in ENV_READERS) return;
+    opaque.push(textOf(parent));
+  }
+
+  const { instance, module, fragment } = parse(source, { modern: true }) as unknown as Record<
+    string,
+    Node | null
+  >;
+  // Scripts first: the markup uses what they import.
+  for (const root of [module, instance, fragment]) if (root) visit(root, null, "");
+  return { reads, opaque };
 }
 
 describe("environment variables (kit 3 exposes only what src/env.ts declares)", () => {
   const files = walk(join(repoRoot, "src"));
 
+  const uses = files.map((file) => {
+    const path = relative(repoRoot, file);
+    return { path, ...envUses(file, readFileSync(file, "utf8")) };
+  });
+  const declared = variables as Record<string, { public?: boolean }>;
+  const undeclared = ({ type, name }: EnvRead) =>
+    !(name in declared) || !!declared[name].public !== (type === "public");
+
   it("finds the reads it is meant to check (the instrument's control)", () => {
-    const names = files.flatMap((f) => envReads(readFileSync(f, "utf8")).map((r) => r.name));
+    const names = uses.flatMap(({ reads }) => reads.map((read) => read.name));
     for (const name of [
       "FORMS_INGEST_URL",
       "PUBLIC_TURNSTILE_SITE_KEY",
@@ -211,77 +251,78 @@ describe("environment variables (kit 3 exposes only what src/env.ts declares)", 
   });
 
   it("sees every way a file can read one (the instrument's own control)", () => {
-    const source = [
-      'import * as env from "$app/env/private";',
-      'import { NAMED_A, NAMED_B as b } from "$app/env/public";',
-      "env.DOTTED;",
-      'env["BRACKETED"];',
-      "const { DESTRUCTURED, RENAMED: r } = env;",
-    ].join("\n");
-    expect(
-      envReads(source)
-        .map((read) => `${read.type}:${read.name}`)
-        .sort(),
-    ).toEqual(
+    const { reads, opaque } = envUses(
+      "page.svelte",
+      `<script lang="ts">
+        import * as env from "$app/env/private";
+        import { NAMED_A, NAMED_B as b, lower_case } from "$app/env/public";
+        env.DOTTED;
+        env["BRACKETED"];
+        const {
+          DESTRUCTURED, // with a comment
+          RENAMED: r,
+          "QUOTED": q,
+        } = env;
+        // env[IN_A_COMMENT]
+        console.error("env is missing", { env: "prod" }, page.env);
+        pickCommerce(env, { fetch });
+      </script>
+      <p data-env="env">{env.IN_MARKUP}</p>`,
+    );
+    expect(reads.map((read) => `${read.type}:${read.name}`).sort()).toEqual(
       [
         "private:BRACKETED",
         "private:DESTRUCTURED",
         "private:DOTTED",
+        "private:IN_MARKUP",
+        "private:QUOTED",
         "private:RENAMED",
         "public:NAMED_A",
         "public:NAMED_B",
+        "public:lower_case",
       ].sort(),
     );
-    expect(opaqueEnvUses(source)).toEqual([]);
+    expect(opaque).toEqual([]);
   });
 
   it.each([
     ["a computed key", "env[KEY];"],
+    ["a computed key in a template", "`${proto}//${env[KEY]}`;"],
+    ["a computed key before a destructure", "{ const v = env[KEY]; const { OK } = env; }"],
+    ["a computed destructure", "const { [KEY]: v } = env;"],
     ["a cast", '(env as Record<string, string>)["HIDDEN"];'],
-    ["an alias", "const e = env;\ne.HIDDEN;"],
+    ["an alias", "const e = env; e.HIDDEN;"],
+    ["a spread", "({ ...env }).HIDDEN;"],
+    ["a shorthand property", "read({ env });"],
     ["a rest binding", "const { OK, ...others } = env;"],
     ["the namespace handed on", "read(env);"],
     ["a dynamic import", '(await import("$app/env/private")).HIDDEN;'],
     ["a re-export", 'export * from "$app/env/private";'],
   ])("refuses a read whose name it cannot see: %s", (_shape, use) => {
-    expect(opaqueEnvUses(`import * as env from "$app/env/private";\nenv.OK;\n${use}`)).toHaveLength(
-      1,
-    );
+    const { opaque } = envUses("server.ts", `import * as env from "$app/env/private";\n${use}`);
+    expect(opaque).toHaveLength(1);
   });
 
   it("declares every variable src/ reads, as public exactly when it is read from $app/env/public", () => {
-    const declared = variables as Record<string, { public?: boolean }>;
-    const missing = files.flatMap((file) =>
-      envReads(readFileSync(file, "utf8"))
-        .filter(
-          ({ type, name }) =>
-            !(name in declared) || !!declared[name].public !== (type === "public"),
-        )
-        .map(({ type, name }) => `${relative(repoRoot, file)}: ${name} from $app/env/${type}`),
+    const missing = uses.flatMap(({ path, reads }) =>
+      reads.filter(undeclared).map(({ type, name }) => `${path}: ${name} from $app/env/${type}`),
     );
     expect(missing).toEqual([]);
   });
 
   it("declares every variable read by the functions handed the whole namespace", () => {
-    const declared = variables as Record<string, { public?: boolean }>;
-    for (const file of new Set(Object.values(ENV_READERS))) {
-      const source = withoutComments(readFileSync(join(repoRoot, file), "utf8"));
-      const names = [...source.matchAll(/\benv\.([A-Z][A-Z0-9_]*)/g)].map(([, name]) => name);
-      expect(names, file).not.toEqual([]);
-      expect(
-        names.filter((name) => !(name in declared) || declared[name].public),
-        file,
-      ).toEqual([]);
-      const asImported = `import * as env from "$app/env/private";\n${source.replace(/\benv(?=: \w+)/g, "")}`;
-      expect(opaqueEnvUses(asImported), file).toEqual([]);
+    for (const path of new Set(Object.values(ENV_READERS))) {
+      const { reads, opaque } = envUses(path, readFileSync(join(repoRoot, path), "utf8"), {
+        env: "private",
+      });
+      expect(reads, path).not.toEqual([]);
+      expect(reads.filter(undeclared), path).toEqual([]);
+      expect(opaque, path).toEqual([]);
     }
   });
 
   it("reads none in a form whose name this gate could not check", () => {
-    const opaque = files.flatMap((file) =>
-      opaqueEnvUses(readFileSync(file, "utf8")).map((use) => `${relative(repoRoot, file)}: ${use}`),
-    );
-    expect(opaque).toEqual([]);
+    expect(uses.flatMap(({ path, opaque }) => opaque.map((use) => `${path}: ${use}`))).toEqual([]);
   });
 
   it("imports nothing from $app/stores, whose stores throw app_stores_removed in kit 3", () => {

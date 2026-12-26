@@ -20,9 +20,9 @@ if (process.env.VITE_REDDOOR_GATE_FIXTURES && process.env.NETLIFY) {
 //
 // Three SvelteKit 3 behaviours that differ from 2 and that nothing here sets
 // (#266):
-//   - `version.pollInterval` defaults to one hour, not off: an open tab asks
-//     for /_app/version.json hourly, and its first navigation after a deploy is
-//     a full page load.
+//   - Open tabs look for a new deploy: hourly (`version.pollInterval`, off in
+//     2), when the tab regains focus, and from response headers. The first
+//     navigation after one is found is a full page load.
 //   - The CSRF check also covers a POST, PUT, PATCH or DELETE that sends no
 //     Content-Type. From another origin, or with no Origin header, it gets a
 //     403. A server calling an endpoint here must send its Content-Type.
