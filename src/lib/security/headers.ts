@@ -1,4 +1,4 @@
-import { isCredentialPath } from "$lib/url/credentialPaths";
+import { isCredentialUrl } from "$lib/url/credentialPaths";
 
 /**
  * The site's security headers, in one place.
@@ -119,7 +119,7 @@ export const BASE_SECURITY_HEADERS: Record<string, string> = {
  *
  * The exemption matters: some routes set their own `Referrer-Policy`, and
  * several API routes set `cache-control: no-store`. A blanket overwrite here
- * would quietly undo both. A path whose URL is a credential gets `no-referrer`
+ * would quietly undo both. An address that is a credential gets `no-referrer`
  * from here too, because the meta tag those pages render is missing when their
  * load fails and the error page answers instead.
  * CSP goes on HTML only — a JSON error body has no content to govern, and a
@@ -128,7 +128,7 @@ export const BASE_SECURITY_HEADERS: Record<string, string> = {
  * `pathname` selects the framing policy: a route in CMS_FRAMED_ROUTES gets no
  * X-Frame-Options and the wider frame-ancestors; everything else is SAMEORIGIN.
  */
-export function applySecurityHeaders(response: Response, pathname = ""): Response {
+export function applySecurityHeaders(response: Response, pathname = "", search = ""): Response {
   const cmsFramed = CMS_FRAMED_ROUTES.has(pathname);
   const checkout = isCheckout(pathname);
   for (const [name, value] of Object.entries(BASE_SECURITY_HEADERS)) {
@@ -136,7 +136,7 @@ export function applySecurityHeaders(response: Response, pathname = ""): Respons
     const v =
       checkout && name === "Permissions-Policy"
         ? CHECKOUT_PERMISSIONS_POLICY
-        : name === "Referrer-Policy" && isCredentialPath(pathname)
+        : name === "Referrer-Policy" && isCredentialUrl({ pathname, search })
           ? "no-referrer"
           : value;
     if (!response.headers.has(name)) response.headers.set(name, v);

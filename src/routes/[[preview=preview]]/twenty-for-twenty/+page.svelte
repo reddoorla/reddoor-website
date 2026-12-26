@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import Video from "$lib/components/Video.svelte";
   import { hostedVideo } from "$lib/video/hosted";
   import { MAX_IMAGE_W } from "$lib/images";
@@ -7,6 +8,7 @@
   import DefaultButton from "$lib/components/Buttons/DefaultButton.svelte";
   import type { ImageField } from "@prismicio/client";
   import { PrismicImage } from "@prismicio/svelte";
+  import { cardAt } from "$lib/twenty-for-twenty/cardAt";
   import { slugForCard, parseCardNumberFromHash } from "$lib/twenty-for-twenty/hash";
   import twentySketchFallback from "$lib/assets/images/twenty-sketch-fallback.png";
 
@@ -97,7 +99,6 @@
   };
 
   const resolveHashToScroll = () => {
-    if (typeof window === "undefined") return;
     const number = parseCardNumberFromHash(window.location.hash);
     if (number === null) return;
     const cardIndex = projectCardArray.findIndex((c) => c.number === number);
@@ -109,6 +110,7 @@
     cardStackProgress = target.progress;
   };
 
+  // The router keeps its place in `history.state`: writing null there broke Back.
   let lastWrittenHash = "";
 
   const syncHashFromScroll = () => {
@@ -126,18 +128,19 @@
     const scrollEnd = sectionOffsetTop + cardsRect.height - viewportHeight;
     const pageScrollTop = window.pageYOffset || document.documentElement.scrollTop;
 
-    const inside = pageScrollTop >= scrollStart && pageScrollTop <= scrollEnd;
+    // A pixel's grace: the browser may round the first card's position down.
+    const inside = pageScrollTop >= scrollStart - 1 && pageScrollTop <= scrollEnd;
 
     if (!inside) {
       if (lastWrittenHash && window.location.hash === lastWrittenHash) {
         const url = window.location.pathname + window.location.search;
-        window.history.replaceState(null, "", url);
+        window.history.replaceState(window.history.state, "", url);
         lastWrittenHash = "";
       }
       return;
     }
 
-    const cardIndex = Math.max(0, Math.min(L - 1, Math.floor(targetProgress * (L - 1))));
+    const cardIndex = cardAt(targetProgress, L);
     const card = projectCardArray[cardIndex];
     const nextHash = "#" + slugForCard(card);
     if (nextHash === lastWrittenHash) return;
@@ -145,7 +148,7 @@
       lastWrittenHash = nextHash;
       return;
     }
-    window.history.replaceState(null, "", nextHash);
+    window.history.replaceState(window.history.state, "", nextHash);
     lastWrittenHash = nextHash;
   };
 
@@ -162,13 +165,47 @@
     window.addEventListener("scroll", handleScroll, { passive: true });
     window.addEventListener("hashchange", resolveHashToScroll);
     animationFrameId = requestAnimationFrame(animate);
-    handleScroll();
-    resolveHashToScroll();
+    // Again when the cards or the viewport change, and only then: both calls read
+    // and write the progress, so tracking them made this effect re-run itself
+    // until Svelte stopped it, whenever the page mounted already scrolled.
+    void projectCardArray;
+    void viewportHeight;
+    untrack(() => {
+      // First, or the card at the current scroll position would replace the one
+      // asked for. Not for an address the deck wrote itself: a phone's address
+      // bar coming or going would throw the reader back to the card's start.
+      if (window.location.hash !== lastWrittenHash) resolveHashToScroll();
+      handleScroll();
+    });
 
     return () => {
       window.removeEventListener("scroll", handleScroll);
       window.removeEventListener("hashchange", resolveHashToScroll);
       cancelAnimationFrame(animationFrameId);
+    };
+  });
+
+  // Going back to a card, the pages being left are still above the deck while
+  // they fade, and their height is in the reader's position. Chrome corrects for
+  // that as each one goes; Safari does not, so the deck is put back where it was.
+  $effect(() => {
+    if (parseCardNumberFromHash(window.location.hash) === null) return;
+    const leaving: Element[] = [];
+    let page = cardsSection.closest("[data-page-transition]")?.previousElementSibling;
+    for (; page; page = page.previousElementSibling)
+      if (page.matches("[data-page-transition]")) leaving.push(page);
+    const hold = () => {
+      const { top } = cardsSection.getBoundingClientRect();
+      requestAnimationFrame(() =>
+        window.scrollBy({
+          top: cardsSection.getBoundingClientRect().top - top,
+          behavior: "instant",
+        }),
+      );
+    };
+    for (const el of leaving) el.addEventListener("outroend", hold);
+    return () => {
+      for (const el of leaving) el.removeEventListener("outroend", hold);
     };
   });
 
@@ -353,6 +390,7 @@
   class="w-screen relative z-10"
   style="height:{60 * (projectCardArray.length + 1.5)}vh"
   bind:this={cardsSection}
+  data-deck
 >
   <div class="h-screen w-screen sticky top-0 overflow-hidden z-10">
     <ContentWidth class="flex flex-col md:flex-row py-12 md:py-24">

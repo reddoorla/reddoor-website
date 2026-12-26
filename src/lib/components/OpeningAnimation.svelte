@@ -164,7 +164,7 @@
 {#if isOverlayVisible}
   <div
     class="w-screen h-lvh fixed inset-0 bg-paper z-50 overflow-hidden [@media(height<383px)]:h-dvh [@media(height<383px)]:w-auto [@media(height<383px)]:overflow-y-auto [@media(height<383px)]:scrollbar-designed [@media(height<383px)]:scroll-py-6"
-    transition:fly={{ y: "-100%" }}
+    transition:fly={{ y: "-100%", duration: reducedMotion ? 0 : 400 }}
     role="dialog"
     aria-modal="true"
     aria-label="Menu"
