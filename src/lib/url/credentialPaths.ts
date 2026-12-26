@@ -33,3 +33,22 @@ export function isCredentialPath(pathname: string): boolean {
 export function crossesCredentialBoundary(from: string, to: string): boolean {
   return isCredentialPath(from) !== isCredentialPath(to);
 }
+
+/**
+ * The address a plain left click would open in this tab, when that crosses the
+ * credential boundary; otherwise null.
+ *
+ * Clicks are read directly because SvelteKit skips `beforeNavigate` while it
+ * thinks a navigation is running, and a link that answers with a download (the
+ * .ics on the booked page) leaves it thinking so for good.
+ */
+export function boundaryClickTarget(event: MouseEvent, here: URL): string | null {
+  if (event.defaultPrevented || event.button !== 0) return null;
+  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return null;
+  const anchor = (event.target as Element | null)?.closest?.<HTMLAnchorElement>("a[href]");
+  if (!anchor || anchor.hasAttribute("download")) return null;
+  if (anchor.target && anchor.target !== "_self") return null;
+  const to = new URL(anchor.href, here);
+  if (to.origin !== here.origin) return null;
+  return crossesCredentialBoundary(here.pathname, to.pathname) ? to.href : null;
+}

@@ -33,6 +33,12 @@ async function openAsLive(page: Page, baseURL: string): Promise<string[]> {
   await page.exposeFunction("__reportHit", (href: string) => hits.push(href));
   await page.route(`${LIVE}/**`, async (route) => {
     const url = new URL(route.request().url());
+    if (url.pathname.endsWith("/event.ics")) {
+      return route.fulfill({
+        headers: { "content-type": "text/calendar", "content-disposition": "attachment" },
+        body: "BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n",
+      });
+    }
     if (url.pathname.startsWith("/api/appointment/")) {
       return route.fulfill({
         json: {
@@ -52,6 +58,8 @@ async function openAsLive(page: Page, baseURL: string): Promise<string[]> {
       await route.abort().catch(() => {});
     }
   });
+  // The dev server's hot-reload socket, which page.route does not cover.
+  await page.routeWebSocket(/reddoorla\.com/, () => {});
   await page.route("https://www.googletagmanager.com/**", (route) =>
     route.fulfill({ contentType: "text/javascript", body: GTAG_STAND_IN }),
   );
@@ -84,6 +92,30 @@ test.describe("analytics and credential URLs", { tag: "@smoke" }, () => {
     await page.keyboard.press("Shift");
     await page.goForward();
     await expect(page).toHaveURL(`${LIVE}/contact`);
+
+    expect(hits.filter((href) => href.includes(EVENT))).toEqual([]);
+  });
+
+  test("nor after a calendar download, which SvelteKit never sees finish", async ({
+    page,
+    baseURL,
+  }) => {
+    const hits = await openAsLive(page, baseURL!);
+
+    await page.goto(`${LIVE}/calendar/${EVENT}`);
+    await hydrated(page);
+    const download = page.waitForEvent("download");
+    await page.locator('a[href$="/event.ics"]').click();
+    await download;
+
+    await page.locator('footer a[href="/contact"]').click();
+    await expect(page).toHaveURL(`${LIVE}/contact`);
+    await hydrated(page);
+    await page.keyboard.press("Shift");
+    await expect.poll(() => hits).toContain(`${LIVE}/contact`);
+    await page.goBack();
+    await expect(page).toHaveURL(`${LIVE}/calendar/${EVENT}`);
+    await hydrated(page);
 
     expect(hits.filter((href) => href.includes(EVENT))).toEqual([]);
   });

@@ -37,7 +37,7 @@ type Listener = { type: string; fn: () => void };
 
 function open(href: string) {
   const url = new URL(href);
-  const location = { hostname: url.hostname, pathname: url.pathname };
+  const location = { hostname: url.hostname, pathname: url.pathname, search: url.search };
   const listeners: Listener[] = [];
   const requested: string[] = [];
   const window = {
@@ -60,6 +60,7 @@ function open(href: string) {
     /** A client-side navigation: same document, same listeners, new path. */
     navigate: (pathname: string) => {
       location.pathname = pathname;
+      location.search = "";
     },
     pointerdown: () => {
       for (const l of listeners.filter((l) => l.type === "pointerdown")) l.fn();
@@ -118,7 +119,25 @@ describe("analytics must not see a credential-bearing URL", () => {
     }
   });
 
-  it("agrees with the list the layout uses, in both directions", () => {
+  it("does not load while a visitor's name, email or phone is still in the address", () => {
+    const page = open("https://reddoorla.com/schedule?utm_source=crm&email=a%40b.co&phone=1");
+    page.pointerdown();
+    expect(page.loadsGA()).toBe(false);
+    // The page strips them, and measuring starts.
+    page.navigate("/schedule");
+    page.pointerdown();
+    expect(page.loadsGA()).toBe(true);
+    const campaign = open("https://reddoorla.com/schedule?utm_source=crm&utm_campaign=email");
+    campaign.pointerdown();
+    expect(campaign.loadsGA()).toBe(true);
+  });
+
+  it("repeats exactly the list the layout uses", () => {
+    const inlined = INLINE_SCRIPTS.join("\n").match(/CREDENTIAL_PATHS = (\[[^\]]*\])/)?.[1];
+    expect(new Set(runInContext(inlined!, createContext({})))).toEqual(new Set(CREDENTIAL_PATHS));
+  });
+
+  it("refuses every credential path, and measures the ordinary pages beside them", () => {
     for (const path of CREDENTIAL_PATHS) {
       const page = open(`https://reddoorla.com${path}`);
       page.pointerdown();

@@ -112,11 +112,11 @@ test(
   "a credential-bearing page keeps its own stricter referrer policy",
   { tag: "@smoke" },
   async ({ page }) => {
-    // The hook must not overwrite what a route already set. These URLs carry an
-    // appointment id, which is a bearer token — downgrading them to the site
-    // default would leak it in the Referer of everything they link to.
+    // These URLs carry an appointment id, which is a bearer token — the site
+    // default would leak it in the Referer of everything they link to. The
+    // header covers the error page too, which renders no such meta tag.
     const res = await page.goto("/reschedule/AAAAAAAAAAAA");
-    expect(res?.headers()["referrer-policy"]).toBe("strict-origin-when-cross-origin");
+    expect(res?.headers()["referrer-policy"]).toBe("no-referrer");
     await expect(page.locator('meta[name="referrer"]')).toHaveAttribute("content", "no-referrer");
   },
 );

@@ -89,10 +89,17 @@
           "/meeting-outcome",
           "/shop/checkout/thank-you",
         ];
+        // A CRM link's name, email and phone arrive as query parameters, which
+        // the page strips once it has hydrated ($lib/url/stripQueryParams.ts).
+        // An interaction before then must not load the tag either.
+        var PERSONAL_PARAMS = /[?&](email|phone|name|full_name|first_name|last_name)=/i;
         function urlIsSecret() {
-          return CREDENTIAL_PATHS.some(function (p) {
-            return location.pathname.indexOf(p) === 0;
-          });
+          return (
+            PERSONAL_PARAMS.test(location.search) ||
+            CREDENTIAL_PATHS.some(function (p) {
+              return location.pathname.indexOf(p) === 0;
+            })
+          );
         }
 
         // Production only. This same app.html ships to `vite dev` on a laptop,
