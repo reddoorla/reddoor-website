@@ -17,6 +17,18 @@ if (process.env.VITE_REDDOOR_GATE_FIXTURES && process.env.NETLIFY) {
 // configuration is passed to the `sveltekit(...)` plugin in vite.config.js,
 // top-level, with no `kit` namespace. It lives here rather than inline so
 // eslint.config.js and scripts/kit-config.test.ts read the same object.
+//
+// Three SvelteKit 3 behaviours that differ from 2 and that nothing here sets
+// (#266):
+//   - Open tabs look for a new deploy: hourly (`version.pollInterval`, off in
+//     2), when the tab regains focus, and from response headers. The first
+//     navigation after one is found is a full page load.
+//   - The CSRF check also covers a POST, PUT, PATCH or DELETE that sends no
+//     Content-Type. From another origin, or with no Origin header, it gets a
+//     403. A server calling an endpoint here must send its Content-Type.
+//   - Do not use `read()` from `$app/server` without trying it on a deploy: the
+//     Netlify adapter (7.1.1) reads from .netlify/server/, but writes the
+//     server to .netlify/v1/sveltekit/server/.
 export default createKitConfig({
   adapter: adapter({ edge: false, split: false }),
   // "fail", not "warn": a broken internal link must break the build, not
