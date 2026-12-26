@@ -8,11 +8,13 @@
 //   - `paths.origin` set, which makes it the only origin kit 3's CSRF check
 //     accepts a form POST from, so /contact, /api/inquiry and /api/book would
 //     answer 403 on every other host;
+//   - `csrf.trustedOrigins` set, which opens those same endpoints to form
+//     POSTs from other sites ("*" switches the check off altogether);
 //   - an environment variable read in src/ but not declared in src/env.ts,
 //     which kit 3 turns into `undefined` with only a build warning;
 //   - a `$app/stores` import, whose stores throw app_stores_removed in kit 3.
 // Run by vitest (vitest.config.js includes scripts/**/*.test.ts), node env.
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -30,18 +32,36 @@ async function flatten(option: PluginOption): Promise<Plugin[]> {
 
 /** The options SvelteKit itself validated, read off its own plugin: what kit
  *  will actually use, not what a config file says. */
-async function kitOptions(): Promise<Record<string, unknown>> {
+async function kitOptions(
+  environment: Record<string, string | undefined> = {},
+): Promise<Record<string, unknown>> {
+  for (const [name, value] of Object.entries(environment)) vi.stubEnv(name, value);
   const loaded = await loadConfigFromFile(
     { command: "build", mode: "production" },
     join(repoRoot, "vite.config.js"),
     repoRoot,
-  );
+  ).finally(() => vi.unstubAllEnvs());
   if (!loaded) throw new Error("vite.config.js did not load");
   const plugins = await flatten(loaded.config.plugins ?? []);
   const setup = plugins.find((p) => p.name === "vite-plugin-sveltekit-setup");
   if (!setup) throw new Error("vite.config.js does not register the sveltekit() plugin");
   return (setup.api as { options: Record<string, unknown> }).options;
 }
+
+/** What Netlify's build sets. A config can branch on any of these, so what must
+ *  not be set is checked under them as well as under this machine's own. The
+ *  fixtures flag is cleared because the config refuses it on Netlify. */
+const NETLIFY_BUILD = {
+  NETLIFY: "true",
+  CI: "true",
+  URL: "https://reddoorla.com",
+  DEPLOY_PRIME_URL: "https://deploy-preview-1--reddoorla.netlify.app",
+  VITE_REDDOOR_GATE_FIXTURES: undefined,
+};
+const BUILDS: [string, Record<string, string | undefined>][] = [
+  ["this machine", {}],
+  ["Netlify", NETLIFY_BUILD],
+];
 
 describe("the SvelteKit config reaches the sveltekit() plugin", () => {
   it("has no svelte.config.js or svelte.config.ts, which kit 3 refuses to start beside", () => {
@@ -70,9 +90,17 @@ describe("the SvelteKit config reaches the sveltekit() plugin", () => {
     expect((options.prerender as { handleHttpError: unknown }).handleHttpError).toBe("fail");
   });
 
-  it("never sets paths.origin, which would refuse form posts from every other host", async () => {
-    const options = await kitOptions();
-    expect((options.paths as { origin?: string } | undefined)?.origin).toBeUndefined();
+  it.each(BUILDS)(
+    "never sets paths.origin, which would refuse form posts from every other host (%s)",
+    async (_where, environment) => {
+      const options = await kitOptions(environment);
+      expect((options.paths as { origin?: string } | undefined)?.origin).toBeUndefined();
+    },
+  );
+
+  it.each(BUILDS)("trusts no other site to post its forms (%s)", async (_where, environment) => {
+    const options = await kitOptions(environment);
+    expect((options.csrf as { trustedOrigins: string[] }).trustedOrigins).toEqual([]);
   });
 });
 
@@ -120,16 +148,47 @@ function envReads(source: string): { type: "public" | "private"; name: string }[
   return reads;
 }
 
-/** A namespace binding indexed by something other than a string literal
- *  (`env[SOME_CONST]`): the name cannot be read off the source, so it cannot
- *  be checked against src/env.ts. */
-function computedEnvReads(source: string): string[] {
+const withoutComments = (source: string): string =>
+  source
+    .replace(/<!--[\s\S]*?-->/g, "")
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/(^|[^:"'`\\])\/\/.*$/gm, "$1");
+
+/** Functions that are handed the whole private namespace, and where they are.
+ *  Each file reads it through a parameter called `env`. */
+const ENV_READERS: Record<string, string> = {
+  pickCommerce: "src/lib/server/shop.ts",
+  stripeSettings: "src/lib/server/shop.ts",
+};
+
+/**
+ * Every use of `$app/env/*` whose variable names cannot be read off the source,
+ * so cannot be checked against src/env.ts. Stated as what IS readable (the
+ * forms `envReads` handles) and everything else refused: a computed key, a
+ * cast, an alias, the namespace passed to a function, a dynamic import or a
+ * re-export all hide the name the same way. The one exception is a call to a
+ * reader listed in ENV_READERS, whose own reads are checked instead.
+ */
+function opaqueEnvUses(raw: string): string[] {
+  const source = withoutComments(raw);
   const out: string[] = [];
-  const namespaces = source.matchAll(
-    /import\s+\*\s+as\s+(\w+)\s+from\s+["']\$app\/env\/(public|private)["']/g,
-  );
-  for (const [, binding] of namespaces) {
-    for (const [m] of source.matchAll(new RegExp(`\\b${binding}\\[\\s*[^"'\`\\s]`, "g"))) {
+  const staticImport =
+    /import\s+(?:\*\s+as\s+(\w+)|\{[^}]*\})\s+from\s+["']\$app\/env\/(?:public|private)["']/g;
+  const bindings = [...source.matchAll(staticImport)].flatMap(([, name]) => (name ? [name] : []));
+  let body = source.replace(staticImport, "");
+  for (const [m] of body.matchAll(/["'`]\$app\/env\/(?:public|private)["'`]/g)) out.push(m);
+  // `$app/env` itself holds `dev` and `browser`, no variables.
+  body = body.replace(/["'`]\$app\/env(?:\/(?:public|private))?["'`]/g, '""');
+  for (const binding of bindings) {
+    const readable = new RegExp(
+      `\\{[^}.]*\\}\\s*=\\s*${binding}\\s*(?=[;\\n])` +
+        `|(?<![\\w$.])${binding}\\.[A-Z][A-Z0-9_]*\\b` +
+        `|(?<![\\w$.])${binding}\\[\\s*(["'\`])[A-Z][A-Z0-9_]*\\1\\s*\\]` +
+        `|\\b(?:${Object.keys(ENV_READERS).join("|")})\\(\\s*${binding}(?=\\s*[,)])`,
+      "g",
+    );
+    const rest = body.replace(readable, "");
+    for (const [m] of rest.matchAll(new RegExp(`(?<![\\w$.])${binding}\\b.{0,30}`, "g"))) {
       out.push(m);
     }
   }
@@ -173,9 +232,21 @@ describe("environment variables (kit 3 exposes only what src/env.ts declares)", 
         "public:NAMED_B",
       ].sort(),
     );
-    expect(
-      computedEnvReads('import * as env from "$app/env/private";\nenv[KEY];\nenv["OK"];'),
-    ).toHaveLength(1);
+    expect(opaqueEnvUses(source)).toEqual([]);
+  });
+
+  it.each([
+    ["a computed key", "env[KEY];"],
+    ["a cast", '(env as Record<string, string>)["HIDDEN"];'],
+    ["an alias", "const e = env;\ne.HIDDEN;"],
+    ["a rest binding", "const { OK, ...others } = env;"],
+    ["the namespace handed on", "read(env);"],
+    ["a dynamic import", '(await import("$app/env/private")).HIDDEN;'],
+    ["a re-export", 'export * from "$app/env/private";'],
+  ])("refuses a read whose name it cannot see: %s", (_shape, use) => {
+    expect(opaqueEnvUses(`import * as env from "$app/env/private";\nenv.OK;\n${use}`)).toHaveLength(
+      1,
+    );
   });
 
   it("declares every variable src/ reads, as public exactly when it is read from $app/env/public", () => {
@@ -191,9 +262,26 @@ describe("environment variables (kit 3 exposes only what src/env.ts declares)", 
     expect(missing).toEqual([]);
   });
 
-  it("reads none by a computed key, which this gate could not check", () => {
-    const computed = files.filter((file) => computedEnvReads(readFileSync(file, "utf8")).length);
-    expect(computed.map((f) => relative(repoRoot, f))).toEqual([]);
+  it("declares every variable read by the functions handed the whole namespace", () => {
+    const declared = variables as Record<string, { public?: boolean }>;
+    for (const file of new Set(Object.values(ENV_READERS))) {
+      const source = withoutComments(readFileSync(join(repoRoot, file), "utf8"));
+      const names = [...source.matchAll(/\benv\.([A-Z][A-Z0-9_]*)/g)].map(([, name]) => name);
+      expect(names, file).not.toEqual([]);
+      expect(
+        names.filter((name) => !(name in declared) || declared[name].public),
+        file,
+      ).toEqual([]);
+      const asImported = `import * as env from "$app/env/private";\n${source.replace(/\benv(?=: \w+)/g, "")}`;
+      expect(opaqueEnvUses(asImported), file).toEqual([]);
+    }
+  });
+
+  it("reads none in a form whose name this gate could not check", () => {
+    const opaque = files.flatMap((file) =>
+      opaqueEnvUses(readFileSync(file, "utf8")).map((use) => `${relative(repoRoot, file)}: ${use}`),
+    );
+    expect(opaque).toEqual([]);
   });
 
   it("imports nothing from $app/stores, whose stores throw app_stores_removed in kit 3", () => {
