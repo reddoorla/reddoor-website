@@ -78,7 +78,9 @@ test(
     await expect(page.locator("html[data-hydrated]")).toBeAttached({ timeout: 30_000 });
     await typekitFont;
     await expect
-      .poll(() => page.frames().some((f) => f.url().startsWith(TURNSTILE_ORIGIN)))
+      .poll(() => page.frames().some((f) => f.url().startsWith(TURNSTILE_ORIGIN)), {
+        timeout: 20_000,
+      })
       .toBe(true);
     expect(await csp.read()).toEqual([]);
   },

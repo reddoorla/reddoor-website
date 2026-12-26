@@ -92,8 +92,8 @@ describe("the 404 page", () => {
     // became the root boundary, because the fleet a11y audit scans a /dev
     // route this site does not have and so has been scanning the 404 page.
     // not-found.spec.ts scans the page in CI, and cannot replace this: with the
-    // 404 as text, axe answers "incomplete", not "violation", because the page's
-    // section lies over it (measured 2026-12-26 at three sizes).
+    // 404 as text, axe answers "incomplete", not "violation", because
+    // another element lies over it (measured 2026-12-26 at three sizes).
     // Copy may say 404; an element whose whole text is 404 is the watermark.
     const { body } = renderAt(404, "Not Found");
     expect(body.replace(/<!--.*?-->/gs, "")).not.toMatch(/>\s*404\s*</);

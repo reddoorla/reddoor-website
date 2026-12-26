@@ -89,7 +89,8 @@ const builtServer = {
   command: `npm run preview -- --port ${BUILT_SERVER.port} --strictPort`,
   url: `${BUILT_SERVER.url}/contact`,
   env: { PUBLIC_TURNSTILE_SITE_KEY: BUILT_SERVER.sitekey },
-  reuseExistingServer: !process.env.CI,
+  // Never another worktree's: its build would be tested in place of this one.
+  reuseExistingServer: false,
   timeout: 60_000,
 };
 

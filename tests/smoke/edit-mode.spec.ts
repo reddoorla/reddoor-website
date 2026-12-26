@@ -18,7 +18,7 @@ test.describe("edit mode", { tag: "@smoke" }, () => {
 
   test.beforeEach(async ({ request }, info) => {
     expect(KEY, "E2E_AUDIT_TOKEN is set, so E2E_REPORT_EDIT_KEY must be too").not.toBe("");
-    TOKEN = LIVE_TOKEN ?? tokenFor("mode", info);
+    TOKEN = LIVE_TOKEN || tokenFor("mode", info);
     // Approved, so that the report itself is public and only editing is not.
     if (!LIVE_TOKEN) await seed(request, TOKEN, { approved: true });
   });

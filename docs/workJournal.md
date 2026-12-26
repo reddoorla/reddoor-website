@@ -3106,3 +3106,30 @@ Usage: not readable (the session's first turn was still running).
 The route had no tests of its own; the smoke spec stubs it wholesale. Checked in a browser at 1280, 900 and 390, on a production build with a stand-in for the CRM. The stand-in first read every `PUT` as a `GET`, because SvelteKit hands `fetch` a `Request`, and so showed a success that never happened.
 
 Usage: see ledger, session_013FT5PFASzLWbUZvrQNjpcn
+
+## 2026-12-26 — Eighteen issues: private links and GA4, the report's untested half, the layout's motion (#511 to #516)
+
+**Private addresses could reach Google Analytics.** The booking pages, calendar downloads and audit links are credentials: whoever has the address can use it. The app shell kept GA4 off audit reports and the shop's thank-you page only (#246), and only at first load: a client-side navigation carried a running GA4 onto any of them (#247). Crossing between the two kinds of page is now a full page load, both ways. The shop's thank-you page is skipped only when it carries a `session_id`; without one it is a design preview. Whether anything was recorded before today is not known: it needs someone with GA4 access.
+
+**The unit suite could not render a component that nests another**, so most of the audit report had never been tested and comments said it could not be. `vitest.config.js` loads the Svelte plugin alone and it can. The first link test found a live fault: a report with nothing to fix offered "jump to what to fix", a link to a section that page does not have.
+
+**The layout ignored reduced motion, and undid early scrolls.** Its transitions are Svelte's, which run as JS animations no CSS can reach. The return to the top also ran on the first load, 600ms in, so a visitor who had scrolled or followed an in-page link was thrown back; and once more at hydration, which review caught. That was the flake in `offer-hero.spec.ts` (#296): 50 of 50 now.
+
+**Removing the fade crashed another page.** With no fade, `/twenty-for-twenty` mounts while the old scroll position is still in force. Its setup effect read and wrote the same state, and re-ran until Svelte replaced the page with "Error 500". Review found that the page landed mid-deck; the crash showed only in the screenshots, because the new test checked the address and the scroll position, and an error page has both right. It depends on the card: 4,000px down did not crash and 2,500px did. Afterwards all 63 prerendered pages were opened the same way with no error.
+
+**The built-site server would have broken every nightly run.** `playwright.config.ts` starts it whenever `CI` is set, and `nightly.yml` never built the site. It does now.
+
+**A green dev server hid a broken build.** Passing `url.search` to the header function in `hooks.server.ts` passed types, lint, unit tests and every browser spec, and failed `pnpm build`: SvelteKit throws when a prerendered page reads the query. The hook now skips it while building.
+
+**What the tests turned out not to test**
+
+- The edit-mode key test passed with the page's own cleanup deleted, because the dev server's redirect drops the key first. Netlify's puts it back.
+- axe does not report the giant "404" when it is text: another element lies over it, so it answers "incomplete". #248 wanted the unit test deleted on the strength of that scan. It stays.
+- The floating button's browser test passed twice with the button left showing beside the closing band. It read the page before the layout's scroll reset and before the observer had run.
+- A dev server left running from one worktree answered for another: the suite reuses whatever holds the port. Six false failures. The built server never reuses; the dev server and the edit stub still do.
+
+**Abandoned: checking environment names with regular expressions (#265).** The patterns alarmed on the word "env" in a string and missed a spread, a cast and a destructure with a comment in it. The gate now walks Svelte's own parse tree, and refuses any use whose name it cannot read. That also showed the shop's Stripe names had never been checked, because the shop passes the whole namespace to two functions.
+
+**Left as it is:** after a booking the site now waits at most 1.5 seconds on the CRM for the call's length (#287). The other booking steps keep 6 seconds each, so a CRM slow at every step can still pass Netlify's limit.
+
+Usage: see ledger, session_013FT5PEN8gHuey82fd5PdkM
