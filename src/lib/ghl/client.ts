@@ -184,7 +184,12 @@ export function attributionFields(campaign: string): CrmCustomField[] {
  * caller can tell "never got an answer" from a real HTTP rejection.
  */
 export async function crmCall<T>(
-  opts: { token: string; fetch: CrmFetch },
+  opts: {
+    token: string;
+    fetch: CrmFetch;
+    /** Give up sooner than TIMEOUT_MS, for a read the caller can do without. */
+    timeoutMs?: number;
+  },
   path: string,
   init: RequestInit,
   pick: (json: Record<string, unknown>) => T,
@@ -199,7 +204,7 @@ export async function crmCall<T>(
         "Content-Type": "application/json",
         ...(init.headers ?? {}),
       },
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal: AbortSignal.timeout(opts.timeoutMs ?? TIMEOUT_MS),
     });
     const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
     if (!res.ok) {
