@@ -98,8 +98,8 @@
     };
   };
 
-  const scrollToCard = (hash: string) => {
-    const number = parseCardNumberFromHash(hash);
+  const resolveHashToScroll = () => {
+    const number = parseCardNumberFromHash(window.location.hash);
     if (number === null) return;
     const cardIndex = projectCardArray.findIndex((c) => c.number === number);
     if (cardIndex < 0) return;
@@ -109,8 +109,6 @@
     targetProgress = target.progress;
     cardStackProgress = target.progress;
   };
-
-  const resolveHashToScroll = () => scrollToCard(window.location.hash);
 
   // The router keeps its place in `history.state`: writing null there broke Back.
   let lastWrittenHash = "";
@@ -187,18 +185,28 @@
     };
   });
 
-  // Going back to a card, the page being left is still above the deck while it
-  // fades, and its height is in the position the card was given. Chrome corrects
-  // for that when it goes; Safari does not.
+  // Going back to a card, the pages being left are still above the deck while
+  // they fade, and their height is in the reader's position. Chrome corrects for
+  // that as each one goes; Safari does not, so the deck is put back where it was.
   $effect(() => {
-    const leaving = cardsSection?.closest("[data-page-transition]")?.previousElementSibling;
-    if (!leaving?.matches("[data-page-transition]")) return;
-    const settle = () => {
-      const card = window.location.hash;
-      requestAnimationFrame(() => scrollToCard(card));
+    if (parseCardNumberFromHash(window.location.hash) === null) return;
+    const leaving: Element[] = [];
+    let page = cardsSection.closest("[data-page-transition]")?.previousElementSibling;
+    for (; page; page = page.previousElementSibling)
+      if (page.matches("[data-page-transition]")) leaving.push(page);
+    const hold = () => {
+      const { top } = cardsSection.getBoundingClientRect();
+      requestAnimationFrame(() =>
+        window.scrollBy({
+          top: cardsSection.getBoundingClientRect().top - top,
+          behavior: "instant",
+        }),
+      );
     };
-    leaving.addEventListener("outroend", settle, { once: true });
-    return () => leaving.removeEventListener("outroend", settle);
+    for (const el of leaving) el.addEventListener("outroend", hold);
+    return () => {
+      for (const el of leaving) el.removeEventListener("outroend", hold);
+    };
   });
 
   // Track Reduce Motion and keep it live (users can toggle it without reloading).
@@ -382,6 +390,7 @@
   class="w-screen relative z-10"
   style="height:{60 * (projectCardArray.length + 1.5)}vh"
   bind:this={cardsSection}
+  data-deck
 >
   <div class="h-screen w-screen sticky top-0 overflow-hidden z-10">
     <ContentWidth class="flex flex-col md:flex-row py-12 md:py-24">

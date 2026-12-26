@@ -11,6 +11,14 @@ const hydrated = (page: Page) =>
 
 const scrollY = (page: Page) => page.evaluate(() => window.scrollY);
 
+/** Scrolls to the middle of the 20 for 20 deck, and returns the position. */
+const intoDeck = (page: Page) =>
+  page.evaluate(() => {
+    const deck = document.querySelector<HTMLElement>("[data-deck]")!;
+    scrollTo({ top: deck.offsetTop + deck.offsetHeight / 2, behavior: "instant" });
+    return window.scrollY;
+  });
+
 /** Client-side navigation, by a link the page's own router handles. */
 async function follow(page: Page, href: string) {
   await page.evaluate((to) => {
@@ -145,8 +153,9 @@ test.describe("the layout's return to the top", { tag: "@smoke" }, () => {
     // The card's own address, as the deck writes it.
     await follow(page, "/twenty-for-twenty");
     await expect(page.getByRole("heading", { level: 1, name: "20 for 20" })).toBeAttached();
+    let at = 0;
     await expect(async () => {
-      await page.evaluate(() => scrollTo({ top: 4000, behavior: "instant" }));
+      at = await intoDeck(page);
       await expect(page).toHaveURL(/#\d+-/, { timeout: 500 });
     }).toPass();
     const card = new URL(page.url()).hash;
@@ -155,11 +164,11 @@ test.describe("the layout's return to the top", { tag: "@smoke" }, () => {
       const room = document.createElement("div");
       room.style.height = "8000px";
       document.querySelector("main")!.append(room);
-      scrollTo({ top: 2500, behavior: "instant" });
+      scrollTo({ top: 1500, behavior: "instant" });
     });
     await page.goBack();
     await expect(page.getByRole("heading", { level: 1, name: "20 for 20" })).toBeAttached();
-    await expect.poll(() => scrollY(page)).toBeGreaterThan(3500);
+    await expect.poll(() => scrollY(page)).toBeGreaterThan(at - 720);
     expect(new URL(page.url()).hash).toBe(card);
   });
 
@@ -198,8 +207,9 @@ test(
     await page.goto("/twenty-for-twenty");
     await hydrated(page);
     await page.addStyleTag({ content: "* { overflow-anchor: none !important; }" });
+    let at = 0;
     await expect(async () => {
-      await page.evaluate(() => scrollTo({ top: 4000, behavior: "instant" }));
+      at = await intoDeck(page);
       await expect(page).toHaveURL(/#\d+-/, { timeout: 500 });
     }).toPass();
     const card = new URL(page.url()).hash;
@@ -209,8 +219,8 @@ test(
     await expect(page.getByRole("heading", { level: 1, name: "20 for 20" })).toBeAttached();
     await expect(page.locator("[data-page-transition]")).toHaveCount(1);
     // At most where the reader was, and not back at the top.
-    await expect.poll(() => scrollY(page)).toBeLessThanOrEqual(4000);
-    expect(await scrollY(page)).toBeGreaterThan(3000);
+    await expect.poll(() => scrollY(page)).toBeLessThanOrEqual(at);
+    expect(await scrollY(page)).toBeGreaterThan(at - 720);
     await expect(page).toHaveURL(new RegExp(`${card}$`));
   },
 );
