@@ -725,6 +725,8 @@ test.describe("shop", { tag: "@smoke" }, () => {
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(/\/shop\/checkout\/thank-you$/);
     await settled(page, "[data-thank-you]");
+    // Still what was typed: a full page load on the way here would lose it.
+    await expect(page.getByText("El Segundo, CA 90245")).toBeVisible();
     const details = page.getByRole("link", { name: "View Order Details" });
     await details.focus();
     await page.keyboard.press("Enter");

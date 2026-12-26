@@ -13,11 +13,27 @@ export const CREDENTIAL_PATHS: readonly string[] = [
   "/cancel/",
   "/calendar/",
   "/meeting-outcome",
-  "/shop/checkout/thank-you",
 ];
+
+/**
+ * Query parameters that make any address a credential. Stripe returns a buyer
+ * to the shop's thank-you page with `?session_id=cs_…`, which reads their name,
+ * email and address back. Without it that page is a design preview, reached by
+ * client-side navigation from a checkout draft that a full load would wipe.
+ *
+ * Also repeated in `src/app.html`, under the same test.
+ */
+export const CREDENTIAL_PARAMS: readonly string[] = ["session_id"];
+
+type Address = Pick<URL, "pathname" | "search">;
 
 export function isCredentialPath(pathname: string): boolean {
   return CREDENTIAL_PATHS.some((p) => pathname.startsWith(p));
+}
+
+export function isCredentialUrl({ pathname, search }: Address): boolean {
+  const params = new URLSearchParams(search);
+  return isCredentialPath(pathname) || CREDENTIAL_PARAMS.some((name) => params.has(name));
 }
 
 /**
@@ -30,8 +46,8 @@ export function isCredentialPath(pathname: string): boolean {
  * the boundary the two kinds of page never share a document, and Back is a
  * full load too, because the entry it returns to belongs to another document.
  */
-export function crossesCredentialBoundary(from: string, to: string): boolean {
-  return isCredentialPath(from) !== isCredentialPath(to);
+export function crossesCredentialBoundary(from: Address, to: Address): boolean {
+  return isCredentialUrl(from) !== isCredentialUrl(to);
 }
 
 /**
@@ -50,5 +66,5 @@ export function boundaryClickTarget(event: MouseEvent, here: URL): string | null
   if (anchor.target && anchor.target !== "_self") return null;
   const to = new URL(anchor.href, here);
   if (to.origin !== here.origin) return null;
-  return crossesCredentialBoundary(here.pathname, to.pathname) ? to.href : null;
+  return crossesCredentialBoundary(here, to) ? to.href : null;
 }

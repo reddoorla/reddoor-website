@@ -192,7 +192,7 @@
 
   beforeNavigate((nav) => {
     if (nav.willUnload || !nav.from || !nav.to) return;
-    if (!crossesCredentialBoundary(nav.from.url.pathname, nav.to.url.pathname)) return;
+    if (!crossesCredentialBoundary(nav.from.url, nav.to.url)) return;
     nav.cancel();
     window.location.href = nav.to.url.href;
   });

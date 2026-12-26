@@ -70,9 +70,9 @@
         // stripping cannot help, because you cannot strip the URL the page IS.
         //
         // A prefix list, not an exact match — /audit/{token} and
-        // /audit/{token}/print both qualify. It repeats CREDENTIAL_PATHS in
+        // /audit/{token}/print both qualify. Both lists repeat those in
         // $lib/url/credentialPaths.ts, which this file cannot import; a unit
-        // test keeps the two in step. That file also says why the layout makes
+        // test keeps them in step. That file also says why the layout makes
         // every navigation into or out of these paths a full page load.
         //
         // An appointment id moves or cancels a booking, and /meeting-outcome
@@ -87,8 +87,8 @@
           "/cancel/",
           "/calendar/",
           "/meeting-outcome",
-          "/shop/checkout/thank-you",
         ];
+        var CREDENTIAL_PARAMS = ["session_id"];
         // A CRM link's name, email and phone arrive as query parameters, which
         // the page strips once it has hydrated ($lib/url/stripQueryParams.ts).
         // An interaction before then must not load the tag either.
@@ -96,6 +96,9 @@
         function urlIsSecret() {
           return (
             PERSONAL_PARAMS.test(location.search) ||
+            CREDENTIAL_PARAMS.some(function (name) {
+              return new URLSearchParams(location.search).has(name);
+            }) ||
             CREDENTIAL_PATHS.some(function (p) {
               return location.pathname.indexOf(p) === 0;
             })
@@ -138,10 +141,16 @@
           s.src = "https://www.googletagmanager.com/gtag/js?id=" + GA_ID;
           document.head.appendChild(s);
           gtag("js", new Date());
-          gtag("config", GA_ID, {
+          var config = {
             anonymize_ip: true,
             cookie_flags: "SameSite=Lax;Secure",
-          });
+          };
+          // A link clicked before the page stripped its address passes the
+          // personal details on as this page's referrer, which gtag reports.
+          if (PERSONAL_PARAMS.test(document.referrer)) {
+            config.page_referrer = document.referrer.split("?")[0];
+          }
+          gtag("config", GA_ID, config);
         }
         events.forEach(function (e) {
           window.addEventListener(e, loadGA, { passive: true });
