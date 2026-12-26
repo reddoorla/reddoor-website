@@ -14,8 +14,9 @@ import { AxeBuilder } from "@axe-core/playwright";
 // they have just navigated into, so whether they see one `main` or two depends
 // on how fast the machine happened to be.
 //
-// Deliberately measured with NO reduced-motion emulation: this asserts what a
-// visitor with default settings gets.
+// Measured with motion allowed: under the suite's reduced motion the layout swaps
+// pages at once, so there would be no crossfade to look at.
+test.beforeEach(({ page }) => page.emulateMedia({ reducedMotion: "no-preference" }));
 
 test(
   "a client-side navigation never exposes two main landmarks",

@@ -10,6 +10,7 @@
   import "../app.css";
 
   import { fly, fade } from "svelte/transition";
+  import { prefersReducedMotion } from "svelte/motion";
   import { afterNavigate, beforeNavigate, disableScrollHandling } from "$app/navigation";
 
   import ContentWidth from "$lib/components/ContentWidth/ContentWidth.svelte";
@@ -197,13 +198,25 @@
     window.location.href = nav.to.url.href;
   });
 
-  afterNavigate(() => {
+  // Svelte runs these transitions as JS animations, which the reduced-motion
+  // CSS in app.css cannot reach. With no delay and no duration they are skipped.
+  const calm = <T extends object>(params: T): T & { delay?: number; duration?: number } =>
+    prefersReducedMotion.current ? { ...params, delay: 0, duration: 0 } : params;
+
+  // A client-side navigation starts the new page at the top, once the old one
+  // has faded out of sight. The first page of a visit is already there (the
+  // effect above), and resetting it would undo a visitor's own early scroll.
+  afterNavigate(({ type }) => {
     disableScrollHandling();
-    if (typeof window !== "undefined" && window.location.hash) return;
-    setTimeout(() => {
-      scrollTo({ top: 0, behavior: "instant" });
-      measureHero();
-    }, 600);
+    if (window.location.hash) return;
+    setTimeout(
+      () => {
+        // The hash again: an in-page link may have been followed meanwhile.
+        if (type !== "enter" && !window.location.hash) scrollTo({ top: 0, behavior: "instant" });
+        measureHero();
+      },
+      prefersReducedMotion.current ? 0 : 600,
+    );
   });
 </script>
 
@@ -252,7 +265,7 @@
 {#if isOverlayVisible}
   <div
     class="w-screen h-lvh fixed inset-0 bg-paper z-30 overflow-hidden [@media(height<383px)]:h-dvh [@media(height<383px)]:w-auto [@media(height<383px)]:overflow-y-auto [@media(height<383px)]:scrollbar-designed [@media(height<383px)]:scroll-py-6"
-    transition:fly={{ y: "-100%" }}
+    transition:fly={calm({ y: "-100%" })}
     role="dialog"
     aria-modal="true"
     aria-label="Menu"
@@ -339,12 +352,16 @@
          live on the element that actually fades: `main` no longer does, and a
          guard polling `main` opacity now returns 1 immediately and waits for
          nothing. -->
-    <div data-page-transition out:fade={{ duration: 500 }} in:fade={{ delay: 700, duration: 700 }}>
+    <div
+      data-page-transition
+      out:fade={calm({ duration: 500 })}
+      in:fade={calm({ delay: 700, duration: 700 })}
+    >
       {#if siteChrome && onIndustryHero && !isInHero.value}
         <div
           class="absolute top-0 z-20 w-screen bg-transparent pt-5 text-white"
           data-door-nav
-          transition:fly={{ y: -64 }}
+          transition:fly={calm({ y: -64 })}
         >
           <ContentWidth class="flex flex-row items-start justify-between">
             <a href="/" class="block shrink-0 transition-opacity duration-500 hover:opacity-80">
@@ -416,7 +433,7 @@
           isIndustryPage
             ? 'text-white'
             : 'text-black'}"
-          transition:fly={{ y: -64, delay: 200 }}
+          transition:fly={calm({ y: -64, delay: 200 })}
         >
           <ContentWidth class="flex flex-row justify-between items-center h-full">
             <a href="/" class="hover:opacity-80 transition-all duration-500 bump label">
@@ -465,7 +482,7 @@
       {#if siteNav && showNav && !isInHero.value}
         <div
           class="h-12 w-screen top-0 fixed z-20 bg-white/80"
-          transition:fly={{ y: -64, delay: 500 }}
+          transition:fly={calm({ y: -64, delay: 500 })}
         >
           <ContentWidth class="flex flex-row justify-between items-center h-full">
             <a href="/" class="hover:opacity-80 transition-all duration-500 bump label">
