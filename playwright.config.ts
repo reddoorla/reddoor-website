@@ -86,7 +86,7 @@ const siteServer = {
 };
 
 const builtServer = {
-  command: `npm run preview -- --port ${BUILT_SERVER.port} --strictPort`,
+  command: `npm run preview -- --port ${BUILT_SERVER.port} --strictPort${lockBypass}`,
   url: `${BUILT_SERVER.url}/contact`,
   env: { PUBLIC_TURNSTILE_SITE_KEY: BUILT_SERVER.sitekey },
   // Never another worktree's: its build would be tested in place of this one.
