@@ -240,9 +240,6 @@ test.describe("across all three", { tag: "@smoke" }, () => {
 
     test(`/${path} has no accessibility violations`, async ({ page }) => {
       await stub(page);
-      // Set per-test: playwright.config.ts's `use: { reducedMotion }` does not
-      // reach the page on 1.62.1 — see schedule.spec.ts for the measurement.
-      await page.emulateMedia({ reducedMotion: "reduce" });
       await gotoHydrated(page, `/${path}/${EVENT}`);
       await expect
         .poll(

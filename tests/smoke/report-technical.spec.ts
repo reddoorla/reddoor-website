@@ -6,10 +6,6 @@ import { AxeBuilder } from "@axe-core/playwright";
 // instead; move it aside for a run.
 
 test.describe("the Technical report fixture", { tag: "@smoke" }, () => {
-  test.beforeEach(async ({ page }) => {
-    await page.emulateMedia({ reducedMotion: "reduce" });
-  });
-
   test("fits a 375px phone with every section open", async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 800 });
     await page.goto("/dev/audit-report/technical");

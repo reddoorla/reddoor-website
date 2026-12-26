@@ -170,9 +170,6 @@ test("stays out of search results and out of Referer", { tag: "@smoke" }, async 
 
 test("has no accessibility violations", { tag: "@smoke" }, async ({ page }) => {
   await stub(page);
-  // Set per-test: playwright.config.ts's `use: { reducedMotion }` does not
-  // reach the page on 1.62.1 — see schedule.spec.ts for the measurement.
-  await page.emulateMedia({ reducedMotion: "reduce" });
   await gotoHydrated(page, PATH);
   await page.locator("#mo-outcome").selectOption("Sold!");
   await expect
