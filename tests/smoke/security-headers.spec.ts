@@ -1,4 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
+import { BUILT_SERVER } from "./built-server";
+
+const TURNSTILE_ORIGIN = "https://challenges.cloudflare.com/";
 
 // SSR responses used to ship with NO custom headers, because Netlify attaches
 // [[headers]] only to statically served files. That left the 404 page and
@@ -52,42 +55,33 @@ test("the SSR form page carries the full header set", { tag: "@smoke" }, async (
   expect(headers["content-security-policy"], "CSP").toContain("default-src 'self'");
 });
 
-test("enforcing the policy does not break Turnstile or the type", async ({ page }) => {
-  // The reason this can be enforced instead of report-only. If the policy were
-  // too tight for the bot screen or the Typekit @import, it shows up here —
-  // rather than as a form nobody can submit, or a page in system sans-serif.
-  const csp = await watchCsp(page);
-  await page.goto("/contact", { waitUntil: "domcontentloaded" });
-  await expect(page.locator("html[data-hydrated]")).toBeAttached({ timeout: 30_000 });
-  await page.waitForTimeout(1500);
-  expect(await csp.read()).toEqual([]);
-});
-
 test(
-  "the enforced policy lets the type load, and Turnstile when a sitekey is set",
+  "the enforced policy lets Turnstile and the type load, on the built site",
   { tag: "@smoke" },
-  async ({ page, request }) => {
+  async ({ page }) => {
+    // The reason the policy can be enforced instead of report-only: too tight
+    // for the bot screen or the Typekit stylesheet, it would show as a form
+    // nobody can submit, or a page in system sans-serif.
+    //
+    // CI builds the site before it runs this suite. Locally the server is there
+    // only when a build is (built-server.ts).
+    test.skip(!BUILT_SERVER.enabled, "no build to serve: run `pnpm build` first");
     // Positive evidence rather than a quiet console: a blocked style-src or
-    // font-src means no font file is ever requested from Typekit, so this
-    // waits for one to arrive.
+    // font-src means no font file is ever requested from Typekit, and a blocked
+    // script-src or frame-src means no Cloudflare frame.
     const csp = await watchCsp(page);
     const typekitFont = page.waitForResponse(
       (r) => r.request().resourceType() === "font" && r.url().includes(".typekit.net/") && r.ok(),
     );
-    await page.goto("/contact", { waitUntil: "domcontentloaded" });
+    const res = await page.goto(`${BUILT_SERVER.url}/contact`, { waitUntil: "domcontentloaded" });
+    expect(res!.headers()["content-security-policy"]).toContain("default-src 'self'");
     await expect(page.locator("html[data-hydrated]")).toBeAttached({ timeout: 30_000 });
     await typekitFont;
-
-    // The widget is dark without PUBLIC_TURNSTILE_SITE_KEY, and /health reads
-    // the same variable the page does.
-    const { forms } = await (await request.get("/health")).json();
-    if (forms.turnstile) {
-      await expect
-        .poll(() =>
-          page.frames().some((f) => f.url().startsWith("https://challenges.cloudflare.com/")),
-        )
-        .toBe(true);
-    }
+    await expect
+      .poll(() => page.frames().some((f) => f.url().startsWith(TURNSTILE_ORIGIN)), {
+        timeout: 20_000,
+      })
+      .toBe(true);
     expect(await csp.read()).toEqual([]);
   },
 );

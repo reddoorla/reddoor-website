@@ -35,11 +35,6 @@ async function pageTopOf(page: Page, selector: string) {
 const LEAD_IN = 40;
 
 test.describe("portfolio featured-project sticky label", () => {
-  test.beforeEach(async ({ page }) => {
-    // Instant scrollTo: the site's smooth scrolling is gated on reduced motion.
-    await page.emulateMedia({ reducedMotion: "reduce" });
-  });
-
   test("pins under the nav while its project scrolls, then hands off", async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto("/portfolio");

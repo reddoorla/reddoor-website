@@ -113,9 +113,6 @@ for (const path of ["/email/unsubscribed", "/email/resubscribed"]) {
 
   test(`${path} has no accessibility violations`, { tag: "@smoke" }, async ({ page }) => {
     await stub(page);
-    // Set per-test: playwright.config.ts's `use: { reducedMotion }` does not
-    // reach the page on 1.62.1 — see schedule.spec.ts for the measurement.
-    await page.emulateMedia({ reducedMotion: "reduce" });
     await gotoHydrated(page, path);
     await expect
       .poll(

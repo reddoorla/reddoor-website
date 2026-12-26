@@ -1,6 +1,7 @@
 import { defineConfig } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import base from "@reddoorla/maintenance/configs/playwright-a11y";
+import { BUILT_SERVER } from "./tests/smoke/built-server";
 import { EDIT_STUB } from "./tests/smoke/edit-stub";
 
 // Emulate reduced motion in tests: instant scrollIntoView (no long animated
@@ -84,6 +85,15 @@ const siteServer = {
   timeout: 120_000,
 };
 
+const builtServer = {
+  command: `npm run preview -- --port ${BUILT_SERVER.port} --strictPort${lockBypass}`,
+  url: `${BUILT_SERVER.url}/contact`,
+  env: { PUBLIC_TURNSTILE_SITE_KEY: BUILT_SERVER.sitekey },
+  // Never another worktree's: its build would be tested in place of this one.
+  reuseExistingServer: false,
+  timeout: 60_000,
+};
+
 export default defineConfig({
   ...base,
   // Compiles every route the suite uses before any worker starts, so the first
@@ -110,5 +120,9 @@ export default defineConfig({
   },
   // Playwright starts every entry and waits for each; the stub is a few lines
   // of node and is up long before the dev server.
-  webServer: [...(EDIT_STUB.enabled ? [stubServer] : []), siteServer],
+  webServer: [
+    ...(EDIT_STUB.enabled ? [stubServer] : []),
+    ...(BUILT_SERVER.enabled ? [builtServer] : []),
+    siteServer,
+  ],
 });
