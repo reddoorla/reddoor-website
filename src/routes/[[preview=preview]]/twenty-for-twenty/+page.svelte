@@ -8,6 +8,7 @@
   import DefaultButton from "$lib/components/Buttons/DefaultButton.svelte";
   import type { ImageField } from "@prismicio/client";
   import { PrismicImage } from "@prismicio/svelte";
+  import { cardAt } from "$lib/twenty-for-twenty/cardAt";
   import { slugForCard, parseCardNumberFromHash } from "$lib/twenty-for-twenty/hash";
   import twentySketchFallback from "$lib/assets/images/twenty-sketch-fallback.png";
 
@@ -97,9 +98,8 @@
     };
   };
 
-  const resolveHashToScroll = () => {
-    if (typeof window === "undefined") return;
-    const number = parseCardNumberFromHash(window.location.hash);
+  const scrollToCard = (hash: string) => {
+    const number = parseCardNumberFromHash(hash);
     if (number === null) return;
     const cardIndex = projectCardArray.findIndex((c) => c.number === number);
     if (cardIndex < 0) return;
@@ -109,6 +109,8 @@
     targetProgress = target.progress;
     cardStackProgress = target.progress;
   };
+
+  const resolveHashToScroll = () => scrollToCard(window.location.hash);
 
   // The router keeps its place in `history.state`: writing null there broke Back.
   let lastWrittenHash = "";
@@ -128,7 +130,8 @@
     const scrollEnd = sectionOffsetTop + cardsRect.height - viewportHeight;
     const pageScrollTop = window.pageYOffset || document.documentElement.scrollTop;
 
-    const inside = pageScrollTop >= scrollStart && pageScrollTop <= scrollEnd;
+    // A pixel's grace: the browser may round the first card's position down.
+    const inside = pageScrollTop >= scrollStart - 1 && pageScrollTop <= scrollEnd;
 
     if (!inside) {
       if (lastWrittenHash && window.location.hash === lastWrittenHash) {
@@ -139,9 +142,7 @@
       return;
     }
 
-    // The nudge: the browser rounds the scroll position, so landing on a card can
-    // measure a hair short of it.
-    const cardIndex = Math.max(0, Math.min(L - 1, Math.floor(targetProgress * (L - 1) + 0.01)));
+    const cardIndex = cardAt(targetProgress, L);
     const card = projectCardArray[cardIndex];
     const nextHash = "#" + slugForCard(card);
     if (nextHash === lastWrittenHash) return;
@@ -184,6 +185,20 @@
       window.removeEventListener("hashchange", resolveHashToScroll);
       cancelAnimationFrame(animationFrameId);
     };
+  });
+
+  // Going back to a card, the page being left is still above the deck while it
+  // fades, and its height is in the position the card was given. Chrome corrects
+  // for that when it goes; Safari does not.
+  $effect(() => {
+    const leaving = cardsSection?.closest("[data-page-transition]")?.previousElementSibling;
+    if (!leaving?.matches("[data-page-transition]")) return;
+    const settle = () => {
+      const card = window.location.hash;
+      requestAnimationFrame(() => scrollToCard(card));
+    };
+    leaving.addEventListener("outroend", settle, { once: true });
+    return () => leaving.removeEventListener("outroend", settle);
   });
 
   // Track Reduce Motion and keep it live (users can toggle it without reloading).

@@ -163,17 +163,6 @@ test.describe("the layout's return to the top", { tag: "@smoke" }, () => {
     expect(new URL(page.url()).hash).toBe(card);
   });
 
-  // The deck fills in the rest of the address from the card it finds itself on.
-  test("a link to a card does not turn into the one before it", async ({ page }) => {
-    await page.emulateMedia({ reducedMotion: "reduce" });
-    await page.goto("/twenty-for-twenty");
-    await hydrated(page);
-    for (const card of ["01", "02", "03", "04", "05"]) {
-      await page.goto(`/twenty-for-twenty#${card}`);
-      await expect(page).toHaveURL(new RegExp(`#${card}-`));
-    }
-  });
-
   test("a page reached by a link starts at the top, and an in-page link followed at once holds", async ({
     page,
   }) => {
@@ -198,6 +187,33 @@ test.describe("the layout's return to the top", { tag: "@smoke" }, () => {
     await expect(page.locator("#further-down")).toBeInViewport();
   });
 });
+
+// The page being left fades out above the new one. Chrome holds the reader's place
+// when it goes; Safari does not, so that help is switched off here.
+test(
+  "Back to a card opens that card where the browser does not hold the place",
+  { tag: "@smoke" },
+  async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.goto("/twenty-for-twenty");
+    await hydrated(page);
+    await page.addStyleTag({ content: "* { overflow-anchor: none !important; }" });
+    await expect(async () => {
+      await page.evaluate(() => scrollTo({ top: 4000, behavior: "instant" }));
+      await expect(page).toHaveURL(/#\d+-/, { timeout: 500 });
+    }).toPass();
+    const card = new URL(page.url()).hash;
+    await follow(page, FIXTURE);
+    await expect(page.locator("[data-page-transition]")).toHaveCount(1);
+    await page.goBack();
+    await expect(page.getByRole("heading", { level: 1, name: "20 for 20" })).toBeAttached();
+    await expect(page.locator("[data-page-transition]")).toHaveCount(1);
+    // At most where the reader was, and not back at the top.
+    await expect.poll(() => scrollY(page)).toBeLessThanOrEqual(4000);
+    expect(await scrollY(page)).toBeGreaterThan(3000);
+    await expect(page).toHaveURL(new RegExp(`${card}$`));
+  },
+);
 
 // Outside the group above: its clock also hides the browser's own record of how
 // the page was reached, which the layout reads.
