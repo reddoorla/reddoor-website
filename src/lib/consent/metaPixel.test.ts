@@ -354,11 +354,37 @@ describe("taking the answer back", () => {
 
     trackFunnelPageView(win, doc, "accepted", vi.fn());
     trackLead(win, doc, ID, "accepted");
-    expect(calls().slice(-3)).toEqual(["consent grant", "track PageView", "track Lead"]);
+    // Before the script has run, a revoke left in the queue would hold up all of
+    // it for good, a grant behind it included.
+    expect(calls().map((c) => c.split(" ")[0])).toEqual(["set", "init", "track", "track"]);
 
-    // Taken back again before the script ran: no grant may be left behind.
+    const callMethod = vi.fn();
+    win.fbq!.callMethod = callMethod;
     stopMetaPixel(win, nowhere());
-    expect(calls()).not.toContain("consent grant");
+    trackFunnelPageView(win, doc, "accepted", vi.fn());
+    expect(callMethod.mock.calls.map((c) => c.slice(0, 2).join(" "))).toEqual([
+      "consent revoke",
+      "consent grant",
+      "track PageView",
+    ]);
+  });
+
+  it("deletes the cookies again when Meta's late settings may have written them", async () => {
+    vi.useFakeTimers();
+    try {
+      const win: Parameters<typeof ensureMetaPixel>[0] = {};
+      const { doc, appended } = fakeDocument();
+      ensureMetaPixel(win, doc);
+      const gone = nowhere();
+      stopMetaPixel(win, gone);
+      appended[0].fire("load");
+      await vi.advanceTimersByTimeAsync(1_000);
+      gone.cookie = "_fbc=late";
+      await vi.advanceTimersByTimeAsync(1_500);
+      expect(gone.cookie).toContain("_fbc=; path=/; max-age=0");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("sends no Lead without an accepted answer, and loads nothing", () => {

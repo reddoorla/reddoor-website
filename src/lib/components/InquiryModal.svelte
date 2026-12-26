@@ -740,6 +740,15 @@
     }
   }
 
+  // Consent taken back in another tab, with the notice on screen here.
+  $effect(() => {
+    const recheck = () => {
+      if (leadTag) decideLead();
+    };
+    window.addEventListener("storage", recheck);
+    return () => window.removeEventListener("storage", recheck);
+  });
+
   async function nextQuestion(e: SubmitEvent) {
     e.preventDefault();
     if (!questions) return;

@@ -36,11 +36,8 @@ import { replaceState } from "$app/navigation";
  */
 export function stripQueryParams(keys: readonly string[]): void {
   if (typeof window === "undefined") return;
-  const url = new URL(location.href);
-  const removed = keys.filter((k) => url.searchParams.has(k));
-  if (removed.length === 0) return;
-  for (const k of removed) url.searchParams.delete(k);
-  const next = url.pathname + url.search + url.hash;
+  const present = () => keys.some((k) => new URL(location.href).searchParams.has(k));
+  if (!present()) return;
 
   // How long the router takes to initialise varies with what else is hydrating,
   // so one attempt is a coin flip. Retrying costs nothing and means the common
@@ -51,7 +48,11 @@ export function stripQueryParams(keys: readonly string[]): void {
     setTimeout(() => {
       // The URL can have moved on in the meantime — a click, a redirect — and
       // rewriting it then would drag the visitor back to a page they left.
-      if (!keys.some((k) => new URL(location.href).searchParams.has(k))) return;
+      if (!present()) return;
+      // From the address as it is now: another caller may have taken its own out.
+      const url = new URL(location.href);
+      for (const k of keys) url.searchParams.delete(k);
+      const next = url.pathname + url.search + url.hash;
       try {
         replaceState(next, {});
       } catch {

@@ -543,14 +543,9 @@ test(
     await cookieSettings(page).click();
     await consentBar(page).getByRole("button", { name: "Reject" }).click();
 
-    const answered = page.waitForResponse("**/api/inquiry");
     release();
-    await answered;
-    // The form has dealt with the answer once it opens afresh.
-    await expect(async () => {
-      await page.locator('a[href$="#inquire"]').first().click({ timeout: 1000 });
-      await expect(page.locator("#inquiry-email")).toBeVisible({ timeout: 1000 });
-    }).toPass();
+    // The form moves on once it has dealt with the answer, the Lead included.
+    await expect(page).toHaveURL(/\/schedule$/);
     expect(posts).toHaveLength(2);
     expect((await fbqCalls(page))?.map((c) => c[0])).toEqual(["consent", "set", "init"]);
   },

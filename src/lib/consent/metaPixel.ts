@@ -17,6 +17,8 @@
  * - `disablePushState`: fbevents.js otherwise fires its own PageView on every
  *   history.pushState, so after one accepted funnel page every SPA navigation —
  *   to `/`, to a work page — would be tracked.
+ *   (It does not cover the Back button: a page the browser restores whole, on
+ *   the funnel or off it, still gets a PageView from fbevents.js itself.)
  * - `autoConfig`: otherwise the pixel scrapes clicks and form fields into
  *   automatic events on its own initiative.
  */
@@ -101,6 +103,12 @@ export function stopMetaPixel(win: PixelWindow, doc: Pick<Document, "cookie" | "
     const domains = ["", ...labels.map((_, i) => `; domain=.${labels.slice(i).join(".")}`)];
     for (const name of META_COOKIES)
       for (const domain of domains) doc.cookie = `${name}=; path=/; max-age=0${domain}`;
+    try {
+      // Its own copy of the ad click's id.
+      localStorage.removeItem("multiFbc");
+    } catch {
+      // Site data is blocked, so there is none.
+    }
   };
   const fbq = win.fbq;
   if (fbq && !fbq.revoked) {
@@ -110,8 +118,13 @@ export function stopMetaPixel(win: PixelWindow, doc: Pick<Document, "cookie" | "
       const kept = fbq.queue.filter(([call]) => call !== "track" && call !== "consent");
       fbq.queue = [["consent", "revoke"], ...kept];
     }
+    // Meta's settings arrive after its script, and write the click's id again
+    // without asking.
     void fbq.settled?.then(() => {
-      if (fbq.revoked) deleteCookies();
+      for (const wait of [0, 2_000, 10_000])
+        setTimeout(() => {
+          if (fbq.revoked) deleteCookies();
+        }, wait);
     });
   }
   deleteCookies();
@@ -252,8 +265,11 @@ export function trackFunnelPageView(
   const eventId = newEventId();
   const fbq = ensureMetaPixel(win, doc);
   if (fbq.revoked) {
-    fbq("consent", "grant");
     fbq.revoked = false;
+    // A revoke at the head of a queue not yet replayed would hold up everything
+    // behind it, the grant included, so there it is taken out instead.
+    if (fbq.callMethod) fbq("consent", "grant");
+    else fbq.queue = fbq.queue.filter(([call]) => call !== "consent");
   }
   fbq("track", "PageView", {}, { eventID: eventId });
   // Meta gets origin and path; the click id is the one query value the server
