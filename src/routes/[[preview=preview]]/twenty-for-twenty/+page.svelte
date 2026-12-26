@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import Video from "$lib/components/Video.svelte";
   import { hostedVideo } from "$lib/video/hosted";
   import { MAX_IMAGE_W } from "$lib/images";
@@ -162,8 +163,15 @@
     window.addEventListener("scroll", handleScroll, { passive: true });
     window.addEventListener("hashchange", resolveHashToScroll);
     animationFrameId = requestAnimationFrame(animate);
-    handleScroll();
-    resolveHashToScroll();
+    // Again when the cards or the viewport change, and only then: both calls read
+    // and write the progress, so tracking them made this effect re-run itself
+    // until Svelte stopped it, whenever the page mounted already scrolled.
+    void projectCardArray;
+    void viewportHeight;
+    untrack(() => {
+      handleScroll();
+      resolveHashToScroll();
+    });
 
     return () => {
       window.removeEventListener("scroll", handleScroll);

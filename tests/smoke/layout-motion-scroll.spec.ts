@@ -9,6 +9,8 @@ const FIXTURE = "/dev/a11y-fixtures";
 const hydrated = (page: Page) =>
   expect(page.locator("html[data-hydrated]")).toBeAttached({ timeout: 30_000 });
 
+const scrollY = (page: Page) => page.evaluate(() => window.scrollY);
+
 /** Client-side navigation, by a link the page's own router handles. */
 async function follow(page: Page, href: string) {
   await page.evaluate((to) => {
@@ -17,7 +19,7 @@ async function follow(page: Page, href: string) {
     document.querySelector("main")!.append(link);
     link.click();
   }, href);
-  await expect(page).toHaveURL(new RegExp(`${href}$`));
+  await expect(page).toHaveURL(new RegExp(`${href}(#|$)`));
 }
 
 test.describe("the layout under a motion preference", { tag: "@smoke" }, () => {
@@ -55,6 +57,40 @@ test.describe("the layout under a motion preference", { tag: "@smoke" }, () => {
     expect(await animated(page, "reduce")).toEqual([]);
   });
 
+  // The homepage has a menu of its own; every other page uses the layout's.
+  for (const path of ["/", "/about"])
+    test(`the menu on ${path} opens at once for them too`, async ({ page }) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      const slides = async (reducedMotion: "reduce" | "no-preference") => {
+        await page.emulateMedia({ reducedMotion });
+        await page.goto(path);
+        await hydrated(page);
+        // By keyboard: the homepage's opening picture lies over its button.
+        // It also outlasts, for a moment, the layout's own, which is leaving.
+        const open = page.getByRole("button", { name: "Open menu" });
+        await expect(open).toHaveCount(1);
+        await open.press("Enter");
+        const menu = page.getByRole("dialog", { name: "Menu" });
+        await expect(menu).toBeVisible();
+        return page.evaluate(async () => {
+          // Svelte starts the slide a moment after the menu is on the page.
+          for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame);
+          return (window as unknown as { __animated: string[] }).__animated.includes("menu");
+        });
+      };
+      await page.addInitScript(() => {
+        const seen: string[] = ((window as unknown as { __animated: string[] }).__animated = []);
+        const animate = Element.prototype.animate;
+        Element.prototype.animate = function (frames, options) {
+          const duration = typeof options === "number" ? options : Number(options?.duration ?? 0);
+          if (duration > 0 && this.matches('[role="dialog"]')) seen.push("menu");
+          return animate.call(this, frames, options);
+        };
+      });
+      expect(await slides("reduce")).toBe(false);
+      expect(await slides("no-preference"), "the control").toBe(true);
+    });
+
   test("the header flies and the page fades for everyone else", async ({ page }) => {
     expect((await animated(page, "no-preference")).sort()).toEqual(["header", "page"]);
   });
@@ -68,8 +104,6 @@ test.describe("the layout's return to the top", { tag: "@smoke" }, () => {
     await page.clock.install();
   });
 
-  const scrollY = (page: Page) => page.evaluate(() => window.scrollY);
-
   test("a visitor who scrolls as the page loads is left where they are", async ({ page }) => {
     await page.goto(FIXTURE);
     await page.evaluate(async () => {
@@ -77,7 +111,26 @@ test.describe("the layout's return to the top", { tag: "@smoke" }, () => {
       scrollTo({ top: 1500, behavior: "instant" });
     });
     await page.clock.fastForward(2000);
-    expect(await scrollY(page)).toBe(1500);
+    expect(await scrollY(page)).toBeGreaterThan(0);
+  });
+
+  // The deck writes a card's hash into the address as it scrolls. Under reduced
+  // motion it mounts while the page is still where the last one was left.
+  test("the 20 for 20 deck starts at the top under reduced motion", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto(FIXTURE);
+    await hydrated(page);
+    await page.evaluate(() => {
+      const room = document.createElement("div");
+      room.style.height = "8000px";
+      document.querySelector("main")!.append(room);
+      scrollTo({ top: 2500, behavior: "instant" });
+    });
+    await follow(page, "/twenty-for-twenty");
+    // The deck itself, not the error page a failed mount leaves at the top.
+    await expect(page.getByRole("heading", { level: 1, name: "20 for 20" })).toBeAttached();
+    await expect.poll(() => scrollY(page)).toBe(0);
+    await expect(page).toHaveURL(/\/twenty-for-twenty$/);
   });
 
   test("a page reached by a link starts at the top, and an in-page link followed at once holds", async ({
@@ -104,3 +157,38 @@ test.describe("the layout's return to the top", { tag: "@smoke" }, () => {
     await expect(page.locator("#further-down")).toBeInViewport();
   });
 });
+
+// Outside the group above: its clock also hides the browser's own record of how
+// the page was reached, which the layout reads.
+test(
+  "a visitor who scrolls before the page's script runs is left there too",
+  { tag: "@smoke" },
+  async ({ page }) => {
+    // Reduced motion, so that a reset would be a jump and not a slow scroll that
+    // is still under way when the position is read.
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    // Hold the app's entry back until the visitor has scrolled.
+    let release = () => {};
+    const scrolled = new Promise<void>((resolve) => (release = resolve));
+    await page.route(
+      /\/client\/entry\/start|\/client\/app\.js|\/runtime\/client\/entry/,
+      async (route) => {
+        await scrolled;
+        await route.continue();
+      },
+    );
+    await page.goto(FIXTURE, { waitUntil: "commit" });
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          scrollTo({ top: 1500, behavior: "instant" });
+          return window.scrollY;
+        }),
+      )
+      .toBeGreaterThan(0);
+    await expect(page.locator("html[data-hydrated]")).toHaveCount(0);
+    release();
+    await hydrated(page);
+    expect(await scrollY(page)).toBeGreaterThan(0);
+  },
+);

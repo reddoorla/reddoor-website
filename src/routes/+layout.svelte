@@ -175,6 +175,10 @@
     // Smooth-scroll CSS turns this into an animation that would fight any
     // hash-target scroll the page sets in its own $effect.
     if (typeof window !== "undefined" && window.location.hash) return;
+    // Only these come back already scrolled. On a fresh load, a page that is not
+    // at the top was scrolled by the visitor, before this script ran.
+    const [entry] = performance.getEntriesByType("navigation") as PerformanceNavigationTiming[];
+    if (entry?.type === "navigate") return;
     window.scrollTo(0, 0);
   }
 
@@ -206,17 +210,18 @@
   // A client-side navigation starts the new page at the top, once the old one
   // has faded out of sight. The first page of a visit is already there (the
   // effect above), and resetting it would undo a visitor's own early scroll.
-  afterNavigate(({ type }) => {
+  // The hash is the router's, not the address bar's: /twenty-for-twenty writes
+  // its own there as it scrolls, and that is not a link the visitor followed.
+  afterNavigate(({ type, to }) => {
     disableScrollHandling();
-    if (window.location.hash) return;
-    setTimeout(
-      () => {
-        // The hash again: an in-page link may have been followed meanwhile.
-        if (type !== "enter" && !window.location.hash) scrollTo({ top: 0, behavior: "instant" });
-        measureHero();
-      },
-      prefersReducedMotion.current ? 0 : 600,
-    );
+    if (to?.url.hash) return;
+    const settle = () => {
+      // The hash again: an in-page link may have been followed meanwhile.
+      if (type !== "enter" && !page.url.hash) scrollTo({ top: 0, behavior: "instant" });
+      measureHero();
+    };
+    if (prefersReducedMotion.current) settle();
+    else setTimeout(settle, 600);
   });
 </script>
 
