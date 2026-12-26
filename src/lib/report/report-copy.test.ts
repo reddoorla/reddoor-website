@@ -1,5 +1,5 @@
 import { numberWord } from "./pages-read";
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { ssr, renderText } from "./ssr-test-harness";
 import { ALL_PASS_REPORT } from "./fixtures/all-pass";
 import type { AuditReport, OverrideMap } from "./fetch";
@@ -11,17 +11,27 @@ import {
   type Assertion,
   type ReportView,
 } from "./model";
-import { allFixes, auditedOn, collisionBlock, headlineFinding, TOC_TARGETS } from "./narrative";
+import {
+  allFixes,
+  auditedOn,
+  collisionBlock,
+  goalVerdictLine,
+  headlineFinding,
+  TOC_TARGETS,
+} from "./narrative";
 import { editableTargets } from "./editable";
+import { healthRows } from "./health";
+import { scheduleHref } from "./schedule-link";
+
+// One icon, whose package entry otherwise loads some 1,500 components (5s).
+vi.mock("@lucide/svelte", () => ({ CircleArrowDown: () => {} }));
 
 /**
  * Sentences the report must and must not contain, asserted on what renders.
  *
- * Every one of these is a sentence a reader saw on the live report. The
- * components with no child component compile here through
- * `ssr-test-harness.ts` — the source-check section, its lede, GoalFit and the
- * print sheet. Report.svelte and the sections that nest a component do not
- * compile here, so their copy is asserted nowhere yet (#243).
+ * Every one of these is a sentence a reader saw on the live report. The whole
+ * screen report, the print sheet and single sections are rendered here through
+ * `ssr-test-harness.ts`.
  *
  * Most assertions are negative, so each surface is rendered from a report that
  * reaches every branch, and a positive control proves it did.
@@ -130,6 +140,7 @@ const RICH: AuditReport = {
 const VIEW = toReportView(RICH);
 
 type ViewProps = { view: ReportView };
+const reportPage = await ssr<ViewProps & { reference?: string }>("src/lib/report/Report.svelte");
 const sourceCheck = await ssr<ViewProps>("src/lib/report/SourceCheck.svelte");
 const lede = await ssr<ViewProps>("src/lib/report/SourceCheckLede.svelte");
 const goalFit = await ssr<ViewProps>("src/lib/report/GoalFit.svelte");
@@ -143,7 +154,10 @@ const printed = (report: AuditReport): string =>
 /** What a reader sees: the markup and its attributes gone. */
 const seen = (html: string): string => html.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
 
+const SCREEN = renderText(reportPage, { view: VIEW });
+
 const surfaces: Array<[string, string]> = [
+  ["the screen report", SCREEN],
   ["the source-check section", renderText(sourceCheck, { view: VIEW })],
   ["the print sheet", printed(RICH)],
 ];
@@ -395,24 +409,50 @@ describe("the accuracy lede", () => {
 
 describe("GoalFit", () => {
   const withSource = (source: string): string =>
-    seen(
-      renderText(goalFit, {
-        view: toReportView({
-          ...ALL_PASS_REPORT,
-          goalFit: { ok: true, data: { ...allPass.goalFit.data, source } },
-        }),
+    renderText(goalFit, {
+      view: toReportView({
+        ...ALL_PASS_REPORT,
+        goalFit: { ok: true, data: { ...allPass.goalFit.data, source } },
       }),
-    );
+    });
 
   it("states an operator's goal as their choice, not as our inference", () => {
     const operator = withSource("operator");
     const inferred = withSource("inferred");
-    const framing = (s: string): string => s.slice(0, s.indexOf(GOAL_LABELS.enquire));
-    expect(operator).toContain(GOAL_LABELS.enquire);
-    expect(inferred).toContain(GOAL_LABELS.enquire);
-    expect(inferred).toContain("rather than asking you");
-    expect(operator).not.toContain("rather than asking you");
-    expect(framing(operator)).not.toBe(framing(inferred));
+    // Each framing is marked with the source it speaks for, so this fails when
+    // the two are swapped and not when either sentence is reworded.
+    const framedAs = (html: string) =>
+      [...html.matchAll(/data-goal-framing="([^"]*)"/g)].map((m) => m[1]);
+    expect(framedAs(operator)).toEqual(["operator"]);
+    expect(framedAs(inferred)).toEqual(["inferred"]);
+    expect(seen(operator)).toContain(GOAL_LABELS.enquire);
+    expect(seen(inferred)).toContain(GOAL_LABELS.enquire);
+    expect(seen(inferred)).toContain("rather than asking you");
+    expect(seen(operator)).not.toContain("rather than asking you");
+  });
+
+  it("prints the operator's rewording of the verdict, and only over the verdict it was written for", () => {
+    const view = toReportView(ALL_PASS_REPORT);
+    const judged = view.goalFit!.requirements.filter((r) => r.status !== "unmeasured");
+    const generated = goalVerdictLine(
+      view,
+      judged.filter((r) => r.status === "missing").length,
+      judged.length,
+    );
+    const withVerdict = (original: string) =>
+      seen(
+        renderText(goalFit, {
+          view: toReportView(ALL_PASS_REPORT, {
+            "composed:goalVerdict": { original, text: "EDITED-VERDICT" },
+          }),
+        }),
+      );
+    expect(seen(renderText(goalFit, { view }))).toContain(generated);
+    expect(withVerdict(generated)).toContain("EDITED-VERDICT");
+    expect(withVerdict(generated)).not.toContain(generated);
+    // Recorded against other words: withheld, and the generated verdict stands.
+    expect(withVerdict("SOMETHING ELSE")).not.toContain("EDITED-VERDICT");
+    expect(withVerdict("SOMETHING ELSE")).toContain(generated);
   });
 
   it("points a clean checklist at the section that lists the passes", () => {
@@ -422,8 +462,11 @@ describe("GoalFit", () => {
   });
 });
 
-describe("the print sheet tells the screen report's story", () => {
-  const text = seen(printed(RICH));
+describe.each([
+  ["the screen report", SCREEN],
+  ["the print sheet", printed(RICH)],
+])("%s tells the one story", (_label, html) => {
+  const text = seen(html);
 
   it("leads with the deterministic headline and opener, never the model's own summary", () => {
     expect(text).toContain(headlineFinding(VIEW).text);
@@ -444,10 +487,64 @@ describe("the print sheet tells the screen report's story", () => {
     expect(text).toContain(CONTRADICTED.siteQuote!);
   });
 
+  it("promises no score it does not print, and no finding a reader could always repeat", () => {
+    expect(text).not.toMatch(/score above/i);
+    expect(text).not.toMatch(/you can reproduce/i);
+  });
+
   it("asserts nothing about what crawlers do with JavaScript", () => {
     expect(text).not.toMatch(/Most AI crawlers/);
     expect(text).not.toMatch(/crawlers (run|execute) no/i);
     expect(text).not.toMatch(/assumption/);
+  });
+});
+
+describe("the screen report's links", () => {
+  const NO_FIXES: AuditReport = {
+    ...ALL_PASS_REPORT,
+    analyze: { ok: true, data: { ...allPass.analyze.data, fixes: [] } },
+  };
+  const hrefs = (html: string) => [...html.matchAll(/href="([^"]*)"/g)].map((m) => m[1]!);
+  const inPage = (html: string) =>
+    hrefs(html)
+      .filter((href) => href.startsWith("#"))
+      .map((href) => href.slice(1));
+  const ids = (html: string) => new Set([...html.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]!));
+  const screen = (report: AuditReport) => renderText(reportPage, { view: toReportView(report) });
+
+  it("reaches the fixes, the passes and the buyer questions", () => {
+    expect(inPage(screen(ALL_PASS_REPORT))).toEqual(
+      expect.arrayContaining([TOC_TARGETS.fixes, TOC_TARGETS.passes, "buyer-questions"]),
+    );
+  });
+
+  it.each([
+    ["a report with every kind of finding", RICH],
+    ["a clean report", ALL_PASS_REPORT],
+    ["a report with nothing to fix", NO_FIXES],
+    ["a report whose stages never ran", { url: "https://acme.example/", scores: {} }],
+  ])("never points at a section that is not on the page: %s", (_label, report) => {
+    const html = screen(report as AuditReport);
+    expect(inPage(html).length).toBeGreaterThan(0);
+    expect(inPage(html).filter((id) => !ids(html).has(id))).toEqual([]);
+  });
+
+  it("offers the conversation in the closing band, and not over the first screen", () => {
+    const html = renderText(reportPage, { view: VIEW, reference: "rpt-1" });
+    const closing = html.indexOf(`id="${TOC_TARGETS.talk}"`);
+    expect(html.indexOf("Start a conversation")).toBeGreaterThan(closing);
+    expect(hrefs(html.slice(closing))).toContain(scheduleHref("rpt-1").replaceAll("&", "&amp;"));
+  });
+
+  it("lists what passed in the passes section and nowhere above it", () => {
+    const passed = healthRows(VIEW).filter((row) => !row.alert);
+    const html = SCREEN;
+    const at = html.indexOf(`id="${TOC_TARGETS.passes}"`);
+    expect(passed.length).toBeGreaterThan(3);
+    for (const row of passed) {
+      expect(seen(html.slice(at))).toContain(row.label);
+      expect(seen(html.slice(0, at))).not.toContain(row.label);
+    }
   });
 });
 

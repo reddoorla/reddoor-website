@@ -51,17 +51,6 @@
 
   // `goalVerdict` takes counts rather than the view, so it cannot consult the
   // override map itself; the edit is applied here, at the one place it renders.
-  //
-  // COVERED BY `svelte-check` ONLY. Every other `composed()` wrap in the report
-  // has a unit test; this one has none yet. vitest.config.js loads no Svelte
-  // plugin, so importing this component under vitest dies in
-  // `vite:import-analysis`, but `ssr-test-harness.ts` compiles and renders it
-  // (report-copy.test.ts does).
-  // Both halves either side of the wrap ARE tested: `goalVerdict` in
-  // model.test.ts, `composed` in overrides.test.ts. What is untested is exactly
-  // the wiring — that the key is spelled `composed:goalVerdict`, and that the
-  // string offered to `composed` is the string rendered below. Rendering it
-  // through the harness with that override would close that.
   const verdict = $derived(
     composed(
       view.overrides,
@@ -103,13 +92,19 @@
 {:else}
   <div class="flex flex-col gap-10">
     <div class="flex flex-col gap-4">
+      <!-- `data-goal-framing` names whose claim each sentence makes, so a test
+           can tell the two apart without pinning their words. -->
       <p class="type-lede m-0 text-black">
         {#if fit.source === "operator"}
-          You told us your site is built to get a visitor to
-          <strong>{GOAL_LABELS[fit.goal] ?? fit.goal}</strong>.
+          <span data-goal-framing="operator">
+            You told us your site is built to get a visitor to
+            <strong>{GOAL_LABELS[fit.goal] ?? fit.goal}</strong>.
+          </span>
         {:else}
-          {goalInferenceLead(view)}, your site is built to get a visitor to
-          <strong>{GOAL_LABELS[fit.goal] ?? fit.goal}</strong>.
+          <span data-goal-framing="inferred">
+            {goalInferenceLead(view)}, your site is built to get a visitor to
+            <strong>{GOAL_LABELS[fit.goal] ?? fit.goal}</strong>.
+          </span>
         {/if}
         {verdict}
       </p>
