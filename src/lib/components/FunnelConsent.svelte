@@ -1,11 +1,13 @@
 <script lang="ts">
   import { page } from "$app/state";
+  import { tick } from "svelte";
   import { fly } from "svelte/transition";
   import ContentWidth from "$lib/components/ContentWidth/ContentWidth.svelte";
   import {
     isFunnelPath,
     readConsent,
     saveConsent,
+    withdrawConsent,
     trackFunnelPageView,
     type Consent,
     type PixelWindow,
@@ -48,6 +50,19 @@
     }
   });
 
+  let bar = $state<HTMLElement>();
+
+  /** "Cookie settings" in the footer: forget the answer and ask again. */
+  export async function reopen() {
+    if (consent !== null) {
+      withdrawConsent(() => localStorage, window as unknown as PixelWindow, document);
+      consent = null;
+      await tick();
+    }
+    // The bar is fixed to the bottom, far from the link in the tab order.
+    bar?.querySelector("button")?.focus();
+  }
+
   function answer(accepted: boolean) {
     saveConsent(() => localStorage, accepted);
     consent = accepted ? "accepted" : "rejected";
@@ -56,6 +71,7 @@
 
 {#if ready && onFunnel && consent === null}
   <div
+    bind:this={bar}
     role="region"
     aria-label="Cookie consent"
     data-funnel-consent

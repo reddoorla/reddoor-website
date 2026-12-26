@@ -9,8 +9,8 @@
  *
  * The gate is load-after-accept, the model Gallery Sonder's CookieConsent uses
  * (same storage key, PageView only): before an answer the page has no `fbq` and
- * no request to connect.facebook.net or facebook.com, and a Reject is final for
- * that browser.
+ * no request to connect.facebook.net or facebook.com. An answer stands until the
+ * visitor takes it back with "Cookie settings" in the footer (withdrawConsent).
  *
  * Two pixel defaults are switched off because they would break "PageView on the
  * funnel, nothing else":
@@ -84,6 +84,37 @@ export function saveConsent(
   }
 }
 
+/** The names fbevents.js gives its cookies: the browser's id and the ad click's. */
+const META_COOKIES = ["_fbp", "_fbc"];
+
+/**
+ * Take the answer back, so that the bar asks again. Forgetting it is not enough
+ * where the pixel already runs: it is told to stop, and its cookies are deleted.
+ * fbevents.js sets them on the widest domain the browser allows, so every parent
+ * domain is tried; the browser ignores the ones that are not ours.
+ */
+export function withdrawConsent(
+  storage: () => Pick<Storage, "removeItem">,
+  win: PixelWindow,
+  doc: Pick<Document, "cookie" | "location">,
+): void {
+  try {
+    const s = storage();
+    s.removeItem(CONSENT_KEY);
+    s.removeItem(CONSENT_DATE_KEY);
+  } catch {
+    // Nothing could be stored, so nothing is.
+  }
+  if (win.fbq) {
+    win.fbq("consent", "revoke");
+    win.fbq.revoked = true;
+  }
+  const labels = doc.location.hostname.split(".");
+  const domains = ["", ...labels.map((_, i) => `; domain=.${labels.slice(i).join(".")}`)];
+  for (const name of META_COOKIES)
+    for (const domain of domains) doc.cookie = `${name}=; path=/; max-age=0${domain}`;
+}
+
 type FbqFn = ((...args: unknown[]) => void) & {
   callMethod?: (...args: unknown[]) => void;
   queue: unknown[][];
@@ -91,6 +122,8 @@ type FbqFn = ((...args: unknown[]) => void) & {
   loaded: boolean;
   version: string;
   disablePushState?: boolean;
+  /** Set by withdrawConsent; a new Accept grants again. */
+  revoked?: boolean;
   /** Resolves once fbevents.js has loaded or failed (blocked, offline). */
   settled?: Promise<"load" | "error">;
 };
@@ -103,7 +136,13 @@ export type PixelWindow = { fbq?: FbqFn; _fbq?: FbqFn };
  * existing queue. Does not track; the caller sends the PageView.
  */
 export function ensureMetaPixel(win: PixelWindow, doc: Document): FbqFn {
-  if (win.fbq) return win.fbq;
+  if (win.fbq) {
+    if (win.fbq.revoked) {
+      win.fbq("consent", "grant");
+      win.fbq.revoked = false;
+    }
+    return win.fbq;
+  }
 
   const fbq = ((...args: unknown[]) => {
     if (fbq.callMethod) fbq.callMethod(...args);
@@ -194,7 +233,10 @@ export function trackFunnelPageView(
       here.origin + here.pathname + (fbclid ? `?fbclid=${encodeURIComponent(fbclid)}` : ""),
     consent,
   };
-  void whenCookiesWritten(doc, fbq.settled).then(() => send(body));
+  void whenCookiesWritten(doc, fbq.settled).then(() => {
+    // The answer may have been taken back during the wait.
+    if (!fbq.revoked) send(body);
+  });
 }
 
 const FBP_WAIT_STEP_MS = 100;
@@ -227,6 +269,37 @@ async function whenCookiesWritten(
 export function prepareLead(pathname: string, consent: Consent): { eventId: string } | null {
   if (!isFunnelPath(pathname) || consent !== "accepted") return null;
   return { eventId: newEventId() };
+}
+
+/**
+ * A Lead tag decided earlier in the form, if the visitor still agrees now: they
+ * may have closed the form and taken their answer back since.
+ */
+export function stillAgreed<T>(tag: T, consent: Consent): T | null {
+  return consent === "accepted" ? tag : null;
+}
+
+/** A contact detail that Meta matches on. */
+export type ContactField = "email" | "phone";
+
+/**
+ * Which details are still the ones a link filled in. Our follow-up links carry
+ * the recipient's, and a forwarded one is opened by somebody else, so Meta gets
+ * only what this visitor typed (the operator, 2026-12-26, #356).
+ */
+export function untouchedPrefill(
+  link: Partial<Record<ContactField, string>>,
+  now: Record<ContactField, string>,
+): ContactField[] {
+  const same = {
+    email: (v: string) => v.trim().toLowerCase(),
+    // With or without the country code, as Meta's copy is normalised.
+    phone: (v: string) => v.replace(/\D/g, "").replace(/^1(?=\d{10}$)/, ""),
+  };
+  return (["email", "phone"] as const).filter((f) => {
+    const filled = same[f](link[f] ?? "");
+    return filled !== "" && filled === same[f](now[f]);
+  });
 }
 
 /**

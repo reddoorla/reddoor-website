@@ -27,7 +27,13 @@
   import { tick } from "svelte";
   import { trapFocus } from "$lib/actions/trapFocus";
   import { loadTurnstile } from "$lib/turnstile";
-  import { prepareLead, readConsent, trackLead, type PixelWindow } from "$lib/consent/metaPixel";
+  import {
+    prepareLead,
+    readConsent,
+    stillAgreed,
+    trackLead,
+    type PixelWindow,
+  } from "$lib/consent/metaPixel";
   import { resolveTimeZone } from "$lib/schedule/slots";
   import * as publicEnv from "$app/env/public";
   import { SURVEY_ANCHOR } from "$lib/friction-score/config";
@@ -266,7 +272,13 @@
   }
 
   function decideLead() {
-    if (leadTag !== undefined) return;
+    if (leadTag !== undefined) {
+      leadTag = stillAgreed(
+        leadTag,
+        readConsent(() => localStorage),
+      );
+      return;
+    }
     try {
       leadTag = prepareLead(
         location.pathname,
@@ -341,6 +353,7 @@
     status = "sending";
     error = "";
     const complete = answers as number[];
+    decideLead();
     const lead = leadTag;
     const token = await takeTurnstileToken();
     if (token === null) {

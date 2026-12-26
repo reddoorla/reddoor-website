@@ -140,6 +140,8 @@
   // button too") took it out, so the funnel's nav is the wordmark alone and the
   // page's own form is the way onward. Other industry pages keep the button.
   const isFunnel = $derived(isFunnelPath(page.url.pathname));
+  // The funnel's cookie bar, which its footer's "Cookie settings" brings back.
+  let funnelConsent = $state<FunnelConsent>();
   const NAV_LINKS = $derived(isFunnel ? [] : isIndustryPage ? INDUSTRY_NAV_LINKS : SITE_NAV_LINKS);
   const showNavCta = $derived(isIndustryPage && !isFunnel);
   // With no links and no CTA there is nothing for the mobile menu to open.
@@ -316,7 +318,19 @@
   </div>
 {/if}
 <LandscapeModal />
-<FunnelConsent />
+<!-- Only where the Meta tracker is (FUNNEL_PATHS): taking consent back must be as
+     easy as giving it (#333). -->
+{#snippet cookieSettings()}
+  <button
+    type="button"
+    class="cursor-pointer self-start text-left text-primary underline"
+    onclick={() => funnelConsent?.reopen()}
+  >
+    Cookie settings
+  </button>
+{/snippet}
+
+<FunnelConsent bind:this={funnelConsent} />
 <!-- `<main>` sits OUTSIDE the {#key} on purpose. Keyed, it was torn down and
      rebuilt on every navigation, and because `out:fade` runs 500ms while
      `in:fade` waits 700ms, the outgoing copy overlapped the incoming one — two
@@ -533,6 +547,7 @@
                 <div>Reddoor Creative</div>
                 <div>Saving MedTech brands from being overlooked by buyers for 20+ years.</div>
                 <div>© {new Date().getFullYear()}, Reddoor Creative LLC</div>
+                {@render cookieSettings()}
               </div>
             </ContentWidth>
           {:else}
@@ -573,6 +588,7 @@
                   <div>29027 Dapper Dan Dr.</div>
                   <div>Fair Oaks Ranch, TX 78015</div>
                 </div>
+                {#if isFunnel}{@render cookieSettings()}{/if}
                 <!-- Wraps between words: as one nowrap line (about 335px) it was
                    wider than its column at every width, and every page scrolled
                    sideways (348px at 320, 1130px at 1024). The years stay together. -->
