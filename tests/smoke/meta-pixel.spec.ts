@@ -438,10 +438,13 @@ for (const path of ["/medtech", "/friction-score"]) {
       await expect(consentBar(page)).toBeVisible();
       await expect(consentBar(page).getByRole("button", { name: "Accept" })).toBeFocused();
       expect(await metaCookies()).toBe(0);
-      expect((await fbqCalls(page))?.at(-1)).toEqual(["consent", "revoke"]);
+      // The stand-in for Meta's script never empties the queue the real one
+      // replays: no event may be left in it, and the revoke comes first.
+      expect((await fbqCalls(page))?.map((c) => c[0])).toEqual(["consent", "set", "init"]);
 
       await consentBar(page).getByRole("button", { name: "Reject" }).click();
       await expect(consentBar(page)).toBeHidden();
+      await expect(cookieSettings(page)).toBeFocused();
       await gotoHydrated(page, path);
       await expect(cookieSettings(page)).toBeVisible();
       await expect(consentBar(page)).toBeHidden();
@@ -510,6 +513,153 @@ for (const [what, phone, prefilled] of [
       await expect(page).toHaveURL(/\/schedule$/);
       expect(posts.at(-1)?.metaLead).toMatchObject({ consent: "accepted", prefilled });
       await expect.poll(() => leadCalls(page)).toHaveLength(1);
+    },
+  );
+}
+
+test(
+  "consent taken back while the application is on its way: no Lead, and the pixel stays off",
+  { tag: "@smoke" },
+  async ({ page }) => {
+    await watchFacebook(page);
+    const posts = await stubInquiryPosts(page);
+    await gotoHydrated(page, "/medtech");
+    await consentBar(page).getByRole("button", { name: "Accept" }).click();
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const dialog = await reachContact(page);
+    // Registered last, so matched first: the application waits, then goes on.
+    await page.route("**/api/inquiry", async (route) => {
+      await held;
+      await route.fallback();
+    });
+    await page.locator("#inquiry-name").fill("Pat Buyer");
+    await page.locator("#inquiry-phone").fill("(555) 123-4567");
+    await dialog.getByRole("checkbox", { name: /I agree to receive text messages/ }).check();
+    const sent = page.waitForRequest("**/api/inquiry");
+    await dialog.getByRole("button", { name: "Submit Application" }).click();
+    await sent;
+    await page.keyboard.press("Escape");
+    await cookieSettings(page).click();
+    await consentBar(page).getByRole("button", { name: "Reject" }).click();
+
+    const answered = page.waitForResponse("**/api/inquiry");
+    release();
+    await answered;
+    // The form has dealt with the answer once it opens afresh.
+    await expect(async () => {
+      await page.locator('a[href$="#inquire"]').first().click({ timeout: 1000 });
+      await expect(page.locator("#inquiry-email")).toBeVisible({ timeout: 1000 });
+    }).toPass();
+    expect(posts).toHaveLength(2);
+    expect((await fbqCalls(page))?.map((c) => c[0])).toEqual(["consent", "set", "init"]);
+  },
+);
+
+test(
+  "consent taken back in one tab stops the pixel in the other",
+  { tag: "@smoke" },
+  async ({ page, context }) => {
+    await watchFacebook(page);
+    await gotoHydrated(page, "/medtech");
+    await consentBar(page).getByRole("button", { name: "Accept" }).click();
+    await expect.poll(() => pageViews(page)).toBe(1);
+
+    const other = await context.newPage();
+    await watchFacebook(other);
+    await gotoHydrated(other, "/not-a-fit");
+    await cookieSettings(other).click();
+    // Asked again here too, and nothing more is tracked on the next page.
+    await expect(consentBar(page)).toBeVisible();
+    await consentBar(other).getByRole("button", { name: "Reject" }).click();
+    await expect(consentBar(page)).toBeHidden();
+    await clientNavigate(page, "/schedule");
+    await expect(page.locator("[data-page-transition]")).toHaveCount(1);
+    expect((await fbqCalls(page))?.map((c) => c[0])).toEqual(["consent", "set", "init"]);
+  },
+);
+
+test(
+  "consent taken back at the survey's last step: no notice and no Lead",
+  { tag: "@smoke" },
+  async ({ page }) => {
+    await watchFacebook(page);
+    await page.route("**/challenges.cloudflare.com/**", (route) => route.abort());
+    let posted: Record<string, unknown> | undefined;
+    await page.route("**/api/friction-survey", (route) => {
+      posted = route.request().postDataJSON();
+      return route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: '{"success":true}',
+      });
+    });
+    await gotoHydrated(page, "/friction-score");
+    await consentBar(page).getByRole("button", { name: "Accept" }).click();
+    const cta = page.getByRole("link", { name: "Get My Friction Score" }).first();
+    await cta.click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("button", { name: "Get Started" }).click();
+    for (let i = 1; i <= 18; i++) {
+      await expect(
+        dialog.getByRole("heading", { name: new RegExp(`Statement ${i} of 18`) }),
+      ).toBeVisible();
+      await dialog.getByRole("radio", { name: /^1 / }).check();
+      await dialog.getByRole("button", { name: i < 18 ? "Next Question" : "Finish" }).click();
+    }
+    const notice = dialog.getByText("hashed copy of your email with Meta");
+    await expect(notice).toBeVisible();
+    await page.keyboard.press("Escape");
+    await cookieSettings(page).click();
+    await consentBar(page).getByRole("button", { name: "Reject" }).click();
+    await cta.click();
+    await expect(dialog).toBeVisible();
+    await expect(notice).toHaveCount(0);
+    await dialog.getByLabel("First name").fill("Ada");
+    await dialog.getByLabel("Email").fill("ada@example.com");
+    await dialog.getByLabel("Company", { exact: false }).first().fill("Lovelace Medical");
+    await dialog.getByLabel("Your role").selectOption("Founder or CEO");
+    await dialog.getByRole("button", { name: "Show my Scorecard" }).click();
+    await expect.poll(() => posted).toBeTruthy();
+    expect(posted).not.toHaveProperty("metaLead");
+    expect(await leadCalls(page)).toEqual([]);
+  },
+);
+
+for (const path of ["/medtech", "/schedule", "/not-a-fit"]) {
+  test(
+    `${path}: a follow-up link's email, name and phone leave the address before the page view`,
+    { tag: "@smoke" },
+    async ({ page }) => {
+      await watchFacebook(page);
+      // Notes the address as each event is tracked: Meta's script reports it.
+      await page.addInitScript(() => {
+        localStorage.setItem("cookieConsent", "true");
+        const w = window as unknown as { fbq?: { queue: unknown[] }; __trackedAt: string[] };
+        w.__trackedAt = [];
+        let fbq: (typeof w)["fbq"];
+        Object.defineProperty(window, "fbq", {
+          get: () => fbq,
+          set(v: { queue: unknown[] }) {
+            fbq = v;
+            const push = v.queue.push;
+            v.queue.push = (...calls: unknown[]) => {
+              if ((calls[0] as unknown[])[0] === "track") w.__trackedAt.push(location.href);
+              return push.apply(v.queue, calls);
+            };
+          },
+        });
+      });
+      await gotoHydrated(
+        page,
+        `${path}?utm_source=crm&email=alex%40example.com&first_name=Alex&full_name=Alex%20Buyer&phone=3105550101`,
+      );
+      const trackedAt = () =>
+        page.evaluate(() => (window as unknown as { __trackedAt: string[] }).__trackedAt);
+      await expect.poll(trackedAt).toHaveLength(1);
+      const [address] = await trackedAt();
+      expect(address).toContain("utm_source=crm");
+      expect(address).not.toMatch(/alex|3105550101/i);
     },
   );
 }

@@ -13,6 +13,7 @@ import {
   type Consent,
   CONSENT_DATE_KEY,
   withdrawConsent,
+  stopMetaPixel,
   stillAgreed,
   untouchedPrefill,
 } from "./metaPixel";
@@ -262,7 +263,7 @@ describe("the Lead event (a submitted application)", () => {
     const { doc } = fakeDocument();
     const eventId = "4f1c2a9e-7b1d-4c55-9a0e-1f2e3d4c5b6a";
 
-    trackLead(win, doc, eventId);
+    trackLead(win, doc, eventId, "accepted");
     const leads = win.fbq!.queue.filter((c) => c[0] === "track");
     expect(leads).toEqual([["track", "Lead", {}, { eventID: eventId }]]);
   });
@@ -277,7 +278,12 @@ describe("the Lead event (a submitted application)", () => {
       cookie: "",
     };
     expect(() =>
-      trackLead({}, broken as unknown as Document, "4f1c2a9e-7b1d-4c55-9a0e-1f2e3d4c5b6a"),
+      trackLead(
+        {},
+        broken as unknown as Document,
+        "4f1c2a9e-7b1d-4c55-9a0e-1f2e3d4c5b6a",
+        "accepted",
+      ),
     ).not.toThrow();
   });
 });
@@ -292,7 +298,7 @@ describe("taking the answer back", () => {
       ["other", "kept"],
     ]);
     const win: Parameters<typeof ensureMetaPixel>[0] = {};
-    trackLead(win, fakeDocument().doc, ID);
+    trackLead(win, fakeDocument().doc, ID, "accepted");
     const cookies: string[] = [];
     const doc = {
       location: { hostname: "www.reddoorla.com" },
@@ -304,7 +310,10 @@ describe("taking the answer back", () => {
     withdrawConsent(() => ({ removeItem: (k) => void store.delete(k) }), win, doc);
 
     expect([...store.keys()]).toEqual(["other"]);
-    expect(win.fbq!.queue.at(-1)).toEqual(["consent", "revoke"]);
+    // Meta's script has not run yet and replays this in order: nothing to send,
+    // and told so before anything else.
+    expect(win.fbq!.queue.map((c) => c[0])).toEqual(["consent", "set", "init"]);
+    expect(win.fbq!.queue[0]).toEqual(["consent", "revoke"]);
     for (const name of ["_fbp", "_fbc"]) {
       expect(cookies).toContain(`${name}=; path=/; max-age=0`);
       expect(cookies).toContain(`${name}=; path=/; max-age=0; domain=.reddoorla.com`);
@@ -319,20 +328,43 @@ describe("taking the answer back", () => {
     expect(() => withdrawConsent(blocked, {}, doc)).not.toThrow();
   });
 
-  it("grants again before the next event, once", () => {
+  const nowhere = () =>
+    ({ location: { hostname: "localhost" }, cookie: "" }) as unknown as Document;
+
+  it("tells a script that has already run, straight away", () => {
+    const win: Parameters<typeof ensureMetaPixel>[0] = {};
+    const callMethod = vi.fn();
+    ensureMetaPixel(win, fakeDocument().doc).callMethod = callMethod;
+    stopMetaPixel(win, nowhere());
+    stopMetaPixel(win, nowhere());
+    expect(callMethod.mock.calls).toEqual([["consent", "revoke"]]);
+  });
+
+  it("only an accepted page view grants again; a Lead still on its way does not", () => {
     const win: Parameters<typeof ensureMetaPixel>[0] = {};
     const { doc } = fakeDocument();
     ensureMetaPixel(win, doc);
-    const gone = { location: { hostname: "localhost" }, cookie: "" } as unknown as Document;
-    withdrawConsent(() => ({ removeItem: () => {} }), win, gone);
-    trackLead(win, doc, ID);
-    trackLead(win, doc, ID);
-    expect(win.fbq!.queue.slice(-4).map((c) => c.slice(0, 2))).toEqual([
-      ["consent", "revoke"],
-      ["consent", "grant"],
-      ["track", "Lead"],
-      ["track", "Lead"],
-    ]);
+    stopMetaPixel(win, nowhere());
+    trackLead(win, doc, ID, "accepted");
+    trackLead(win, doc, ID, null);
+    trackFunnelPageView(win, doc, "rejected", vi.fn());
+    const calls = () => win.fbq!.queue.map((c) => c.slice(0, 2).join(" "));
+    expect(calls()).not.toContain("consent grant");
+    expect(calls().filter((c) => c.startsWith("track"))).toEqual([]);
+
+    trackFunnelPageView(win, doc, "accepted", vi.fn());
+    trackLead(win, doc, ID, "accepted");
+    expect(calls().slice(-3)).toEqual(["consent grant", "track PageView", "track Lead"]);
+
+    // Taken back again before the script ran: no grant may be left behind.
+    stopMetaPixel(win, nowhere());
+    expect(calls()).not.toContain("consent grant");
+  });
+
+  it("sends no Lead without an accepted answer, and loads nothing", () => {
+    const win: Parameters<typeof ensureMetaPixel>[0] = {};
+    trackLead(win, fakeDocument().doc, ID, null);
+    expect(win.fbq).toBeUndefined();
   });
 
   it("does not post a page view still waiting for Meta's cookie", async () => {

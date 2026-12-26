@@ -94,6 +94,8 @@
 
   async function show() {
     if (!openedAt) openedAt = Date.now();
+    // Consent may have been taken back while it was closed.
+    if (screen === "gate") decideLead();
     open = true;
     await tick();
     heading?.focus();
@@ -353,8 +355,6 @@
     status = "sending";
     error = "";
     const complete = answers as number[];
-    decideLead();
-    const lead = leadTag;
     const token = await takeTurnstileToken();
     if (token === null) {
       // Closed mid-wait: nothing was sent, and the gate waits as they left it.
@@ -368,6 +368,9 @@
       }
       return;
     }
+    // After the wait, during which consent may have been taken back.
+    decideLead();
+    const lead = leadTag;
     try {
       const res = await fetch("/api/friction-survey", {
         method: "POST",
@@ -401,7 +404,13 @@
       error = "Something went wrong. Please try again.";
       return;
     }
-    if (lead) trackLead(window as unknown as PixelWindow, document, lead.eventId);
+    if (lead)
+      trackLead(
+        window as unknown as PixelWindow,
+        document,
+        lead.eventId,
+        readConsent(() => localStorage),
+      );
     result = scoreSurvey(complete);
     printed = { name: firstName.trim(), title: company.trim(), date: localDate() };
     await go("result");

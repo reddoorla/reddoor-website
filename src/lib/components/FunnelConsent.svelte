@@ -2,11 +2,16 @@
   import { page } from "$app/state";
   import { tick } from "svelte";
   import { fly } from "svelte/transition";
+  import { stripQueryParams } from "$lib/url/stripQueryParams";
   import ContentWidth from "$lib/components/ContentWidth/ContentWidth.svelte";
   import {
+    CONSENT_KEY,
+    CONTACT_PARAMS,
+    hasContactParams,
     isFunnelPath,
     readConsent,
     saveConsent,
+    stopMetaPixel,
     withdrawConsent,
     trackFunnelPageView,
     type Consent,
@@ -46,14 +51,49 @@
   $effect(() => {
     if (ready && onFunnel && consent === "accepted") {
       void pathname;
-      trackFunnelPageView(window as unknown as PixelWindow, document, consent);
+      const track = () =>
+        trackFunnelPageView(window as unknown as PixelWindow, document, "accepted");
+      if (!hasContactParams(location.href)) return track();
+      // A CRM link's name, email and phone leave the address a moment after the
+      // page has read them; the pixel would report them.
+      stripQueryParams(CONTACT_PARAMS);
+      const timer = setInterval(() => {
+        if (hasContactParams(location.href)) return;
+        clearInterval(timer);
+        track();
+      }, 50);
+      return () => clearInterval(timer);
     }
   });
 
+  // The answer may change in another tab, or while this page sat in the
+  // browser's back/forward cache, where it hears nothing.
+  $effect(() => {
+    const sync = () => {
+      consent = readConsent(() => localStorage);
+      if (consent !== "accepted") stopMetaPixel(window as unknown as PixelWindow, document);
+    };
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === null || e.key === CONSENT_KEY) sync();
+    };
+    const onPageShow = (e: PageTransitionEvent) => {
+      if (e.persisted) sync();
+    };
+    window.addEventListener("storage", onStorage);
+    window.addEventListener("pageshow", onPageShow);
+    return () => {
+      window.removeEventListener("storage", onStorage);
+      window.removeEventListener("pageshow", onPageShow);
+    };
+  });
+
   let bar = $state<HTMLElement>();
+  /** Where focus goes back to once a reopened bar is answered. */
+  let reopenedFrom: HTMLElement | null = null;
 
   /** "Cookie settings" in the footer: forget the answer and ask again. */
   export async function reopen() {
+    reopenedFrom = document.activeElement as HTMLElement | null;
     if (consent !== null) {
       withdrawConsent(() => localStorage, window as unknown as PixelWindow, document);
       consent = null;
@@ -66,6 +106,9 @@
   function answer(accepted: boolean) {
     saveConsent(() => localStorage, accepted);
     consent = accepted ? "accepted" : "rejected";
+    if (!accepted) stopMetaPixel(window as unknown as PixelWindow, document);
+    if (reopenedFrom?.isConnected) reopenedFrom.focus();
+    reopenedFrom = null;
   }
 </script>
 

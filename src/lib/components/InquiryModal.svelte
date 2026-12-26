@@ -650,6 +650,8 @@
           timezone: resolveTimeZone(),
           ...(turnstileTokenForPost ? { turnstileToken: turnstileTokenForPost } : {}),
           ...payload,
+          // Taken back while the token was awaited: no Lead.
+          ...(readConsent(() => localStorage) === "accepted" ? {} : { metaLead: undefined }),
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -839,7 +841,13 @@
     }
     // Once the application is in, whatever happens to the session below: the
     // Lead is a submitted application, budget "No" included.
-    if (lead) trackLead(window as unknown as PixelWindow, document, lead.eventId);
+    if (lead)
+      trackLead(
+        window as unknown as PixelWindow,
+        document,
+        lead.eventId,
+        readConsent(() => localStorage),
+      );
 
     // Advance only if this is still the live session AND still on the contact
     // frame — a Back during a slow submit must not be yanked to the thank-you.
