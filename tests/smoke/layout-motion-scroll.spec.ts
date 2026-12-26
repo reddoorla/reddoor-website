@@ -71,12 +71,11 @@ test.describe("the layout under a motion preference", { tag: "@smoke" }, () => {
         await expect(open).toHaveCount(1);
         await open.press("Enter");
         const menu = page.getByRole("dialog", { name: "Menu" });
-        await expect(menu).toBeVisible();
-        return page.evaluate(async () => {
-          // Svelte starts the slide a moment after the menu is on the page.
-          for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame);
-          return (window as unknown as { __animated: string[] }).__animated.includes("menu");
-        });
+        // Fully in place, so a slide has been and gone by now.
+        await expect(menu).toBeInViewport({ ratio: 1 });
+        return page.evaluate(() =>
+          (window as unknown as { __animated: string[] }).__animated.includes("menu"),
+        );
       };
       await page.addInitScript(() => {
         const seen: string[] = ((window as unknown as { __animated: string[] }).__animated = []);
@@ -131,6 +130,48 @@ test.describe("the layout's return to the top", { tag: "@smoke" }, () => {
     await expect(page.getByRole("heading", { level: 1, name: "20 for 20" })).toBeAttached();
     await expect.poll(() => scrollY(page)).toBe(0);
     await expect(page).toHaveURL(/\/twenty-for-twenty$/);
+
+    // The deck wrote the address as it mounted; Back must still find the page.
+    await follow(page, "/contact");
+    await expect(page.getByRole("heading", { level: 1, name: "20 for 20" })).toHaveCount(0);
+    await page.goBack();
+    await expect(page.getByRole("heading", { level: 1, name: "20 for 20" })).toBeAttached();
+  });
+
+  test("a card's address reached from further down the page opens that card", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto(FIXTURE);
+    await hydrated(page);
+    // The card's own address, as the deck writes it.
+    await follow(page, "/twenty-for-twenty");
+    await expect(page.getByRole("heading", { level: 1, name: "20 for 20" })).toBeAttached();
+    await expect(async () => {
+      await page.evaluate(() => scrollTo({ top: 4000, behavior: "instant" }));
+      await expect(page).toHaveURL(/#\d+-/, { timeout: 500 });
+    }).toPass();
+    const card = new URL(page.url()).hash;
+    await follow(page, FIXTURE);
+    await page.evaluate(() => {
+      const room = document.createElement("div");
+      room.style.height = "8000px";
+      document.querySelector("main")!.append(room);
+      scrollTo({ top: 2500, behavior: "instant" });
+    });
+    await page.goBack();
+    await expect(page.getByRole("heading", { level: 1, name: "20 for 20" })).toBeAttached();
+    await expect.poll(() => scrollY(page)).toBeGreaterThan(3500);
+    expect(new URL(page.url()).hash).toBe(card);
+  });
+
+  // The deck fills in the rest of the address from the card it finds itself on.
+  test("a link to a card does not turn into the one before it", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/twenty-for-twenty");
+    await hydrated(page);
+    for (const card of ["01", "02", "03", "04", "05"]) {
+      await page.goto(`/twenty-for-twenty#${card}`);
+      await expect(page).toHaveURL(new RegExp(`#${card}-`));
+    }
   });
 
   test("a page reached by a link starts at the top, and an in-page link followed at once holds", async ({

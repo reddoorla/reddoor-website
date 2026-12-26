@@ -110,6 +110,7 @@
     cardStackProgress = target.progress;
   };
 
+  // The router keeps its place in `history.state`: writing null there broke Back.
   let lastWrittenHash = "";
 
   const syncHashFromScroll = () => {
@@ -132,13 +133,15 @@
     if (!inside) {
       if (lastWrittenHash && window.location.hash === lastWrittenHash) {
         const url = window.location.pathname + window.location.search;
-        window.history.replaceState(null, "", url);
+        window.history.replaceState(window.history.state, "", url);
         lastWrittenHash = "";
       }
       return;
     }
 
-    const cardIndex = Math.max(0, Math.min(L - 1, Math.floor(targetProgress * (L - 1))));
+    // The nudge: the browser rounds the scroll position, so landing on a card can
+    // measure a hair short of it.
+    const cardIndex = Math.max(0, Math.min(L - 1, Math.floor(targetProgress * (L - 1) + 0.01)));
     const card = projectCardArray[cardIndex];
     const nextHash = "#" + slugForCard(card);
     if (nextHash === lastWrittenHash) return;
@@ -146,7 +149,7 @@
       lastWrittenHash = nextHash;
       return;
     }
-    window.history.replaceState(null, "", nextHash);
+    window.history.replaceState(window.history.state, "", nextHash);
     lastWrittenHash = nextHash;
   };
 
@@ -169,8 +172,11 @@
     void projectCardArray;
     void viewportHeight;
     untrack(() => {
+      // First, or the card at the current scroll position would replace the one
+      // asked for. Not for an address the deck wrote itself: a phone's address
+      // bar coming or going would throw the reader back to the card's start.
+      if (window.location.hash !== lastWrittenHash) resolveHashToScroll();
       handleScroll();
-      resolveHashToScroll();
     });
 
     return () => {
