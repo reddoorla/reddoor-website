@@ -13,9 +13,8 @@ const NAV = 'nav[aria-label="In this report"]';
 const NAV_LINE = 96; // top-24, shared with scroll-mt-24
 
 async function ready(page: Page, width: number, height: number) {
-  // Instant anchor jumps: the site's smooth scrolling is gated on reduced
-  // motion, and config-level emulation reaches neither matchMedia nor CSS.
-  await page.emulateMedia({ reducedMotion: "reduce" });
+  // Anchor jumps are instant: smooth scrolling is off under the suite's
+  // reduced motion.
   await page.setViewportSize({ width, height });
   await page.goto("/dev/audit-report");
   await page.locator("html[data-hydrated]").waitFor();

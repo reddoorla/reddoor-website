@@ -205,8 +205,9 @@
       </p>
 
       <p class="type-meta m-0 text-muted">
-        Read on for what we found and how we checked it, or
-        <a class="underline" href="#fixes">jump to what to fix</a>.
+        <!-- No fixes, no fix list, so nothing for the link to land on. -->
+        Read on for what we found and how we checked it{#if fixes.length}, or
+          <a class="underline" href="#fixes">jump to what to fix</a>{/if}.
       </p>
     </ContentWidth>
   </section>
@@ -293,8 +294,7 @@
       <RailRow label="What it says" labelAs="h3" fill labelAbove>
         <div class="flex flex-col gap-10">
           <!-- The lede prints only when the check came back holding a statement,
-             which is what it promises. It carries its own conditional so that
-             conditional can be rendered in a test; this page cannot be. On a
+             which is what it promises; it carries its own conditional. On a
              report with no assistant answer it used to sit directly above
              SourceCheck's "We could not check this on this audit", and on one
              that read answers but found nothing checkable, directly above

@@ -256,7 +256,8 @@ test.describe("Before/after slider, scaffold", () => {
     const sideAt = (fraction: number) =>
       page.locator("[data-before-after]").evaluate((el, f) => {
         const r = el.getBoundingClientRect();
-        const hit = document.elementFromPoint(r.left + r.width * f, r.top + r.height * 0.1);
+        // Past the middle: focus scrolls the top of a slider this tall off screen.
+        const hit = document.elementFromPoint(r.left + r.width * f, r.top + r.height * 0.6);
         return hit?.closest("[data-before-after-side]")?.getAttribute("data-before-after-side");
       }, fraction);
     await expect.poll(() => sideAt(0.25)).toBe("before");

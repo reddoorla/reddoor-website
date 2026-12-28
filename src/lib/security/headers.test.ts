@@ -116,6 +116,8 @@ describe("applySecurityHeaders", () => {
       const headers = applySecurityHeaders(page(), path).headers;
       expect(headers.get("referrer-policy"), path).toBe("no-referrer");
     }
+    const paid = applySecurityHeaders(page(), "/shop/checkout/thank-you", "?session_id=cs_1");
+    expect(paid.headers.get("referrer-policy")).toBe("no-referrer");
     expect(applySecurityHeaders(page(), "/contact").headers.get("referrer-policy")).toBe(
       "strict-origin-when-cross-origin",
     );

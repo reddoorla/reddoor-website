@@ -1,17 +1,11 @@
 <script lang="ts">
   import { sourceCheckHasStatements, type ReportView } from "./model";
 
-  // The one paragraph above SourceCheck — its own component so that the
-  // conditional it sits inside can be RENDERED in a test.
-  //
-  // Inline in Report.svelte it could only ever be asserted on as source text,
-  // and a source-text assertion is blind to exactly the thing that keeps going
-  // wrong here: which way round the condition is. Every assertion guarding this
-  // paragraph passed just as happily with the condition inverted. Report.svelte
-  // cannot be rendered in isolation — it imports fourteen other components and
-  // the unit-test config deliberately loads no Svelte plugin — so the only way
-  // to put the conditional under a renderer is to give it a boundary of its
-  // own. This is that boundary; it is not here to be reused.
+  // The one paragraph above SourceCheck. Its own component so that a test can
+  // render the conditional it sits inside without the rest of the report: a
+  // source-text assertion is blind to which way round a condition is, and every
+  // one that guarded this paragraph passed with it inverted. It is not here to
+  // be reused.
   //
   // What it promises is specific: statements were taken apart, and each one
   // sorted by where it came from. That is only true when there IS a statement,

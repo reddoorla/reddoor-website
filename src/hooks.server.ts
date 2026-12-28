@@ -1,4 +1,5 @@
 import type { Handle } from "@sveltejs/kit/hooks";
+import { building } from "$app/env";
 import { applySecurityHeaders } from "$lib/security/headers";
 
 /**
@@ -18,5 +19,7 @@ import { applySecurityHeaders } from "$lib/security/headers";
 export const handle: Handle = async ({ event, resolve }) => {
   // The path picks the framing policy: /slice-simulator is the one route the
   // CMS loads in an iframe from another origin (CMS_FRAMED_ROUTES).
-  return applySecurityHeaders(await resolve(event), event.url.pathname);
+  // Kit throws on reading a query while prerendering, and a file has none.
+  const search = building ? "" : event.url.search;
+  return applySecurityHeaders(await resolve(event), event.url.pathname, search);
 };

@@ -583,9 +583,6 @@ test.describe("in Los Angeles", () => {
         eventId: "appt_Booked123",
       },
     });
-    // As in the picker test below: reduced motion asked for here, and <main>'s
-    // fade waited out, or every colour is measured mid-blend.
-    await page.emulateMedia({ reducedMotion: "reduce" });
     await gotoHydrated(page);
     await page.getByRole("button", { name: "8:30 AM", exact: true }).click();
     await page.locator("#book-name").fill("Pat Buyer");
@@ -613,13 +610,9 @@ test.describe("in Los Angeles", () => {
 
   test("has no accessibility violations, picker open", { tag: "@smoke" }, async ({ page }) => {
     await stubApi(page);
-    // Set here rather than relied on from playwright.config.ts, whose
-    // `use: { reducedMotion: "reduce" }` is NOT reaching the page — probed
-    // 2026-08-18 on Playwright 1.62.1: matchMedia reports false and computed
-    // transitionDuration is still 0.3s, while page.emulateMedia flips both. So
-    // the selected button is caught mid-interpolation (white-on-red measured as
-    // #d9d9d9 on #dd3b41, 3.1:1) unless this test asks for itself.
-    await page.emulateMedia({ reducedMotion: "reduce" });
+    // Relies on the suite's reduced motion: with it off, the selected button is
+    // caught mid-interpolation (white-on-red measured as #d9d9d9 on #dd3b41,
+    // 3.1:1).
     await gotoHydrated(page);
     await page.getByRole("button", { name: "8:00 AM", exact: true }).click();
     await expect(page.locator("#book-name")).toBeVisible();
@@ -660,8 +653,6 @@ test.describe("in Los Angeles", () => {
         phone: "(555) 123-4567",
         applied: true,
       });
-      // See the picker-open test above for why this is set per-test.
-      await page.emulateMedia({ reducedMotion: "reduce" });
       await gotoHydrated(page);
       await page.getByRole("button", { name: "8:00 AM", exact: true }).click();
       await expect(page.getByRole("button", { name: "Use different details" })).toBeVisible();
