@@ -644,7 +644,8 @@
           <p class="fine">{GATE.fine}</p>
           {#if leadTag}
             <p id="survey-lead-note" class="fine">
-              We share a hashed copy of your email with Meta to measure our ads.
+              We share a hashed copy of your email, plus your IP address, browser and cookie
+              details, with Meta to measure our ads.
             </p>
           {/if}
           <div class="cf-turnstile" bind:this={turnstileEl}></div>

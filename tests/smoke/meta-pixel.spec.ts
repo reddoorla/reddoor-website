@@ -233,6 +233,9 @@ async function submitApplication(page: Page) {
 // The disclosure under the submit button, only where the Lead will fire.
 const DISCLOSURE =
   "We share a hashed copy of your email and phone, plus your IP address, browser and cookie details, with Meta to measure our ads.";
+// The survey asks for no phone, so its notice names none.
+const SURVEY_DISCLOSURE =
+  "We share a hashed copy of your email, plus your IP address, browser and cookie details, with Meta to measure our ads.";
 
 test(
   "with consent on the funnel, the submit button is described by the Meta disclosure",
@@ -602,7 +605,7 @@ test(
       await dialog.getByRole("radio", { name: /^1 / }).check();
       await dialog.getByRole("button", { name: i < 18 ? "Next Question" : "Finish" }).click();
     }
-    const notice = dialog.getByText("hashed copy of your email with Meta");
+    const notice = dialog.getByText(SURVEY_DISCLOSURE, { exact: true });
     await expect(notice).toBeVisible();
     await page.keyboard.press("Escape");
     await cookieSettings(page).click();
