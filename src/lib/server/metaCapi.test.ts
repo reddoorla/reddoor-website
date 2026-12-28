@@ -64,6 +64,20 @@ describe("customer data normalisation and hashing", () => {
     ]);
   });
 
+  it.each([
+    // The "(0)" is dialled only inside the country.
+    ["+44 (0)20 7946 0958", "442079460958"],
+    ["(+44) (0) 20 7946 0958", "442079460958"],
+    ["0044 20 7946 0958", "442079460958"],
+    ["+1 310 555 0142 x22", "13105550142"],
+    ["310-555-0142 ext. 22", "13105550142"],
+    ["(310) 555-0142 #7", "13105550142"],
+    ["310.555.0142 extension 1234", "13105550142"],
+  ])("reads %s as %s", async (written, digits) => {
+    const { normalizePhone } = await load();
+    expect(normalizePhone(written)).toBe(digits);
+  });
+
   it("never sends the raw email or phone, and sends neither when there is none", async () => {
     const { buildPayload } = await load();
     const withPii = JSON.stringify(
@@ -152,6 +166,25 @@ describe("sendMetaEvent", () => {
     await expect(sendMetaEvent(EVENT, { fetch: down, token: "tkn", log })).resolves.toBe("failed");
     expect(log.error).toHaveBeenCalledTimes(2);
     expect(JSON.stringify(log.error.mock.calls)).not.toContain("tkn");
+  });
+
+  it("logs a repeated failure once a minute, and a different one at once", async () => {
+    vi.useFakeTimers();
+    try {
+      const { sendMetaEvent } = await load();
+      const send = (status: number, eventName = "PageView") =>
+        sendMetaEvent({ ...EVENT, eventName }, { fetch: graphStub(status), token: "tkn", log });
+      for (let i = 0; i < 5; i++) await send(429);
+      expect(log.error).toHaveBeenCalledTimes(1);
+      await send(500);
+      await send(429, "Lead");
+      expect(log.error).toHaveBeenCalledTimes(3);
+      vi.advanceTimersByTime(60_000);
+      await send(429);
+      expect(log.error).toHaveBeenCalledTimes(4);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("logs Meta's error codes, never its message text, which can quote personal data", async () => {

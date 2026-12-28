@@ -11,6 +11,7 @@ import {
   trackFunnelPageView,
   trackLead,
   type Consent,
+  type PixelWindow,
   CONSENT_DATE_KEY,
   withdrawConsent,
   stopMetaPixel,
@@ -200,6 +201,75 @@ describe("the server copy of each event (Conversions API)", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("gives up on a script that neither loads nor fails, and posts", async () => {
+    vi.useFakeTimers();
+    try {
+      const { doc } = fakeDocument();
+      const send = vi.fn();
+      trackFunnelPageView({}, doc, "accepted", send);
+      await vi.advanceTimersByTimeAsync(3_000);
+      expect(send).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(3_000);
+      expect(send).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("waits for the cookie when something else on the page defined fbq", async () => {
+    vi.useFakeTimers();
+    try {
+      const { doc } = fakeDocument();
+      const send = vi.fn();
+      const fbq = Object.assign(vi.fn(), { queue: [] });
+      trackFunnelPageView({ fbq } as unknown as PixelWindow, doc, "accepted", send);
+      await vi.advanceTimersByTimeAsync(300);
+      expect(send).not.toHaveBeenCalled();
+      doc.cookie = "_fbp=fb.1.1794000000000.42";
+      await vi.advanceTimersByTimeAsync(150);
+      expect(send).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  describe("when the visitor leaves during the wait", () => {
+    function leaving() {
+      const { doc } = fakeDocument();
+      const win = new EventTarget() as unknown as PixelWindow;
+      const send = vi.fn();
+      trackFunnelPageView(win, doc, "accepted", send);
+      return { win, send, leave: () => (win as EventTarget).dispatchEvent(new Event("pagehide")) };
+    }
+
+    it("posts at once, and only once", async () => {
+      vi.useFakeTimers();
+      try {
+        const { send, leave } = leaving();
+        await vi.advanceTimersByTimeAsync(100);
+        expect(send).not.toHaveBeenCalled();
+        leave();
+        expect(send).toHaveBeenCalledTimes(1);
+        // Back again, whole, from the browser's cache: the wait runs on.
+        await vi.advanceTimersByTimeAsync(10_000);
+        leave();
+        expect(send).toHaveBeenCalledTimes(1);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("posts nothing if the answer was taken back", () => {
+      const { win, send, leave } = leaving();
+      stopMetaPixel(win, {
+        location: { hostname: "localhost" },
+        cookie: "",
+      } as unknown as Document);
+      leave();
+      expect(send).not.toHaveBeenCalled();
+    });
   });
 
   it("sends only origin, path and fbclid: a CRM link's name, email and phone stay on the page", async () => {

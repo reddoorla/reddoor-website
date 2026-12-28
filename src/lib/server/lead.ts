@@ -2,6 +2,7 @@ import type { Cookies } from "@sveltejs/kit";
 import { isFunnelPath, type ContactField } from "$lib/consent/metaPixel";
 import { metaCookies, sendMetaEvent } from "$lib/server/metaCapi";
 import { takeLeadSlot } from "$lib/server/leadLimit";
+import { SITE_URL } from "$lib/site";
 import * as env from "$app/env/private";
 
 // Shared by the funnel's form endpoints (/api/inquiry, /api/friction-survey):
@@ -34,6 +35,22 @@ function isPrefilled(tag: unknown, field: ContactField): boolean {
   return Array.isArray(prefilled) && prefilled.includes(field);
 }
 
+// Meta keeps a click for 90 days.
+const CLICK_MAX_AGE_MS = 90 * 24 * 60 * 60 * 1000;
+
+/**
+ * When the visitor landed (`landedAt`, ms), which is when they clicked the ad if
+ * the address still carries its id. The browser's word, so a time that cannot be
+ * one is dropped and the send time stands in.
+ */
+function readLandedAt(tag: unknown): number | undefined {
+  const at = (tag as { landedAt?: unknown } | null)?.landedAt;
+  const now = Date.now();
+  return Number.isInteger(at) && (at as number) <= now && (at as number) > now - CLICK_MAX_AGE_MS
+    ? (at as number)
+    : undefined;
+}
+
 export type LeadInput = {
   tag: unknown;
   sourceUrl: string;
@@ -64,21 +81,29 @@ export type LeadInput = {
  * rejected post spends no slot. Sends nothing when any check fails; the
  * application itself is never affected. The operator accepted these in-site
  * guards; the real fix is reddoorla/reddoor-maintenance#2027.
+ *
+ * Only the live site sends one: a test application on a preview is not a Lead,
+ * whatever token the preview was given.
+ *
+ * True when every check passed, and then the browser fires its half too. It
+ * stays true when Meta could not be reached, since the browser's is then the
+ * only one Meta gets.
  */
-export async function sendLead(lead: LeadInput): Promise<void> {
+export async function sendLead(lead: LeadInput): Promise<boolean> {
   const eventId = readLeadEventId(lead.tag);
-  if (!eventId || !lead.userAgent || !lead.turnstileToken) return;
+  if (!eventId || !lead.userAgent || !lead.turnstileToken) return false;
   let source: URL;
   try {
     source = new URL(lead.sourceUrl || `${lead.url.origin}${lead.url.pathname}`);
   } catch {
-    return;
+    return false;
   }
-  if (source.origin !== lead.url.origin || !isFunnelPath(source.pathname)) return;
+  if (lead.url.origin !== SITE_URL) return false;
+  if (source.origin !== lead.url.origin || !isFunnelPath(source.pathname)) return false;
 
-  const cookies = metaCookies((n) => lead.cookies.get(n), source);
-  if (!cookies.fbp) return;
-  if (!lead.clientIp || !takeLeadSlot(lead.clientIp)) return;
+  const cookies = metaCookies((n) => lead.cookies.get(n), source, readLandedAt(lead.tag));
+  if (!cookies.fbp) return false;
+  if (!lead.clientIp || !takeLeadSlot(lead.clientIp)) return false;
 
   await sendMetaEvent(
     {
@@ -98,4 +123,5 @@ export async function sendLead(lead: LeadInput): Promise<void> {
       testEventCode: env.META_CAPI_TEST_EVENT_CODE,
     },
   );
+  return true;
 }

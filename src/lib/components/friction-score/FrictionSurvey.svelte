@@ -28,6 +28,7 @@
   import { trapFocus } from "$lib/actions/trapFocus";
   import { loadTurnstile } from "$lib/turnstile";
   import {
+    landedAt,
     prepareLead,
     readConsent,
     stillAgreed,
@@ -71,7 +72,7 @@
   let printed = $state<{ name: string; title: string; date: string } | null>(null);
   let openedAt = 0;
   let heading = $state<HTMLElement>();
-  /** The Lead tag, decided once when the gate shows (see prepareLead). */
+  /** The Lead tag, decided when the gate shows (see decideLead in InquiryModal). */
   let leadTag = $state<{ eventId: string } | null | undefined>(undefined);
 
   const statement = $derived(STATEMENTS[qIndex]);
@@ -274,7 +275,7 @@
   }
 
   function decideLead() {
-    if (leadTag !== undefined) {
+    if (leadTag) {
       leadTag = stillAgreed(
         leadTag,
         readConsent(() => localStorage),
@@ -378,8 +379,10 @@
       return;
     }
     // After the wait, during which consent may have been taken back.
-    decideLead();
+    if (leadTag) decideLead();
     const lead = leadTag;
+    /** Whether the server counted it: a screened or tokenless post is answered with success too. */
+    let counted: boolean;
     try {
       const res = await fetch("/api/friction-survey", {
         method: "POST",
@@ -399,7 +402,9 @@
           source: readSource(),
           timezone: resolveTimeZone(),
           ...(token ? { turnstileToken: token } : {}),
-          ...(lead ? { metaLead: { eventId: lead.eventId, consent: "accepted" } } : {}),
+          ...(lead
+            ? { metaLead: { eventId: lead.eventId, consent: "accepted", landedAt: landedAt() } }
+            : {}),
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -408,12 +413,13 @@
         error = data?.error ?? "Something went wrong. Please try again.";
         return;
       }
+      counted = data?.lead === true;
     } catch {
       status = "error";
       error = "Something went wrong. Please try again.";
       return;
     }
-    if (lead)
+    if (lead && counted)
       trackLead(
         window as unknown as PixelWindow,
         document,

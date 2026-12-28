@@ -131,6 +131,12 @@ test(
     await expect.poll(() => pageViews(page)).toBe(3);
     await expect.poll(() => serverEvents.length).toBe(3);
     expect(await pageViews(page)).toBe(3);
+    // Which pages, not only how many: a stray post for / or /about may land late.
+    expect(serverEvents.map((e) => new URL(String(e.event_source_url)).pathname)).toEqual([
+      "/medtech",
+      "/schedule",
+      "/not-a-fit",
+    ]);
     // One server copy per browser PageView, each with its own id.
     expect(new Set(serverEvents.map((e) => e.event_id)).size).toBe(3);
   },
@@ -188,8 +194,9 @@ test(
  * The inquiry posts the modal makes, answered in order: `statuses[0]` for the
  * email step, then the application, and the last status repeats. Turnstile is
  * aborted, as the modal's own suite does, so the post never waits on it.
+ * `counted` is whether the server says it took the application as a Lead.
  */
-async function stubInquiryPosts(page: Page, statuses: number[] = [200]) {
+async function stubInquiryPosts(page: Page, statuses: number[] = [200], counted = true) {
   const posts: Record<string, unknown>[] = [];
   await page.route("**/challenges.cloudflare.com/**", (route) => route.abort());
   await page.route("**/api/inquiry", (route) => {
@@ -198,7 +205,11 @@ async function stubInquiryPosts(page: Page, statuses: number[] = [200]) {
     return route.fulfill({
       status,
       contentType: "application/json",
-      body: JSON.stringify(status === 200 ? { success: true } : { error: "Something went wrong." }),
+      body: JSON.stringify(
+        status === 200
+          ? { success: true, ...(posts.at(-1)?.metaLead && counted ? { lead: true } : {}) }
+          : { error: "Something went wrong." },
+      ),
     });
   });
   return posts;
@@ -223,11 +234,17 @@ async function reachContact(page: Page) {
 /** Opens the modal and submits a finished application. */
 async function submitApplication(page: Page) {
   const dialog = await reachContact(page);
+  await fillContact(page);
+  return dialog;
+}
+
+/** Fills the contact frame and submits it. */
+async function fillContact(page: Page) {
+  const dialog = page.getByRole("dialog");
   await page.locator("#inquiry-name").fill("Pat Buyer");
   await page.locator("#inquiry-phone").fill("(555) 123-4567");
   await dialog.getByRole("checkbox", { name: /I agree to receive text messages/ }).check();
   await dialog.getByRole("button", { name: "Submit Application" }).click();
-  return dialog;
 }
 
 // The disclosure under the submit button, only where the Lead will fire.
@@ -329,7 +346,9 @@ test(
 
     // Email step, then the application: the application carries the Lead tag.
     expect(posts).toHaveLength(2);
-    const metaLead = posts[1].metaLead as { eventId?: string; consent?: string } | undefined;
+    const metaLead = posts[1].metaLead as
+      { eventId?: string; consent?: string; landedAt?: number } | undefined;
+    expect(metaLead?.landedAt).toBe(await page.evaluate(() => Math.round(performance.timeOrigin)));
     expect(metaLead?.consent).toBe("accepted");
     expect(metaLead?.eventId).toBeTruthy();
     await expect.poll(() => leadCalls(page)).toHaveLength(1);
@@ -351,6 +370,87 @@ test(
     await expect(dialog.getByRole("alert")).toBeVisible();
     expect(posts).toHaveLength(2);
     expect(await leadCalls(page)).toEqual([]);
+  },
+);
+
+test(
+  "an application the server does not count as a Lead fires none",
+  { tag: "@smoke" },
+  async ({ page }) => {
+    await watchFacebook(page);
+    const posts = await stubInquiryPosts(page, [200], false);
+    await gotoHydrated(page, "/medtech");
+    await consentBar(page).getByRole("button", { name: "Accept" }).click();
+    await expect(consentBar(page)).toBeHidden();
+
+    await submitApplication(page);
+    await expect(page).toHaveURL(/\/schedule$/);
+    expect(posts.at(-1)).toHaveProperty("metaLead");
+    expect(await leadCalls(page)).toEqual([]);
+  },
+);
+
+test(
+  "consent given after the form was closed at its last step counts from the next opening",
+  { tag: "@smoke" },
+  async ({ page }) => {
+    await watchFacebook(page);
+    const posts = await stubInquiryPosts(page);
+    await gotoHydrated(page, "/medtech");
+    const dialog = await reachContact(page);
+    await expect(dialog.getByText(DISCLOSURE)).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await consentBar(page).getByRole("button", { name: "Accept" }).click();
+
+    await page.locator('a[href$="#inquire"]').first().click();
+    await expect(dialog.getByText(DISCLOSURE)).toBeVisible();
+    await fillContact(page);
+    await expect(page).toHaveURL(/\/schedule$/);
+    const { eventId } = posts.at(-1)?.metaLead as { eventId: string };
+    await expect.poll(() => leadCalls(page)).toEqual([["track", "Lead", {}, { eventID: eventId }]]);
+  },
+);
+
+test(
+  "consent given in another tab while the last step is open sends no Lead without the notice",
+  { tag: "@smoke" },
+  async ({ page }) => {
+    await watchFacebook(page);
+    const posts = await stubInquiryPosts(page);
+    await gotoHydrated(page, "/medtech");
+    const dialog = await reachContact(page);
+    await page.evaluate(() => localStorage.setItem("cookieConsent", "true"));
+    await expect(dialog.getByText(DISCLOSURE)).toHaveCount(0);
+    await fillContact(page);
+    await expect(page).toHaveURL(/\/schedule$/);
+    expect(posts.at(-1)).toMatchObject({ name: "Pat Buyer" });
+    expect(posts.at(-1)).not.toHaveProperty("metaLead");
+  },
+);
+
+test(
+  "two applications from one page are two Leads, each with its own id",
+  { tag: "@smoke" },
+  async ({ page }) => {
+    await watchFacebook(page);
+    await stubInquiryPosts(page);
+    await gotoHydrated(page, "/medtech");
+    await consentBar(page).getByRole("button", { name: "Accept" }).click();
+    await expect(consentBar(page)).toBeHidden();
+
+    // Hold what the way to /schedule loads, so this page, and the form in it, stays.
+    await page.route(
+      (url) => /schedule/i.test(url.pathname) && !url.pathname.startsWith("/api/"),
+      () => {},
+    );
+    for (const count of [1, 2]) {
+      const dialog = await submitApplication(page);
+      await expect(dialog).toBeHidden();
+      await expect.poll(() => leadCalls(page)).toHaveLength(count);
+      expect(new URL(page.url()).pathname).toBe("/medtech");
+    }
+    const ids = (await leadCalls(page)).map((c) => (c[3] as { eventID: string }).eventID);
+    expect(new Set(ids).size).toBe(2);
   },
 );
 
@@ -577,6 +677,53 @@ test(
   },
 );
 
+/** Answers the survey's 18 statements, up to the form in front of the score. */
+async function reachSurveyForm(page: Page) {
+  const cta = page.getByRole("link", { name: "Get My Friction Score" }).first();
+  await cta.click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Get Started" }).click();
+  for (let i = 1; i <= 18; i++) {
+    await expect(
+      dialog.getByRole("heading", { name: new RegExp(`Statement ${i} of 18`) }),
+    ).toBeVisible();
+    await dialog.getByRole("radio", { name: /^1 / }).check();
+    await dialog.getByRole("button", { name: i < 18 ? "Next Question" : "Finish" }).click();
+  }
+  return { cta, dialog };
+}
+
+async function fillSurveyForm(page: Page) {
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("First name").fill("Ada");
+  await dialog.getByLabel("Email").fill("ada@example.com");
+  await dialog.getByLabel("Company", { exact: false }).first().fill("Lovelace Medical");
+  await dialog.getByLabel("Your role").selectOption("Founder or CEO");
+  await dialog.getByRole("button", { name: "Show my Scorecard" }).click();
+}
+
+for (const counted of [true, false]) {
+  test(
+    `a finished survey ${counted ? "fires one Lead" : "the server does not count fires none"}`,
+    { tag: "@smoke" },
+    async ({ page }) => {
+      await watchFacebook(page);
+      await page.route("**/challenges.cloudflare.com/**", (route) => route.abort());
+      await page.route("**/api/friction-survey", (route) =>
+        route.fulfill({ json: { success: true, ...(counted ? { lead: true } : {}) } }),
+      );
+      await page.addInitScript(() => localStorage.setItem("cookieConsent", "true"));
+      await gotoHydrated(page, "/friction-score");
+      const { dialog } = await reachSurveyForm(page);
+      await fillSurveyForm(page);
+      await expect(
+        dialog.getByRole("heading", { name: "Your Brand Friction Scorecard" }),
+      ).toBeVisible();
+      expect(await leadCalls(page)).toHaveLength(counted ? 1 : 0);
+    },
+  );
+}
+
 test(
   "consent taken back at the survey's last step: no notice and no Lead",
   { tag: "@smoke" },
@@ -594,17 +741,7 @@ test(
     });
     await gotoHydrated(page, "/friction-score");
     await consentBar(page).getByRole("button", { name: "Accept" }).click();
-    const cta = page.getByRole("link", { name: "Get My Friction Score" }).first();
-    await cta.click();
-    const dialog = page.getByRole("dialog");
-    await dialog.getByRole("button", { name: "Get Started" }).click();
-    for (let i = 1; i <= 18; i++) {
-      await expect(
-        dialog.getByRole("heading", { name: new RegExp(`Statement ${i} of 18`) }),
-      ).toBeVisible();
-      await dialog.getByRole("radio", { name: /^1 / }).check();
-      await dialog.getByRole("button", { name: i < 18 ? "Next Question" : "Finish" }).click();
-    }
+    const { cta, dialog } = await reachSurveyForm(page);
     const notice = dialog.getByText(SURVEY_DISCLOSURE, { exact: true });
     await expect(notice).toBeVisible();
     await page.keyboard.press("Escape");
@@ -613,11 +750,7 @@ test(
     await cta.click();
     await expect(dialog).toBeVisible();
     await expect(notice).toHaveCount(0);
-    await dialog.getByLabel("First name").fill("Ada");
-    await dialog.getByLabel("Email").fill("ada@example.com");
-    await dialog.getByLabel("Company", { exact: false }).first().fill("Lovelace Medical");
-    await dialog.getByLabel("Your role").selectOption("Founder or CEO");
-    await dialog.getByRole("button", { name: "Show my Scorecard" }).click();
+    await fillSurveyForm(page);
     await expect.poll(() => posted).toBeTruthy();
     expect(posted).not.toHaveProperty("metaLead");
     expect(await leadCalls(page)).toEqual([]);

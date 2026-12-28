@@ -1,5 +1,6 @@
 import * as env from "$app/env/private";
 import { isFunnelPath } from "$lib/consent/metaPixel";
+import { takePageViewSlot } from "$lib/server/leadLimit";
 import { metaCookies, sendMetaEvent } from "$lib/server/metaCapi";
 import type { RequestHandler } from "./$types";
 
@@ -64,6 +65,10 @@ export const POST: RequestHandler = async ({ request, url, cookies, getClientAdd
   } catch {
     ip = undefined;
   }
+
+  // The address is public, and each post costs a call against the pixel's own
+  // limit at Meta. Last, so a refused post spends no slot.
+  if (ip && !takePageViewSlot(ip)) return noContent();
 
   // A PageView is not a form submission, so it carries no email or phone,
   // whatever the body holds.

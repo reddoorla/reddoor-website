@@ -12,6 +12,7 @@ const env = vi.hoisted(() => ({
 vi.mock("$app/env/private", () => env);
 
 const { POST } = await import("./+server");
+const { PAGE_VIEW_LIMIT, resetLeadLimit, takeLeadSlot } = await import("$lib/server/leadLimit");
 
 const EVENT_ID = "4f1c2a9e-7b1d-4c55-9a0e-1f2e3d4c5b6a";
 const ORIGIN = "https://reddoorla.com";
@@ -49,6 +50,7 @@ function sentEvent() {
 }
 
 beforeEach(() => {
+  resetLeadLimit();
   env.META_CAPI_ACCESS_TOKEN = "test-token";
   env.META_CAPI_TEST_EVENT_CODE = undefined;
   graph = vi.fn(async () => new Response('{"events_received":1}', { status: 200 }));
@@ -192,6 +194,13 @@ describe("POST /api/meta-event", () => {
     const ud = sentEvent().user_data;
     expect(ud).not.toHaveProperty("fbp");
     expect(ud.fbc).toBe("fb.1.1794000000000.AbCdEf");
+  });
+
+  it("stops copying one client's page views to Meta past the limit, and still answers 204", async () => {
+    for (let i = 0; i < PAGE_VIEW_LIMIT + 5; i++) expect((await call(good())).status).toBe(204);
+    expect(graph).toHaveBeenCalledTimes(PAGE_VIEW_LIMIT);
+    // Its Leads are counted apart, so a flood of page views costs none.
+    expect(takeLeadSlot("203.0.113.7")).toBe(true);
   });
 
   it("still answers 204 when Meta is down", async () => {

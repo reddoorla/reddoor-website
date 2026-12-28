@@ -3,7 +3,7 @@ import { submitToIngest, screenSubmission } from "@reddoorla/maintenance/forms";
 import { syncInquiryToCrm, syncApplicationToCrm } from "$lib/ghl/client";
 import { normalizeZone } from "$lib/schedule/timezone";
 import { DEFAULT_INQUIRY_SURVEY_ID } from "$lib/ghl/constants";
-import { questionsFor } from "$lib/ghl/questions";
+import { surveyText } from "$lib/ghl/survey-text";
 import { createClient } from "$lib/prismicio";
 import { oneLine, sendLead } from "$lib/server/lead";
 import { leadSource } from "$lib/server/lead-source";
@@ -118,14 +118,23 @@ function stepTitle(t: string): string {
   return t.trim().replace(/:$/, "").trim();
 }
 
+/** The application waits on this read, so Prismic gets this long to answer. */
+const STEPS_TIMEOUT_MS = 2_000;
+
 async function knownSteps(
   campaign: string,
   fetchFn: typeof fetch,
   cookies: Cookies,
 ): Promise<Set<string>> {
   if (!campaign) return new Set();
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    const doc = await createClient({ fetch: fetchFn, cookies }).getByUID("industry", campaign);
+    const doc = await Promise.race([
+      createClient({ fetch: fetchFn, cookies }).getByUID("industry", campaign),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error("timed out")), STEPS_TIMEOUT_MS);
+      }),
+    ]);
     const slice = doc.data.slices.find(
       (s) => s.slice_type === "text_columns" && s.variation === "iconColumns",
     ) as Extract<Content.TextColumnsSlice, { variation: "iconColumns" }> | undefined;
@@ -134,6 +143,8 @@ async function knownSteps(
     );
   } catch {
     return new Set();
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -144,7 +155,7 @@ async function knownSteps(
  * applicant, so ingest never matches it on the message; this is what it scans
  * instead, so a pitch typed into an answer is still caught as a spray.
  * Everything that came from the browser and is not the site's own text goes
- * in: free-text answers, any label or option the survey does not have (a
+ * in: free-text answers, any label or option the survey has never had (a
  * forgery), and a `step` that is not one of the page's step titles.
  */
 function visitorTextOf(
@@ -153,9 +164,7 @@ function visitorTextOf(
   answers: AnswerLine[],
   surveyId: string,
 ): string {
-  const questions = questionsFor(surveyId) ?? [];
-  const headings = new Set(questions.map((q) => q.heading));
-  const options = new Set(questions.flatMap((q) => (q.kind === "text" ? [] : q.options)));
+  const { headings, options } = surveyText(surveyId);
   const typed: string[] = step && !steps.has(stepTitle(step)) ? [step] : [];
   for (const { label, value } of answers) {
     if (label && !headings.has(label)) typed.push(label);
@@ -362,7 +371,7 @@ export const POST: RequestHandler = async ({ request, fetch, url, getClientAddre
   // It starts here, beside the CRM sync below rather than after it, and is
   // awaited at the end. Whatever happens to it, the visitor still gets success:
   // the application is in ingest already.
-  const leadSent: Promise<void> =
+  const leadSent: Promise<boolean> =
     body.testMode !== true && isApplication
       ? sendLead({
           tag: body.metaLead,
@@ -378,8 +387,9 @@ export const POST: RequestHandler = async ({ request, fetch, url, getClientAddre
           fetch,
         }).catch((err) => {
           console.error(`[inquiry] Lead not sent: ${(err as Error)?.message ?? err}`);
+          return false;
         })
-      : Promise.resolve();
+      : Promise.resolve(false);
 
   // Ingest is the source of record and holds the lead now. The CRM sync runs on
   // top of it: awaited, so a failure is logged with a real status — the browser
@@ -460,6 +470,6 @@ export const POST: RequestHandler = async ({ request, fetch, url, getClientAddre
 
   // Awaited last, so the response waits for the Lead and the CRM sync together
   // (whichever is slower), not for one after the other. It never rejects.
-  await leadSent;
-  return json({ success: true });
+  // `lead` tells the browser to fire its half of the Lead, and only then.
+  return json({ success: true, ...((await leadSent) ? { lead: true } : {}) });
 };

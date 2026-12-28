@@ -89,18 +89,20 @@ function call(
     userAgent?: string | null;
     /** The client address; null makes getClientAddress throw (no address). */
     ip?: string | null;
+    origin?: string;
   } = {},
 ) {
+  const origin = opts.origin ?? "https://reddoorla.com";
   const headers: Record<string, string> = { "content-type": "application/json" };
   if (opts.userAgent !== null) headers["user-agent"] = opts.userAgent ?? "vitest";
   const event = {
-    request: new Request("https://site.test/api/inquiry", {
+    request: new Request(`${origin}/api/inquiry`, {
       method: "POST",
       headers,
       body: JSON.stringify(body),
     }),
     fetch: graph,
-    url: new URL("https://site.test/api/inquiry"),
+    url: new URL(`${origin}/api/inquiry`),
     getClientAddress: () => {
       if (opts.ip === null) throw new Error("no client address");
       return opts.ip ?? "203.0.113.7";
@@ -350,6 +352,35 @@ describe("POST /api/inquiry", () => {
     expect((lastPayload().extra as Record<string, unknown>).visitorText).toBe("The Diagnosis");
   });
 
+  it("does not hold the lead for a Prismic read that never answers", async () => {
+    vi.useFakeTimers();
+    try {
+      getByUID.mockReturnValue(new Promise(() => {}));
+      const sent = call({ email: "a@b.com", step: "The Diagnosis", campaign: "medtech" });
+      await vi.advanceTimersByTimeAsync(3_000);
+      expect(submitToIngest).toHaveBeenCalledTimes(1);
+      expect((await sent).status).toBe(200);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("knows an option from before a copy change, which a page left open still sends", async () => {
+    await call({
+      email: "a@b.com",
+      name: "Ada",
+      answers: [
+        {
+          label:
+            "What would you expect to pay to rebrand a business and execute all the deliverables, if needed?",
+          value: "To be honest, I have no idea because I'm not sure how much these things cost.",
+        },
+      ],
+      ts: OLD_TS(),
+    });
+    expect((lastPayload().extra as Record<string, unknown>).visitorText).toBe("");
+  });
+
   it("forwards a lead whose surveyId is an Object prototype key, instead of a 500", async () => {
     for (const surveyId of ["constructor", "__proto__", "toString"]) {
       const { status } = await call({
@@ -452,7 +483,7 @@ describe("POST /api/inquiry", () => {
 describe("Meta Lead (Conversions API)", () => {
   const EVENT_ID = "4f1c2a9e-7b1d-4c55-9a0e-1f2e3d4c5b6a";
   const metaLead = { eventId: EVENT_ID, consent: "accepted" };
-  const SOURCE = "https://site.test/medtech?utm_source=x&email=a@b.c";
+  const SOURCE = "https://reddoorla.com/medtech?utm_source=x&email=a@b.c";
   const application = (over: Body = {}): Body => ({
     email: " Ann@Example.COM ",
     name: "Ann Example",
@@ -475,13 +506,14 @@ describe("Meta Lead (Conversions API)", () => {
   it("sends one Lead for a completed application, hashed, with no query in the source URL", async () => {
     const { status, json } = await lead(application());
     expect(status).toBe(200);
-    expect(json).toEqual({ success: true });
+    // Told to fire its half, under the same id.
+    expect(json).toEqual({ success: true, lead: true });
 
     const ev = sentEvent();
     expect(ev).toMatchObject({
       event_name: "Lead",
       event_id: EVENT_ID,
-      event_source_url: "https://site.test/medtech",
+      event_source_url: "https://reddoorla.com/medtech",
       action_source: "website",
     });
     expect(ev.user_data.em).toEqual([sha("ann@example.com")]);
@@ -547,9 +579,39 @@ describe("Meta Lead (Conversions API)", () => {
   });
 
   it("sends no Lead when the source is off the funnel or on another origin", async () => {
-    await lead(application({ sourceUrl: "https://site.test/boise?x=1" }));
+    await lead(application({ sourceUrl: "https://reddoorla.com/boise?x=1" }));
     await lead(application({ sourceUrl: "https://evil.test/medtech" }));
     expect(graphCalls()).toHaveLength(0);
+  });
+
+  it("sends no Lead from a deploy preview, whatever token it was given", async () => {
+    const origin = "https://deploy-preview-9--reddoorla.netlify.app";
+    const { json } = await lead(application({ sourceUrl: `${origin}/medtech` }), { origin });
+    expect(submitToIngest).toHaveBeenCalledTimes(1);
+    expect(json).toEqual({ success: true });
+    expect(graphCalls()).toHaveLength(0);
+  });
+
+  it("does not tell the browser to fire a Lead for a post the bot screen dropped", async () => {
+    const { json } = await lead(application({ botField: "filled" }));
+    expect(submitToIngest).not.toHaveBeenCalled();
+    expect(json).toEqual({ success: true });
+  });
+
+  it("dates an ad click from when the visitor landed, not when they sent the form", async () => {
+    const sourceUrl = `${SOURCE}&fbclid=Click9`;
+    const landedAt = Date.now() - 12 * 60_000;
+    await lead(application({ sourceUrl, metaLead: { ...metaLead, landedAt } }));
+    expect(sentEvent().user_data.fbc).toBe(`fb.1.${landedAt}.Click9`);
+
+    // One that cannot be a landing time falls back to now.
+    for (const bad of [Date.now() + 60_000, 5, "yesterday", null]) {
+      resetLeadLimit();
+      graph.mockClear();
+      await lead(application({ sourceUrl, metaLead: { ...metaLead, landedAt: bad } }));
+      const at = Number(sentEvent().user_data.fbc.split(".")[2]);
+      expect(Math.abs(Date.now() - at)).toBeLessThan(5_000);
+    }
   });
 
   it("sends no Lead for a test-mode submission", async () => {
@@ -562,18 +624,19 @@ describe("Meta Lead (Conversions API)", () => {
     metaEnv.META_CAPI_ACCESS_TOKEN = undefined;
     const { status, json } = await lead(application());
     expect(status).toBe(200);
-    expect(json).toEqual({ success: true });
+    expect(json).toEqual({ success: true, lead: true });
     expect(graphCalls()).toHaveLength(0);
   });
 
   it("still answers success when Graph refuses or the request throws", async () => {
     graph.mockResolvedValueOnce(new Response('{"error":{"code":1}}', { status: 500 }));
     const refused = await lead(application());
-    expect(refused).toEqual({ status: 200, json: { success: true } });
+    // The browser's half is then the only one Meta gets, so it still fires.
+    expect(refused).toEqual({ status: 200, json: { success: true, lead: true } });
 
     graph.mockRejectedValueOnce(new Error("socket hang up"));
     const thrown = await lead(application());
-    expect(thrown).toEqual({ status: 200, json: { success: true } });
+    expect(thrown).toEqual({ status: 200, json: { success: true, lead: true } });
     expect(graphCalls()).toHaveLength(2);
   });
 
@@ -703,7 +766,7 @@ describe("Meta Lead (Conversions API)", () => {
     const { status, json } = await lead(application());
     events.push("response");
     expect(status).toBe(200);
-    expect(json).toEqual({ success: true });
+    expect(json).toEqual({ success: true, lead: true });
     expect(crm.application).toHaveBeenCalledTimes(1);
     expect(graphCalls()).toHaveLength(1);
     const secondStart = Math.max(events.indexOf("crm:start"), events.indexOf("graph:start"));
@@ -741,7 +804,7 @@ describe("Meta Lead (Conversions API)", () => {
     for (let i = 0; i < 4; i++) {
       const { status, json } = await lead(application());
       expect(status).toBe(200);
-      expect(json).toEqual({ success: true });
+      expect(json).toEqual(i < 3 ? { success: true, lead: true } : { success: true });
     }
     expect(submitToIngest).toHaveBeenCalledTimes(4);
     expect(graphCalls()).toHaveLength(3);
@@ -756,7 +819,7 @@ describe("Meta Lead (Conversions API)", () => {
     for (let n = 1; n <= 4; n++) {
       const { status, json } = await lead(application(), { ip: "2001:db8::" + n });
       expect(status).toBe(200);
-      expect(json).toEqual({ success: true });
+      expect(json).toEqual(n <= 3 ? { success: true, lead: true } : { success: true });
     }
     expect(submitToIngest).toHaveBeenCalledTimes(4);
     expect(graphCalls()).toHaveLength(3);
@@ -768,7 +831,7 @@ describe("Meta Lead (Conversions API)", () => {
   it("a post that fails another check spends no slot", async () => {
     await lead(application({ metaLead: undefined }));
     await lead(application({ turnstileToken: undefined }));
-    await lead(application({ sourceUrl: "https://site.test/boise" }));
+    await lead(application({ sourceUrl: "https://reddoorla.com/boise" }));
     await lead(application(), { userAgent: null });
     await call(application());
     await call(application(), { cookies: { _fbp: "not-meta" } });
