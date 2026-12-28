@@ -173,7 +173,7 @@
           {/if}
         </p>
 
-        <form class="form" onsubmit={submit} novalidate>
+        <form class="form" onsubmit={submit} novalidate data-turnstile-exempt>
           <div>
             <label class="field-label" for="mo-email">Client email</label>
             <input
