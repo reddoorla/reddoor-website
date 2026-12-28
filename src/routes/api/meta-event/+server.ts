@@ -72,9 +72,9 @@ export const POST: RequestHandler = async ({ request, url, cookies, getClientAdd
       eventName: event_name,
       eventId: event_id,
       // Origin and path only. A CRM link lands on /schedule with the lead's
-      // name, email and phone in the query, and $lib/url/stripQueryParams
-      // removes them only after this page view has been posted; Meta must
-      // never see them. fbclid is read from the full URL above, first.
+      // name, email and phone in the query. The browser waits for them to go
+      // before it posts, but a request can hold anything; Meta must never see
+      // them. fbclid is read from the full URL above, first.
       eventSourceUrl: source.origin + source.pathname,
       ip,
       userAgent,

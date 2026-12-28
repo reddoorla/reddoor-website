@@ -9,14 +9,16 @@
  *
  * The gate is load-after-accept, the model Gallery Sonder's CookieConsent uses
  * (same storage key, PageView only): before an answer the page has no `fbq` and
- * no request to connect.facebook.net or facebook.com, and a Reject is final for
- * that browser.
+ * no request to connect.facebook.net or facebook.com. An answer stands until the
+ * visitor takes it back with "Cookie settings" in the footer (withdrawConsent).
  *
  * Two pixel defaults are switched off because they would break "PageView on the
  * funnel, nothing else":
  * - `disablePushState`: fbevents.js otherwise fires its own PageView on every
  *   history.pushState, so after one accepted funnel page every SPA navigation —
  *   to `/`, to a work page — would be tracked.
+ *   (It does not cover the Back button: a page the browser restores whole, on
+ *   the funnel or off it, still gets a PageView from fbevents.js itself.)
  * - `autoConfig`: otherwise the pixel scrapes clicks and form fields into
  *   automatic events on its own initiative.
  */
@@ -84,6 +86,66 @@ export function saveConsent(
   }
 }
 
+/** The names fbevents.js gives its cookies: the browser's id and the ad click's. */
+const META_COOKIES = ["_fbp", "_fbc"];
+
+/**
+ * Stop a pixel that is running, or about to, and delete its cookies. Before
+ * fbevents.js has run, its calls wait in a queue it replays in order, so the
+ * events are taken out and the revoke goes first. Only an Accept grants again
+ * (trackFunnelPageView). fbevents.js sets its cookies on the widest domain the
+ * browser allows, so every parent domain is tried; the browser ignores the ones
+ * that are not ours.
+ */
+export function stopMetaPixel(win: PixelWindow, doc: Pick<Document, "cookie" | "location">): void {
+  const deleteCookies = () => {
+    const labels = doc.location.hostname.split(".");
+    const domains = ["", ...labels.map((_, i) => `; domain=.${labels.slice(i).join(".")}`)];
+    for (const name of META_COOKIES)
+      for (const domain of domains) doc.cookie = `${name}=; path=/; max-age=0${domain}`;
+    try {
+      // Its own copy of the ad click's id.
+      localStorage.removeItem("multiFbc");
+    } catch {
+      // Site data is blocked, so there is none.
+    }
+  };
+  const fbq = win.fbq;
+  if (fbq && !fbq.revoked) {
+    fbq.revoked = true;
+    if (fbq.callMethod) fbq("consent", "revoke");
+    else {
+      const kept = fbq.queue.filter(([call]) => call !== "track" && call !== "consent");
+      fbq.queue = [["consent", "revoke"], ...kept];
+    }
+    // Meta's settings arrive after its script, and write the click's id again
+    // without asking.
+    void fbq.settled?.then(() => {
+      for (const wait of [0, 2_000, 10_000])
+        setTimeout(() => {
+          if (fbq.revoked) deleteCookies();
+        }, wait);
+    });
+  }
+  deleteCookies();
+}
+
+/** Take the answer back, so that the bar asks again, and stop the pixel. */
+export function withdrawConsent(
+  storage: () => Pick<Storage, "removeItem">,
+  win: PixelWindow,
+  doc: Pick<Document, "cookie" | "location">,
+): void {
+  try {
+    const s = storage();
+    s.removeItem(CONSENT_KEY);
+    s.removeItem(CONSENT_DATE_KEY);
+  } catch {
+    // Nothing could be stored, so nothing is.
+  }
+  stopMetaPixel(win, doc);
+}
+
 type FbqFn = ((...args: unknown[]) => void) & {
   callMethod?: (...args: unknown[]) => void;
   queue: unknown[][];
@@ -91,6 +153,8 @@ type FbqFn = ((...args: unknown[]) => void) & {
   loaded: boolean;
   version: string;
   disablePushState?: boolean;
+  /** Set by stopMetaPixel; a new Accept grants again. */
+  revoked?: boolean;
   /** Resolves once fbevents.js has loaded or failed (blocked, offline). */
   settled?: Promise<"load" | "error">;
 };
@@ -129,6 +193,24 @@ export function ensureMetaPixel(win: PixelWindow, doc: Document): FbqFn {
   fbq("set", "autoConfig", false, META_PIXEL_ID);
   fbq("init", META_PIXEL_ID);
   return fbq;
+}
+
+/**
+ * What a CRM link carries about its recipient. The pixel reports the page's full
+ * address, so no page view goes out while any of these is in it.
+ */
+export const CONTACT_PARAMS = [
+  "email",
+  "full_name",
+  "name",
+  "first_name",
+  "last_name",
+  "phone",
+] as const;
+
+export function hasContactParams(href: string): boolean {
+  const params = new URL(href).searchParams;
+  return CONTACT_PARAMS.some((k) => params.has(k));
 }
 
 /** What the browser posts to /api/meta-event for the Conversions API copy. */
@@ -182,6 +264,13 @@ export function trackFunnelPageView(
   if (consent !== "accepted") return;
   const eventId = newEventId();
   const fbq = ensureMetaPixel(win, doc);
+  if (fbq.revoked) {
+    fbq.revoked = false;
+    // A revoke at the head of a queue not yet replayed would hold up everything
+    // behind it, the grant included, so there it is taken out instead.
+    if (fbq.callMethod) fbq("consent", "grant");
+    else fbq.queue = fbq.queue.filter(([call]) => call !== "consent");
+  }
   fbq("track", "PageView", {}, { eventID: eventId });
   // Meta gets origin and path; the click id is the one query value the server
   // needs (for fbc). A CRM link's name, email and phone never leave the page.
@@ -194,7 +283,10 @@ export function trackFunnelPageView(
       here.origin + here.pathname + (fbclid ? `?fbclid=${encodeURIComponent(fbclid)}` : ""),
     consent,
   };
-  void whenCookiesWritten(doc, fbq.settled).then(() => send(body));
+  void whenCookiesWritten(doc, fbq.settled).then(() => {
+    // The answer may have been taken back during the wait.
+    if (!fbq.revoked) send(body);
+  });
 }
 
 const FBP_WAIT_STEP_MS = 100;
@@ -230,11 +322,49 @@ export function prepareLead(pathname: string, consent: Consent): { eventId: stri
 }
 
 /**
- * The browser's Lead, once the application is in. It fires for a "No" at the
- * budget gate too: a Lead is a submitted application. Measurement never breaks
- * the form, so any failure here is swallowed.
+ * A Lead tag decided earlier in the form, if the visitor still agrees now: they
+ * may have closed the form and taken their answer back since.
  */
-export function trackLead(win: PixelWindow, doc: Document, eventId: string): void {
+export function stillAgreed<T>(tag: T, consent: Consent): T | null {
+  return consent === "accepted" ? tag : null;
+}
+
+/** A contact detail that Meta matches on. */
+export type ContactField = "email" | "phone";
+
+/**
+ * Which details are still the ones a link filled in. Our follow-up links carry
+ * the recipient's, and a forwarded one is opened by somebody else, so Meta gets
+ * only what this visitor typed (the operator, 2026-12-26, #356).
+ */
+export function untouchedPrefill(
+  link: Partial<Record<ContactField, string>>,
+  now: Record<ContactField, string>,
+): ContactField[] {
+  const same = {
+    email: (v: string) => v.trim().toLowerCase(),
+    // With or without the country code, as Meta's copy is normalised.
+    phone: (v: string) => v.replace(/\D/g, "").replace(/^1(?=\d{10}$)/, ""),
+  };
+  return (["email", "phone"] as const).filter((f) => {
+    const filled = same[f](link[f] ?? "");
+    return filled !== "" && filled === same[f](now[f]);
+  });
+}
+
+/**
+ * The browser's Lead, once the application is in. It fires for a "No" at the
+ * budget gate too: a Lead is a submitted application. `consent` is the answer as
+ * it stands now, since the visitor may have taken it back while the post was on
+ * its way. Measurement never breaks the form, so any failure here is swallowed.
+ */
+export function trackLead(
+  win: PixelWindow,
+  doc: Document,
+  eventId: string,
+  consent: Consent,
+): void {
+  if (consent !== "accepted" || win.fbq?.revoked) return;
   try {
     const fbq = ensureMetaPixel(win, doc);
     fbq("track", "Lead", {}, { eventID: eventId });

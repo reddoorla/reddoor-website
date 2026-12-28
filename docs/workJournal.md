@@ -3133,3 +3133,21 @@ Usage: see ledger, session_013FT5PFASzLWbUZvrQNjpcn
 **Left as it is:** after a booking the site now waits at most 1.5 seconds on the CRM for the call's length (#287). The other booking steps keep 6 seconds each, so a CRM slow at every step can still pass Netlify's limit.
 
 Usage: see ledger, session_013FT5PEN8gHuey82fd5PdkM
+
+## 2026-12-28 — The Meta tracker: an answer that can be taken back, and a notice that names everything (#517)
+
+**A cookie answer was for good.** Someone who accepted on a MedTech page had no way to change their mind (#333). The footer of those pages now has "Cookie settings". Forgetting the answer was the small part. A tracker already running has to be told to stop, Meta's two cookies have to go, and an application opened before the change of mind must not send its Lead. Review found three ways something still went to Meta afterwards: an application already on its way, a tracker script still loading, and a second open tab.
+
+**A follow-up link carried the recipient's details into the page view.** Those links open with a name, email and phone in the address, the tracker reports the whole address, and the page view was recorded before the page removed them. This is older than the change and was found in its review. Whether Meta's script ever sent one was not measured. The page view now waits for a clean address.
+
+**A forwarded link sent the wrong person's details (#356).** Whoever opened it was reported to Meta with the first recipient's email and phone. Each detail the link filled in and the visitor left alone is now left out of Meta's copy. The CRM still gets everything.
+
+**Both notices were short of the truth (#361).** They named the hashed contact details and left out the IP address, browser and cookie details. The operator chose the wording for the application form on 12-26 and for the friction survey on 12-28. The survey's names no phone, because it asks for none.
+
+**A mutation that passed.** Of the first 13, one stayed green: a page view still waiting to be posted when the answer is taken back. It has a test now.
+
+**Not fixed, noted in the code:** when the Back button restores a whole page, Meta's script sends its own page view, on pages outside the funnel too, for a visitor whose consent stands. That was read in the script, not measured.
+
+The five last pull requests of the package waited two days, reviewed and green. Auto mode refused the landing command until the operator approved it in the session that ran it.
+
+Usage: see ledger, session_013FT5PEN8gHuey82fd5PdkM and session_013FT5PGT5PugfbkZzupxtPH

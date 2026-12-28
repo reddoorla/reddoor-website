@@ -494,6 +494,21 @@ describe("Meta Lead (Conversions API)", () => {
     }
   });
 
+  // A forwarded follow-up link carries somebody else's details (#356).
+  it.each([
+    [["email", "phone"], false, false],
+    [["email"], false, true],
+    [["phone"], true, false],
+    ["email", true, true],
+  ])("leaves out what a link filled in: %j", async (prefilled, hasEmail, hasPhone) => {
+    const { status } = await lead(application({ metaLead: { ...metaLead, prefilled } }));
+    expect(status).toBe(200);
+    const { user_data } = sentEvent();
+    expect(user_data.em).toEqual(hasEmail ? [sha("ann@example.com")] : undefined);
+    expect(user_data.ph).toEqual(hasPhone ? [sha("13105550123")] : undefined);
+    expect(user_data.fbp).toBe(FBP);
+  });
+
   it("sends nothing when metaLead is absent or is not an accepted, well-formed tag", async () => {
     const bad: unknown[] = [
       undefined,
