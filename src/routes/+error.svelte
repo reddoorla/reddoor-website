@@ -45,11 +45,14 @@
   <section class="">
     <ContentWidth class="flex flex-col items-end py-24 md:py-48">
       <h1 class="sr-only">Page not found</h1>
-      <h4 class="md:w-4/5">
+      <!-- h4 and h6 for their type sizes; both are second-level under the h1. -->
+      <h4 aria-level="2" class="md:w-4/5">
         Nothing to see here...<br />Let’s get you back on track.
       </h4>
 
-      <h6 class="mt-24 w-full text-primary md:mt-48 md:w-4/5">Enjoy our most recent work</h6>
+      <h6 aria-level="2" class="mt-24 w-full text-primary md:mt-48 md:w-4/5">
+        Enjoy our most recent work
+      </h6>
       <div class="mt-12 flex w-full flex-row flex-wrap md:ml-[20%] md:w-4/5">
         {#each projects as project (project.uid)}
           <div

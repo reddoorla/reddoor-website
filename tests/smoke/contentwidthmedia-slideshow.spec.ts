@@ -7,26 +7,8 @@ import { test, expect, type Page } from "@playwright/test";
 const FIXTURE = "/dev/slideshow-fixture";
 const SECTION = '[data-slice-type="content_width_image"]';
 
-// The carousel detects reduced motion via window.matchMedia (JS), and
-// Playwright's `reducedMotion` emulation doesn't reach matchMedia in this setup.
-// Stub matchMedia directly so we can drive that code path deterministically.
-async function forceReducedMotion(page: Page, reduce: boolean) {
-  await page.addInitScript((reduce: boolean) => {
-    const real = window.matchMedia.bind(window);
-    const stub = (q: string): MediaQueryList =>
-      ({
-        matches: reduce,
-        media: q,
-        onchange: null,
-        addEventListener() {},
-        removeEventListener() {},
-        addListener() {},
-        removeListener() {},
-        dispatchEvent: () => false,
-      }) as unknown as MediaQueryList;
-    window.matchMedia = (q: string) => (q.includes("prefers-reduced-motion") ? stub(q) : real(q));
-  }, reduce);
-}
+// The suite emulates reduced motion, under which the carousel does not autoplay.
+const allowMotion = (page: Page) => page.emulateMedia({ reducedMotion: "no-preference" });
 
 // `load` fires when the document's resources are done, which says nothing about
 // whether Svelte has hydrated — and the carousel's chrome reveal is pure CSS
@@ -52,7 +34,7 @@ test.describe("ContentWidthMedia slideshow item", () => {
       }
     });
 
-    await forceReducedMotion(page, false);
+    await allowMotion(page);
     await openFixture(page);
 
     const section = page.locator(SECTION);
@@ -69,7 +51,7 @@ test.describe("ContentWidthMedia slideshow item", () => {
     "hides controls while autoplaying, reveals them on hover, keeps them once paused",
     { tag: "@nightly" },
     async ({ page }) => {
-      await forceReducedMotion(page, false); // motion allowed → autoplay runs
+      await allowMotion(page); // motion allowed → autoplay runs
       await openFixture(page);
 
       const section = page.locator(SECTION);
@@ -103,7 +85,7 @@ test.describe("ContentWidthMedia slideshow item", () => {
     "the pause control pauses the autoplay (WCAG 2.2.2)",
     { tag: "@smoke" },
     async ({ page }) => {
-      await forceReducedMotion(page, false);
+      await allowMotion(page);
       await openFixture(page);
 
       const section = page.locator(SECTION);
@@ -117,7 +99,6 @@ test.describe("ContentWidthMedia slideshow item", () => {
     "omits the pause control under reduced motion (WCAG 2.2.2)",
     { tag: "@smoke" },
     async ({ page }) => {
-      await forceReducedMotion(page, true);
       await openFixture(page);
 
       const section = page.locator(SECTION);
@@ -137,7 +118,7 @@ test.describe("ContentWidthMedia slideshow item", () => {
     test.use({ viewport: { width: 375, height: 800 } });
 
     test("hides arrows below the container threshold (auto-run, chrome-less)", async ({ page }) => {
-      await forceReducedMotion(page, false);
+      await allowMotion(page);
       await openFixture(page);
 
       const section = page.locator(SECTION);

@@ -37,6 +37,10 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
+      # Playwright serves this build beside the dev server, whichever tier runs
+      # (tests/smoke/built-server.ts).
+      - run: pnpm build
+
       - run: sudo rm -f /etc/apt/sources.list.d/google-chrome.list
       - run: pnpm exec playwright install --with-deps chromium
 
