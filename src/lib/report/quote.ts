@@ -12,15 +12,47 @@
  * still survives being checked against the answer.
  */
 export function displayQuote(text: string): string {
-  const unemphasised = text
-    .replace(/(\*\*|__)(?=\S)([\s\S]+?)(?<=\S)\1/g, "$2")
-    .replace(/(?<!\S)\*(?=\S)([^*\n]+?)(?<=\S)\*(?!\S)/g, "$1")
+  return nested(
+    text
+      .replace(/(\*\*|__)(?=\S)([\s\S]+?)(?<=\S)\1/g, "$2")
+      // A quote cut inside the emphasis has one end of the pair: "Rating:** 4.2".
+      .replace(/\*\*(?=\S)|(?<=\S)\*\*/g, "")
+      .replace(/(?<![\w*])\*(?=\S)([^*\n]+?)(?<=\S)\*(?![\w*])/g, "$1")
+      .replace(/(?<!\w)_(?=\S)([^_\n]+?)(?<=\S)_(?!\w)/g, "$1")
+      .replace(/`+([^`\n]+)`+/g, "$1")
+      .trim(),
+  );
+}
+
+/**
+ * The quote marks inside a quote. The page wraps every quote in its own marks,
+ * so one that starts or ends with a mark printed doubled: `""Northwind
+ * Creative" isn't a single…"`. A pair around the whole quote goes; otherwise
+ * inner pairs become single marks, and a mark with no partner at either end
+ * goes. A quote with marks only in its middle is left as it is.
+ */
+function nested(text: string): string {
+  if (!/^["“”]|["“”]$/.test(text)) return text;
+  // Which mark closes which. A straight mark opens after a space or a bracket.
+  const open: number[] = [];
+  const pairs: [number, number][] = [];
+  for (const m of text.matchAll(/["“”]/g)) {
+    const i = m.index;
+    const opens = m[0] === "“" || (m[0] === '"' && /^$|[\s([—–-]/.test(text.charAt(i - 1)));
+    if (opens) open.push(i);
+    else if (open.length > 0) pairs.push([open.pop()!, i]);
+  }
+  const last = text.length - 1;
+  if (pairs.some(([a, b]) => a === 0 && b === last)) return nested(text.slice(1, -1).trim());
+  const chars = text.split("");
+  for (const [a, b] of pairs) {
+    chars[a] = "‘";
+    chars[b] = "’";
+  }
+  return chars
+    .join("")
+    .replace(/^["“”]|["“”]$/g, "")
     .trim();
-  // The page wraps every quote in its own marks, so a quote that arrives
-  // already wrapped printed doubled: ""with $2 million in revenue"". One
-  // outer pair goes; a quote mark inside the sentence is content and stays.
-  const wrapped = unemphasised.match(/^["“]([\s\S]*)["”]$/);
-  return wrapped && !/["“”]/.test(wrapped[1] ?? "") ? (wrapped[1] ?? "").trim() : unemphasised;
 }
 
 /**

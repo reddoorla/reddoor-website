@@ -1,4 +1,5 @@
 import type { AuditReport, Override, OverrideMap } from "./fetch";
+import { HEALTH_FIXES } from "./narrative";
 import { statementIdentity } from "./quote";
 
 export type { Override, OverrideMap };
@@ -143,6 +144,48 @@ function hiddenRows(
 
 const ACCURACY_LIST = "accuracy.data.assertions";
 
+const SOURCES_LIST = "accuracy.data.sources";
+
+const domainKey = (d: unknown): string =>
+  String(d)
+    .toLowerCase()
+    .replace(/^www\./, "");
+
+/**
+ * The report with these domains gone from every list of what an answer about
+ * the business read: beside each statement, and under each branded answer. The
+ * buyer searches keep theirs: that is the count of who was cited, a separate
+ * measurement.
+ */
+function withoutSources(report: AuditReport, gone: Set<string>): AuditReport {
+  const keep = (list: string[]) => list.filter((d) => !gone.has(domainKey(d)));
+  const each =
+    (fn: (row: Record<string, unknown>) => Record<string, unknown>) => (rows: unknown) =>
+      Array.isArray(rows)
+        ? rows.map((r) => (r !== null && typeof r === "object" ? fn(r as never) : r))
+        : rows;
+  const out = writeAt(
+    report,
+    ["accuracy", "data", "assertions"],
+    each((row) => {
+      if (!Array.isArray(row.sourceDomains)) return row;
+      const left = keep(row.sourceDomains as string[]);
+      const emptied = left.length === 0 && row.sourceDomains.length > 0;
+      return { ...row, sourceDomains: left, ...(emptied ? { sourcesHidden: true } : {}) };
+    }),
+  );
+  if (!Array.isArray(getAt(out, ["probes", "data", "answers"]))) return out;
+  return writeAt(
+    out,
+    ["probes", "data", "answers"],
+    each((a) =>
+      a.kind === "branded" && Array.isArray(a.citedDomains)
+        ? { ...a, citedDomains: keep(a.citedDomains as string[]) }
+        : a,
+    ),
+  );
+}
+
 /** Has this stored accuracy row the two fields a statement is known by? */
 function sameStatementBase(row: unknown): row is { engineQuote: string; query: unknown } {
   return (
@@ -249,6 +292,30 @@ export function applyOverrides(raw: AuditReport, map: OverrideMap): AuditReport 
       node = node[seg] as Record<string | number, unknown>;
     }
     node[path[path.length - 1]!] = ov.text;
+  }
+
+  // What a hidden row leaves behind (#382), read before the rows go.
+  // A written fix keeps this renderer from writing its own for the same row.
+  // Hidden, it still must, or the fix the operator took off comes back reworded.
+  // Row keys only: the reader's page data must not hold the hidden words.
+  const hiddenFixes = hidden.lists.get("analyze.data.fixes");
+  if (hiddenFixes) {
+    const titles = [...hiddenFixes].map((i) =>
+      String(getAt(raw, ["analyze", "data", "fixes", i, "title"])),
+    );
+    const rows = Object.keys(HEALTH_FIXES).filter((k) =>
+      titles.some((t) => HEALTH_FIXES[k]!.covers.test(t)),
+    );
+    out = writeAt(out, ["analyze", "data", "hiddenFixRows"], () => rows);
+  }
+  const hiddenSources = hidden.lists.get(SOURCES_LIST);
+  if (hiddenSources) {
+    const gone = new Set(
+      [...hiddenSources].map((i) =>
+        domainKey(getAt(raw, ["accuracy", "data", "sources", i, "domain"])),
+      ),
+    );
+    out = withoutSources(out, gone);
   }
 
   // Hides last, and by index against the stored order: the text overrides

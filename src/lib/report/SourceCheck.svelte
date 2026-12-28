@@ -279,18 +279,6 @@
           changes the answer; the statements are listed above.
         </p>
       {/if}
-
-      {#if sampled}
-        <!-- Ours, not theirs. The crawl reads a capped number of pages, and the
-           sentence that stood here ("Nothing above is reported as missing from
-           your site on the strength of pages we did not read") was printed
-           beside "absent" verdicts resting on 20 of 95 pages (the audit-system
-           review, BR-07). It now says what is true: the count, against the
-           site's, and what a statement listed as absent may mean. -->
-        <p class="type-meta m-0 border-t border-light pt-6 text-muted">
-          {sourceCheckFootnote(view)}
-        </p>
-      {/if}
     {/if}
     {#if elsewhere.length}
       <!-- Visible, not collapsed. "Your site does not say this" used to be the
@@ -319,6 +307,18 @@
           {/each}
         </ul>
       </div>
+    {/if}
+
+    {#if sampled && !rerun}
+      <!-- Ours, not theirs. The crawl reads a capped number of pages, and the
+         sentence that stood here ("Nothing above is reported as missing from
+         your site on the strength of pages we did not read") was printed
+         beside "absent" verdicts resting on 20 of 95 pages (the audit-system
+         review, BR-07). It now says what is true: the count, against the
+         site's, and what a statement listed as absent may mean. -->
+      <p class="type-meta m-0 border-t border-light pt-6 text-muted">
+        {sourceCheckFootnote(view)}
+      </p>
     {/if}
   </div>
 {/if}

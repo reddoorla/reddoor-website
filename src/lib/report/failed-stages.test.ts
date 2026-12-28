@@ -20,9 +20,8 @@ import {
  * one failure a real offline run produces (the accuracy stage, in
  * `adverse-unmeasured.json`); this file covers the rest.
  *
- * SiteHealth and Standing import sibling components, which `ssr()` cannot
- * compile, so their copy is asserted through `gapClause`, the function both
- * render. GoalFit and the print sheet are rendered.
+ * Rendered through the report page and the print sheet, where a visitor meets
+ * them; the wording itself is asserted through `gapClause`.
  */
 type Raw = Record<string, unknown>;
 
@@ -48,6 +47,7 @@ const words = (html: string): string =>
     .trim();
 
 const goalFit = await ssr<{ view: ReportView }>("src/lib/report/GoalFit.svelte");
+const reportPage = await ssr<{ view: ReportView }>("src/lib/report/Report.svelte");
 const printSheet = await ssr<{ data: { report: unknown; overrides: unknown } }>(
   "src/routes/audit/[token]/print/+page.svelte",
 );
@@ -105,7 +105,7 @@ describe("which stages count as ran-and-failed", () => {
 describe("the opening clause of an empty section", () => {
   // `checks` failed too: with checks fine the viewport row exists, the health
   // list is not empty, and SiteHealth never prints this clause.
-  it("says the site-health checks ran and failed when they did", () => {
+  it("says some of the site-health checks ran and failed when the others never ran", () => {
     const view = toReportView(
       withStages("11111111", {
         checks: FAILED,
@@ -113,6 +113,15 @@ describe("the opening clause of an empty section", () => {
         basics: FAILED,
         siteChecks: undefined,
       }),
+    );
+    expect(gapClause(view, [...HEALTH], "These checks", true)).toBe(
+      "Some of these checks ran on this audit and failed before they returned a result",
+    );
+  });
+
+  it("says it of all of them when all of them failed", () => {
+    const view = toReportView(
+      withStages("11111111", Object.fromEntries(HEALTH.map((k) => [k, FAILED]))),
     );
     expect(gapClause(view, [...HEALTH], "These checks", true)).toBe(
       "These checks ran on this audit and failed before they returned a result",
@@ -146,6 +155,30 @@ describe("the opening clause of an empty section", () => {
   });
 });
 
+describe("the report page, when a stage ran and failed", () => {
+  const page = (stages: Record<string, unknown>) =>
+    words(renderText(reportPage, { view: toReportView(withStages("11111111", stages)) }));
+
+  it("says so where the visibility test and the goal check would be", () => {
+    const text = page({ probes: FAILED, goalFit: FAILED });
+    expect(text).toContain(
+      "The visibility test ran on this audit and failed before it returned a result, so there is nothing to report here.",
+    );
+    expect(text).toContain("This check ran on this audit and failed before it returned a result.");
+    // Nor does it claim the searches it did not get back.
+    expect(text).not.toContain("recorded every source it cited back");
+  });
+
+  it("leaves both out when they were skipped on purpose", () => {
+    const text = page({
+      probes: { ok: false, error: "skipped (--no-probes)" },
+      goalFit: { ok: false, error: "no goal supplied and none could be inferred" },
+    });
+    expect(text).not.toContain("The visibility test");
+    expect(text).not.toContain("This check");
+  });
+});
+
 describe("GoalFit, rendered", () => {
   it("says the goal check ran and failed", () => {
     const view = toReportView(withStages("11111111", { goalFit: FAILED }));
@@ -176,8 +209,7 @@ describe("the print sheet's 'Does it work'", () => {
     const text = printed(
       withStages("11111111", {
         checks: FAILED,
-        // What the producer writes for assets once checks has failed.
-        assets: { ok: false, error: "skipped — the checks stage failed" },
+        assets: FAILED,
         basics: FAILED,
         siteChecks: FAILED,
       }),
