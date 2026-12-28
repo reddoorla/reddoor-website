@@ -951,10 +951,8 @@ describe("a map that overrides nothing changes nothing", () => {
    * test-local helper: nothing in `src/` needs a serialiser that only a test
    * wants, and a shipped one would drift from what the page actually prints.
    *
-   * `composed:goalVerdict` is the one override key missing from it. That wrap
-   * lives inside GoalFit.svelte, and this repo's vitest config loads no Svelte
-   * plugin, so the component cannot be imported here; ssr-test-harness.ts
-   * renders it instead.
+   * `composed:goalVerdict` is the one override key missing from it, because
+   * that wrap lives inside GoalFit.svelte; report-copy.test.ts renders it.
    */
   const dump = (v: ReportView): string => {
     const headline = headlineFinding(v);

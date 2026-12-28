@@ -63,24 +63,14 @@
      turns nobody away is a pass, and passes are listed together elsewhere. -->
 {#if reach && (!reach.measured || reach.blocked.length > 0)}
   <div class="flex flex-col gap-1.5 pb-8">
-    <p
-      class="type-eyebrow m-0 {reach.measured && reach.blocked.length > 0
-        ? 'text-primary'
-        : 'text-dark'}"
-    >
+    <p class="type-eyebrow m-0 {reach.measured ? 'text-primary' : 'text-dark'}">
       What your robots.txt allows
     </p>
-    <p
-      class="type-lede m-0 {reach.measured && reach.blocked.length > 0
-        ? 'text-primary'
-        : 'text-black'}"
-    >
+    <p class="type-lede m-0 {reach.measured ? 'text-primary' : 'text-black'}">
       {#if !reach.measured}
         We could not check.
-      {:else if reach.blocked.length > 0}
-        It turns away {reach.blocked.join(", ")}.
       {:else}
-        It turns away none of the {reach.checked} AI crawlers we checked.
+        It turns away {reach.blocked.join(", ")}.
       {/if}
     </p>
     <p class="type-meta m-0 text-muted">
