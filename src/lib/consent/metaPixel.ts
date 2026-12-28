@@ -223,6 +223,7 @@ export type ServerEventBody = {
   event_name: string;
   event_id: string;
   event_source_url: string;
+  landedAt: number;
   consent: "accepted";
 };
 
@@ -286,6 +287,7 @@ export function trackFunnelPageView(
     event_id: eventId,
     event_source_url:
       here.origin + here.pathname + (fbclid ? `?fbclid=${encodeURIComponent(fbclid)}` : ""),
+    landedAt: landedAt(),
     consent,
   };
   // Once: when the cookies are there, or as the visitor leaves before that.

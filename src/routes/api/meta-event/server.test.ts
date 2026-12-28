@@ -155,6 +155,12 @@ describe("POST /api/meta-event", () => {
     expect(graph).not.toHaveBeenCalled();
   });
 
+  it("dates that click from when the visitor landed", async () => {
+    const landedAt = Date.now() - 600_000;
+    await call({ ...good(), event_source_url: `${ORIGIN}/medtech?fbclid=Click9`, landedAt });
+    expect(sentEvent().user_data.fbc).toBe(`fb.1.${landedAt}.Click9`);
+  });
+
   it("keeps the _fbc cookie when it is for the same click as the URL's fbclid", async () => {
     await call(
       { ...good(), event_source_url: `${ORIGIN}/medtech?fbclid=sameClick` },

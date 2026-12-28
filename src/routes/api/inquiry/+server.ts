@@ -155,7 +155,7 @@ async function knownSteps(
  * applicant, so ingest never matches it on the message; this is what it scans
  * instead, so a pitch typed into an answer is still caught as a spray.
  * Everything that came from the browser and is not the site's own text goes
- * in: free-text answers, any label or option the survey has never had (a
+ * in: free-text answers, any label or option not in the released list (a
  * forgery), and a `step` that is not one of the page's step titles.
  */
 function visitorTextOf(

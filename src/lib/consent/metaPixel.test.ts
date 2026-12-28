@@ -158,6 +158,7 @@ describe("the server copy of each event (Conversions API)", () => {
         event_name: "PageView",
         event_id: eventID,
         event_source_url: "https://reddoorla.com/brand-friction-audit",
+        landedAt: expect.any(Number),
         consent: "accepted",
       });
     });
@@ -284,6 +285,8 @@ describe("the server copy of each event (Conversions API)", () => {
     expect(send.mock.calls[0][0].event_source_url).toBe(
       "https://reddoorla.com/schedule?fbclid=IwAR9",
     );
+    // When the click was, for the server's fbc.
+    expect(send.mock.calls[0][0].landedAt).toBe(Math.round(performance.timeOrigin));
   });
 
   it("posts without waiting when fbevents.js is blocked: no cookie is coming", async () => {

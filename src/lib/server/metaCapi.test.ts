@@ -73,6 +73,12 @@ describe("customer data normalisation and hashing", () => {
     ["310-555-0142 ext. 22", "13105550142"],
     ["(310) 555-0142 #7", "13105550142"],
     ["310.555.0142 extension 1234", "13105550142"],
+    // Italy keeps its zero, from abroad too.
+    ["+39 (0)6 1234 5678", "390612345678"],
+    // Not a number anyone has: two joined, a note, a mistyped area code.
+    ["+1 310 555 0142 or 310 555 0143", ""],
+    ["+1 310 555 0142 ext 22 (work)", ""],
+    ["000-123-4567", ""],
   ])("reads %s as %s", async (written, digits) => {
     const { normalizePhone } = await load();
     expect(normalizePhone(written)).toBe(digits);

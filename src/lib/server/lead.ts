@@ -1,6 +1,6 @@
 import type { Cookies } from "@sveltejs/kit";
 import { isFunnelPath, type ContactField } from "$lib/consent/metaPixel";
-import { metaCookies, sendMetaEvent } from "$lib/server/metaCapi";
+import { metaCookies, readLandedAt, sendMetaEvent } from "$lib/server/metaCapi";
 import { takeLeadSlot } from "$lib/server/leadLimit";
 import { SITE_URL } from "$lib/site";
 import * as env from "$app/env/private";
@@ -33,22 +33,6 @@ export function readLeadEventId(tag: unknown): string | undefined {
 function isPrefilled(tag: unknown, field: ContactField): boolean {
   const prefilled = (tag as { prefilled?: unknown } | null)?.prefilled;
   return Array.isArray(prefilled) && prefilled.includes(field);
-}
-
-// Meta keeps a click for 90 days.
-const CLICK_MAX_AGE_MS = 90 * 24 * 60 * 60 * 1000;
-
-/**
- * When the visitor landed (`landedAt`, ms), which is when they clicked the ad if
- * the address still carries its id. The browser's word, so a time that cannot be
- * one is dropped and the send time stands in.
- */
-function readLandedAt(tag: unknown): number | undefined {
-  const at = (tag as { landedAt?: unknown } | null)?.landedAt;
-  const now = Date.now();
-  return Number.isInteger(at) && (at as number) <= now && (at as number) > now - CLICK_MAX_AGE_MS
-    ? (at as number)
-    : undefined;
 }
 
 export type LeadInput = {
@@ -85,9 +69,10 @@ export type LeadInput = {
  * Only the live site sends one: a test application on a preview is not a Lead,
  * whatever token the preview was given.
  *
- * True when every check passed, and then the browser fires its half too. It
- * stays true when Meta could not be reached, since the browser's is then the
- * only one Meta gets.
+ * True for a real application, and then the browser fires its half too. It
+ * stays true past the limit (four applicants can share an office's address) and
+ * when Meta could not be reached, since the browser's is then the only one Meta
+ * gets.
  */
 export async function sendLead(lead: LeadInput): Promise<boolean> {
   const eventId = readLeadEventId(lead.tag);
@@ -103,7 +88,8 @@ export async function sendLead(lead: LeadInput): Promise<boolean> {
 
   const cookies = metaCookies((n) => lead.cookies.get(n), source, readLandedAt(lead.tag));
   if (!cookies.fbp) return false;
-  if (!lead.clientIp || !takeLeadSlot(lead.clientIp)) return false;
+  if (!lead.clientIp) return false;
+  if (!takeLeadSlot(lead.clientIp)) return true;
 
   await sendMetaEvent(
     {

@@ -757,6 +757,29 @@ test(
   },
 );
 
+test(
+  "consent given after the survey was closed at its last step counts from the next opening",
+  { tag: "@smoke" },
+  async ({ page }) => {
+    await watchFacebook(page);
+    await page.route("**/challenges.cloudflare.com/**", (route) => route.abort());
+    await page.route("**/api/friction-survey", (route) =>
+      route.fulfill({ json: { success: true, lead: true } }),
+    );
+    await gotoHydrated(page, "/friction-score");
+    const { cta, dialog } = await reachSurveyForm(page);
+    const notice = dialog.getByText(SURVEY_DISCLOSURE, { exact: true });
+    await expect(dialog.getByLabel("First name")).toBeVisible();
+    await expect(notice).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await consentBar(page).getByRole("button", { name: "Accept" }).click();
+    await cta.click();
+    await expect(notice).toBeVisible();
+    await fillSurveyForm(page);
+    await expect.poll(() => leadCalls(page)).toHaveLength(1);
+  },
+);
+
 for (const path of ["/medtech", "/schedule", "/not-a-fit"]) {
   test(
     `${path}: a follow-up link's email, name and phone leave the address before the page view`,

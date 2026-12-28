@@ -1,10 +1,11 @@
 import { questionsFor } from "./questions";
 
 /**
- * Every heading and option the surveys have shown, old wording included. A page
- * left open across a copy change still sends the old strings, and they are the
- * site's words, not the visitor's (#322). Add to it, never replace: the test
- * beside this file fails until a new string in questions.ts is here too.
+ * Every heading and option the surveys have shown since 2026-08-20, old wording
+ * included. A page left open across a copy change still sends the old strings,
+ * and they are the site's words, not the visitor's (#322). Add to it, never
+ * replace: the test beside this file fails until a new string in questions.ts is
+ * here too.
  */
 export const RELEASED_HEADINGS: readonly string[] = [
   "What problems are you experiencing?",

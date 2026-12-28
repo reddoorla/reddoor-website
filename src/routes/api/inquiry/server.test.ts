@@ -804,7 +804,8 @@ describe("Meta Lead (Conversions API)", () => {
     for (let i = 0; i < 4; i++) {
       const { status, json } = await lead(application());
       expect(status).toBe(200);
-      expect(json).toEqual(i < 3 ? { success: true, lead: true } : { success: true });
+      // The browser still counts the fourth: it is as real as the others.
+      expect(json).toEqual({ success: true, lead: true });
     }
     expect(submitToIngest).toHaveBeenCalledTimes(4);
     expect(graphCalls()).toHaveLength(3);
@@ -819,7 +820,7 @@ describe("Meta Lead (Conversions API)", () => {
     for (let n = 1; n <= 4; n++) {
       const { status, json } = await lead(application(), { ip: "2001:db8::" + n });
       expect(status).toBe(200);
-      expect(json).toEqual(n <= 3 ? { success: true, lead: true } : { success: true });
+      expect(json).toEqual({ success: true, lead: true });
     }
     expect(submitToIngest).toHaveBeenCalledTimes(4);
     expect(graphCalls()).toHaveLength(3);

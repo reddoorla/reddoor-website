@@ -84,6 +84,22 @@ export function metaCookies(
   return { fbp: valid("_fbp"), fbc: freshFbc(valid("_fbc"), source, clickedAt) };
 }
 
+// Meta keeps a click for 90 days.
+const CLICK_MAX_AGE_MS = 90 * 24 * 60 * 60 * 1000;
+
+/**
+ * When the visitor landed (`landedAt`, ms), which is when they clicked the ad if
+ * the address still carries its id. The browser's word, so a time that cannot be
+ * one is dropped and the send time stands in.
+ */
+export function readLandedAt(tag: unknown): number | undefined {
+  const at = (tag as { landedAt?: unknown } | null)?.landedAt;
+  const now = Date.now();
+  return Number.isInteger(at) && (at as number) <= now && (at as number) > now - CLICK_MAX_AGE_MS
+    ? (at as number)
+    : undefined;
+}
+
 const sha256 = (s: string) => createHash("sha256").update(s, "utf8").digest("hex");
 
 /** Meta's `em` normalisation: trim, then lower-case. */
@@ -95,19 +111,22 @@ const EXTENSION = /\s*(?:\bext(?:ension|n)?\b\.?|ext\.?|x|#)[\s:]*\d{1,6}\s*$/i;
 /**
  * Meta's `ph` normalisation: digits only, with the country code. A number
  * written with `+` or its dialled form `00` keeps its own code, less the "(0)"
- * that is dialled only inside the country; without one, only a North American
- * number is recognisable (ten digits starting 2-9, or eleven starting 1).
+ * that is dialled only inside the country (Italy and San Marino dial it from
+ * abroad too); without one, only a North American number is recognisable (ten digits starting 2-9, or eleven starting 1).
  * Anything else is dropped (empty), because guessing hashes a wrong number:
  * "020 7946 0958" minus its 0 would read as a US number.
  */
 export function normalizePhone(raw: string): string {
   const number = raw.trim().replace(EXTENSION, "");
   const digits = number.replace(/\D/g, "");
-  if (/^\(?\+/.test(number) || digits.startsWith("00"))
-    return number
-      .replace(/\(\s*0\s*\)/, "")
-      .replace(/\D/g, "")
-      .replace(/^0+/, "");
+  if (/^\(?\+/.test(number) || digits.startsWith("00")) {
+    const keepsZero = /^0*(?:39|378)/.test(digits);
+    const full = (
+      keepsZero ? digits : number.replace(/\(\s*0\s*\)/, "").replace(/\D/g, "")
+    ).replace(/^0+/, "");
+    // No number is shorter or longer, and +1 always has ten digits after it.
+    return (full.startsWith("1") ? /^\d{11}$/ : /^\d{8,15}$/).test(full) ? full : "";
+  }
   if (/^[2-9]\d{9}$/.test(digits)) return `1${digits}`;
   if (/^1[2-9]\d{9}$/.test(digits)) return digits;
   return "";

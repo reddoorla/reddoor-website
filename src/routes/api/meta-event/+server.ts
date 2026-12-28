@@ -1,7 +1,7 @@
 import * as env from "$app/env/private";
 import { isFunnelPath } from "$lib/consent/metaPixel";
 import { takePageViewSlot } from "$lib/server/leadLimit";
-import { metaCookies, sendMetaEvent } from "$lib/server/metaCapi";
+import { metaCookies, readLandedAt, sendMetaEvent } from "$lib/server/metaCapi";
 import type { RequestHandler } from "./$types";
 
 // The server half of the MedTech funnel's Meta Pixel ($lib/consent/metaPixel).
@@ -83,7 +83,7 @@ export const POST: RequestHandler = async ({ request, url, cookies, getClientAdd
       eventSourceUrl: source.origin + source.pathname,
       ip,
       userAgent,
-      ...metaCookies((n) => cookies.get(n), source),
+      ...metaCookies((n) => cookies.get(n), source, readLandedAt(body)),
     },
     {
       fetch,
