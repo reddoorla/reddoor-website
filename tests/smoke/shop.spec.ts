@@ -102,7 +102,7 @@ test.describe("shop", { tag: "@smoke" }, () => {
     await hydrated(page);
     const header = page.locator("[data-shop-header]");
     await expect(header).toHaveAttribute("data-shop-header", "overlay");
-    await page.locator('[data-product-tile="reddoor-playing-cards"] a').first().click();
+    await page.locator('[data-product-tile="reddoor-playing-cards"]').click();
     await expect(page).toHaveURL(new RegExp(`${CARDS}$`));
     await expect(header).toHaveCount(1);
     await expect(header).toHaveAttribute("data-shop-header", "bar");
