@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { resetAlertLimit } from "$lib/server/lead-alert";
 import { resetLeadLimit } from "$lib/server/leadLimit";
 
@@ -126,7 +126,7 @@ beforeEach(() => {
   getByUID.mockReset();
   getByUID.mockRejectedValue(new Error("no such document"));
   submitToIngest.mockReset();
-  submitToIngest.mockResolvedValue({ ok: true, id: "sub_1" });
+  submitToIngest.mockResolvedValue({ ok: true, id: "sub_1", spam: false, turnstile: true });
   metaEnv.META_CAPI_ACCESS_TOKEN = "test-token";
   metaEnv.META_CAPI_TEST_EVENT_CODE = undefined;
   metaEnv.CRM_FUNNEL_ACTIVE_TOKEN = undefined;
@@ -736,6 +736,8 @@ describe("Meta Lead (Conversions API)", () => {
   // in-site guard; the real fix is reddoorla/reddoor-maintenance#2027.
   it("sends no Lead without a Turnstile token, and still answers success", async () => {
     for (const turnstileToken of [undefined, ""]) {
+      // The verdict ingest gives a post with no token on a Turnstile-required site.
+      submitToIngest.mockResolvedValueOnce({ ok: true, id: "sub_1", spam: true, turnstile: false });
       const { status, json } = await lead(application({ turnstileToken }));
       expect(status).toBe(200);
       expect(json).toEqual({ success: true });
@@ -846,6 +848,7 @@ describe("Meta Lead (Conversions API)", () => {
   // limit above any of them would spend a slot and refuse a later valid Lead.
   it("a post that fails another check spends no slot", async () => {
     await lead(application({ metaLead: undefined }));
+    submitToIngest.mockResolvedValueOnce({ ok: true, id: "sub_1", spam: true, turnstile: false });
     await lead(application({ turnstileToken: undefined }));
     await lead(application({ sourceUrl: "https://reddoorla.com/boise" }));
     await lead(application(), { userAgent: null });
@@ -965,5 +968,103 @@ describe("an inquiry that did not get all the way through", () => {
     submitToIngest.mockResolvedValue({ ok: false, status: 500, error: "boom" });
     await call(application({ testMode: true }));
     expect(alerts()).toEqual([]);
+  });
+});
+
+// The verdict central ingest gives (`spam`, `turnstile`). Only `spam: false` with
+// `turnstile: true` is a passed submission. Each other verdict is stored, and
+// nothing downstream of it runs.
+const NOT_PASSED: [string, Record<string, unknown>][] = [
+  ["spam, no token", { spam: true, turnstile: false }],
+  ["spam, token passed", { spam: true, turnstile: true }],
+  ["not spam, no token", { spam: false, turnstile: false }],
+  ["no verdict", {}],
+  ["token passed, no spam verdict", { turnstile: true }],
+];
+
+describe("a submission ingest did not pass", () => {
+  const FBP = "fb.1.1794000000000.123456789";
+  const SOURCE = "https://reddoorla.com/medtech?utm_source=x";
+  const metaLead = { eventId: "4f1c2a9e-7b1d-4c55-9a0e-1f2e3d4c5b6a", consent: "accepted" };
+  const application = (over: Body = {}): Body => ({
+    email: "ann@example.com",
+    name: "Ann Example",
+    phone: "(310) 555-0123",
+    answers: [{ label: "Problems", value: "Outdated materials" }],
+    sourceUrl: SOURCE,
+    metaLead,
+    turnstileToken: "0.tok",
+    ts: OLD_TS(),
+    ...over,
+  });
+  const step = (): Body => ({ email: "ann@example.com", step: "The Diagnosis", ts: OLD_TS() });
+  const alertTexts = () =>
+    graph.mock.calls
+      .filter(([u]) => String(u).startsWith("https://api.resend.com"))
+      .map(([, init]) => String(JSON.parse(String((init as RequestInit).body)).text));
+
+  beforeEach(() => {
+    metaEnv.CRM_FUNNEL_ACTIVE_TOKEN = "crm-token";
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it.each(NOT_PASSED)(
+    "sends no CRM call and no Lead for an application: %s",
+    async (_, verdict) => {
+      submitToIngest.mockResolvedValueOnce({ ok: true, id: "sub_1", ...verdict });
+      const { status, json } = await call(application(), { cookies: { _fbp: FBP } });
+      expect(status).toBe(200);
+      expect(json).toEqual({ success: true });
+      expect(crm.application).not.toHaveBeenCalled();
+      expect(crm.inquiry).not.toHaveBeenCalled();
+      expect(graphCalls()).toHaveLength(0);
+    },
+  );
+
+  it.each(NOT_PASSED)("sends no CRM call for a step-one capture: %s", async (_, verdict) => {
+    submitToIngest.mockResolvedValueOnce({ ok: true, id: "sub_1", ...verdict });
+    const { status, json } = await call(step(), { cookies: { _fbp: FBP } });
+    expect(status).toBe(200);
+    expect(json).toEqual({ success: true });
+    expect(crm.inquiry).not.toHaveBeenCalled();
+    expect(crm.application).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["spam, no token", { spam: true, turnstile: false }],
+    ["not spam, no token", { spam: false, turnstile: false }],
+    ["no verdict", {}],
+  ])("alerts Reddoor once when the token did not pass (%s)", async (_, verdict) => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    submitToIngest.mockResolvedValueOnce({ ok: true, id: "sub_1", ...verdict });
+    await call(application());
+    expect(alertTexts()).toHaveLength(1);
+    expect(alertTexts()[0]).toMatch(/^The spam check did not pass this inquiry/);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("not passed by ingest"));
+  });
+
+  it("alerts Reddoor for a step-one capture without a passed token", async () => {
+    submitToIngest.mockResolvedValueOnce({ ok: true, id: "sub_1", spam: true, turnstile: false });
+    await call(step());
+    expect(alertTexts()).toHaveLength(1);
+    expect(crm.inquiry).not.toHaveBeenCalled();
+  });
+
+  it("sends no alert for a spam verdict on a passed token, and still no CRM call", async () => {
+    submitToIngest.mockResolvedValueOnce({ ok: true, id: "sub_1", spam: true, turnstile: true });
+    const { status } = await call(application());
+    expect(status).toBe(200);
+    expect(alertTexts()).toEqual([]);
+    expect(crm.application).not.toHaveBeenCalled();
+  });
+
+  it("syncs the CRM for a passed application, and an alert for none", async () => {
+    const { status, json } = await call(application(), { cookies: { _fbp: FBP } });
+    expect(status).toBe(200);
+    expect(json).toEqual({ success: true, lead: true });
+    expect(crm.application).toHaveBeenCalledTimes(1);
+    expect(alertTexts()).toEqual([]);
   });
 });

@@ -5,7 +5,7 @@ import { normalizeZone } from "$lib/schedule/timezone";
 import { DEFAULT_INQUIRY_SURVEY_ID } from "$lib/ghl/constants";
 import { surveyText } from "$lib/ghl/survey-text";
 import { createClient } from "$lib/prismicio";
-import { oneLine, sendLead } from "$lib/server/lead";
+import { oneLine, passedIngest, sendLead } from "$lib/server/lead";
 import { leadSource } from "$lib/server/lead-source";
 import { alertLead } from "$lib/server/lead-alert";
 import * as env from "$app/env/private";
@@ -380,7 +380,7 @@ export const POST: RequestHandler = async ({ request, fetch, url, getClientAddre
           url,
           userAgent,
           clientIp,
-          turnstileToken,
+          passed: passedIngest(result),
           email,
           phone,
           cookies,
@@ -402,6 +402,17 @@ export const POST: RequestHandler = async ({ request, fetch, url, getClientAddre
   if (body.testMode !== true) {
     if (!env.CRM_FUNNEL_ACTIVE_TOKEN) {
       console.warn("[inquiry] CRM_FUNNEL_ACTIVE_TOKEN not set — skipping CRM sync");
+    } else if (!passedIngest(result)) {
+      // Stored, so the visitor's inquiry is not lost, but a spam or unverified
+      // post must not overwrite a CRM contact or post a note.
+      console.warn(
+        `[inquiry] not passed by ingest (spam=${result.spam}, turnstile=${result.turnstile}): no CRM sync`,
+      );
+      if (result.turnstile !== true) {
+        await alert(
+          "The spam check did not pass this inquiry, so it is in the submissions store only (look under spam too), not in the CRM. If it reads like a real person, add them by hand.",
+        );
+      }
     } else {
       const sync = isApplication
         ? await syncApplicationToCrm({

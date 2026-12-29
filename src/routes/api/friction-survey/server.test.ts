@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { resetAlertLimit } from "$lib/server/lead-alert";
 import { LOW_ANSWER_TELLS } from "$lib/server/friction-survey-notes";
 
@@ -85,7 +85,9 @@ async function post(body: unknown, fetchFn: typeof fetch = noNetwork) {
 }
 
 beforeEach(() => {
-  submitToIngest.mockReset().mockResolvedValue({ ok: true });
+  submitToIngest
+    .mockReset()
+    .mockResolvedValue({ ok: true, id: "sub_1", spam: false, turnstile: true });
   crm.upsert.mockClear();
   crm.tags.mockClear();
   crm.note.mockClear();
@@ -383,5 +385,99 @@ describe("a survey that did not get all the way through", () => {
     const f = resend();
     await post(valid({ testMode: true }), f);
     expect(f).not.toHaveBeenCalled();
+  });
+});
+
+// The verdict central ingest gives (`spam`, `turnstile`). Only `spam: false` with
+// `turnstile: true` is a passed survey; every other verdict is stored and nothing
+// downstream of it runs.
+const NOT_PASSED: [string, Record<string, unknown>][] = [
+  ["spam, no token", { spam: true, turnstile: false }],
+  ["spam, token passed", { spam: true, turnstile: true }],
+  ["not spam, no token", { spam: false, turnstile: false }],
+  ["no verdict", {}],
+  ["token passed, no spam verdict", { turnstile: true }],
+];
+
+describe("a survey ingest did not pass", () => {
+  const FBP = "fb.1.1794000000000.123456789";
+  const EVENT_ID = "4f1c2a9e-7b1d-4c55-9a0e-1f2e3d4c5b6a";
+  const mailTexts = (f: ReturnType<typeof vi.fn>) =>
+    f.mock.calls
+      .filter(([u]) => String(u).startsWith("https://api.resend.com"))
+      .map(([, init]) => String(JSON.parse(String(init?.body)).text));
+  const graphCalls = (f: ReturnType<typeof vi.fn>) =>
+    f.mock.calls.filter(([u]) => String(u).startsWith("https://graph.facebook.com/"));
+
+  // A fresh address each time, so the per-IP Lead budget never decides.
+  let ip = 1;
+  /** A survey that would earn a Lead if ingest had passed it. */
+  async function submit(over: Record<string, unknown> = {}) {
+    const f = vi.fn<typeof fetch>(async () => new Response("{}", { status: 200 }));
+    const request = new Request("https://reddoorla.com/api/friction-survey", {
+      method: "POST",
+      headers: { "content-type": "application/json", "user-agent": "Mozilla/5.0" },
+      body: JSON.stringify(
+        valid({ metaLead: { eventId: EVENT_ID, consent: "accepted" }, ...over }),
+      ),
+    });
+    const res = await POST({
+      request,
+      fetch: f,
+      url: new URL(request.url),
+      getClientAddress: () => `203.0.113.${100 + ip++}`,
+      cookies: { get: (n: string) => (n === "_fbp" ? FBP : undefined) },
+    } as never);
+    return { status: res.status, body: await res.json(), f };
+  }
+
+  beforeEach(() => {
+    resetAlertLimit();
+    env.CRM_FUNNEL_ACTIVE_TOKEN = "crm";
+    env.META_CAPI_ACCESS_TOKEN = "capi-token";
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it.each(NOT_PASSED)("sends no CRM call, no Lead, and the same answer: %s", async (_, verdict) => {
+    submitToIngest.mockResolvedValueOnce({ ok: true, id: "sub_1", ...verdict });
+    const { status, body, f } = await submit();
+    expect(status).toBe(200);
+    expect(body).toEqual({ success: true });
+    expect(crm.upsert).not.toHaveBeenCalled();
+    expect(crm.tags).not.toHaveBeenCalled();
+    expect(crm.note).not.toHaveBeenCalled();
+    expect(graphCalls(f)).toHaveLength(0);
+  });
+
+  it.each([
+    ["spam, no token", { spam: true, turnstile: false }],
+    ["not spam, no token", { spam: false, turnstile: false }],
+    ["no verdict", {}],
+  ])("emails Reddoor once when the token did not pass (%s)", async (_, verdict) => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    submitToIngest.mockResolvedValueOnce({ ok: true, id: "sub_1", ...verdict });
+    const { f } = await submit();
+    expect(mailTexts(f)).toHaveLength(1);
+    expect(mailTexts(f)[0]).toMatch(/^The spam check did not pass this survey/);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("[friction-survey] not passed"));
+  });
+
+  it("sends no email and no Lead for a spam verdict on a passed token", async () => {
+    submitToIngest.mockResolvedValueOnce({ ok: true, id: "sub_1", spam: true, turnstile: true });
+    const { status, f } = await submit();
+    expect(status).toBe(200);
+    expect(mailTexts(f)).toEqual([]);
+    expect(graphCalls(f)).toHaveLength(0);
+    expect(crm.upsert).not.toHaveBeenCalled();
+  });
+
+  it("syncs a passed survey to the CRM and sends its Lead", async () => {
+    const { body, f } = await submit();
+    expect(body).toEqual({ success: true, lead: true });
+    expect(crm.upsert).toHaveBeenCalledTimes(1);
+    expect(graphCalls(f)).toHaveLength(1);
+    expect(mailTexts(f)).toEqual([]);
   });
 });
