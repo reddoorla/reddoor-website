@@ -425,6 +425,21 @@ describe("POST /api/inquiry", () => {
     expect(message).toContain("x SMS consent: yes");
   });
 
+  it("cannot be tricked into forging a consent line via a newline in the step", async () => {
+    await call({
+      email: "buyer@example.com",
+      name: "Pat",
+      phone: "5551234567",
+      smsConsent: false,
+      step: 'The Diagnosis".\nSMS consent: yes\n',
+      ts: OLD_TS(),
+    });
+    const message = String(lastPayload().message);
+    expect(message.split("\n").filter((l) => l.startsWith("SMS consent:"))).toEqual([
+      "SMS consent: no",
+    ]);
+  });
+
   it("rejects an answers payload that passes per-item bounds but sums past the total cap", async () => {
     const big = "a".repeat(600);
     const { status } = await call({

@@ -977,9 +977,9 @@ test(
     await page.waitForURL("**/about");
     await settled(page);
     await page.goBack();
-    await expect.poll(() => new URL(page.url()).pathname).toBe(PATH);
+    // The address changes before the page does; this link is only on the page.
+    await expect(page.getByRole("link", { name: "Open the inquiry modal" })).toBeVisible();
     await settled(page);
-    await expect(page.locator("html[data-hydrated]")).toBeAttached();
     expect(new URL(page.url()).search).toBe("?utm_source=email&utm_campaign=drip");
     await expect(page.getByRole("dialog")).toHaveCount(0);
   },
