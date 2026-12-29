@@ -24,8 +24,13 @@ import { replaceState } from "$app/navigation";
  * The native History API works from anywhere, but SvelteKit warns that it
  * "will conflict with the router" — and it is right to: `page.url` keeps the
  * params the address bar no longer shows. So the router's own call is tried
- * first, and the native one is the fallback for the case where it still is not
- * ready. Getting the params out of the URL matters more than which API does it.
+ * first. When the router is not ready on the first try, the params come out of
+ * the address at once with the native API, so nothing a visitor clicks in the
+ * next few hundred milliseconds can leave them in the entry behind it. The
+ * router's call is then retried on the same schedule, but only while the
+ * address is still the one we wrote: `page.url` catches up, and a visitor who
+ * has moved on is left where they are. Getting the params out of the URL
+ * matters more than which API does it.
  *
  * You will see that warning in `vite dev` and in the smoke run, on the loads
  * where the retries run out. It does not ship: the monkeypatch that produces it
@@ -44,23 +49,32 @@ export function stripQueryParams(keys: readonly string[]): void {
   // case keeps `page.url` truthful.
   const RETRY_MS = [0, 20, 100, 300];
 
+  // The clean path this caller writes, and the full address it last left behind.
+  let next: string | undefined;
+  let written: string | undefined;
+
   const attempt = (i: number) => {
     setTimeout(() => {
-      // The URL can have moved on in the meantime — a click, a redirect — and
-      // rewriting it then would drag the visitor back to a page they left.
-      if (!present()) return;
-      // From the address as it is now: another caller may have taken its own out.
-      const url = new URL(location.href);
-      for (const k of keys) url.searchParams.delete(k);
-      const next = url.pathname + url.search + url.hash;
+      if (next === undefined) {
+        // The URL can have moved on in the meantime — a click, a redirect — and
+        // rewriting it then would drag the visitor back to a page they left.
+        if (!present()) return;
+        // From the address as it is now: another caller may have taken its own out.
+        const url = new URL(location.href);
+        for (const k of keys) url.searchParams.delete(k);
+        next = url.pathname + url.search + url.hash;
+      } else if (location.href !== written) {
+        // The visitor has moved on since we cleaned the address: leave it be.
+        return;
+      }
       try {
         replaceState(next, {});
       } catch {
-        if (i + 1 < RETRY_MS.length) return attempt(i + 1);
-        // Out of patience. The address bar matters more than the router's
-        // bookkeeping, and `page.url` holding stale params is survivable here:
-        // both callers read them once, at mount, and never consult them again.
+        // Out of the address now, not on the last attempt: a click before the
+        // router is ready must not find the params in this entry.
         history.replaceState(history.state, "", next);
+        written = location.href;
+        if (i + 1 < RETRY_MS.length) attempt(i + 1);
       }
     }, RETRY_MS[i]);
   };
