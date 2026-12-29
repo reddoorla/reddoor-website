@@ -260,7 +260,7 @@ export const POST: RequestHandler = async ({ request, fetch, url, getClientAddre
         token,
         fetch,
         email,
-        name: firstName,
+        firstName,
         timezone,
         // lead_source only. `funnel` is left alone: it holds an industry page's
         // uid, which the CRM's chase emails send people back to (/inquiry

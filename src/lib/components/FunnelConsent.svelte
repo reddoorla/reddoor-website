@@ -7,7 +7,6 @@
   import {
     CONSENT_KEY,
     CONTACT_PARAMS,
-    hasContactParams,
     isFunnelPath,
     readConsent,
     saveConsent,
@@ -51,18 +50,10 @@
   $effect(() => {
     if (ready && onFunnel && consent === "accepted") {
       void pathname;
-      const track = () =>
-        trackFunnelPageView(window as unknown as PixelWindow, document, "accepted");
-      if (!hasContactParams(location.href)) return track();
-      // A CRM link's name, email and phone leave the address a moment after the
-      // page has read them; the pixel would report them.
+      // A CRM link's name, email and phone leave the address first; the pixel
+      // would report them.
       stripQueryParams(CONTACT_PARAMS);
-      const timer = setInterval(() => {
-        if (hasContactParams(location.href)) return;
-        clearInterval(timer);
-        track();
-      }, 50);
-      return () => clearInterval(timer);
+      trackFunnelPageView(window as unknown as PixelWindow, document, "accepted");
     }
   });
 
