@@ -199,7 +199,11 @@ describe("POST /api/friction-survey", () => {
   it("tags the contact and writes the scores and low-answer notes to the CRM", async () => {
     env.CRM_FUNNEL_ACTIVE_TOKEN = "crm";
     await post(valid());
-    expect(crm.upsert.mock.calls[0][0]).toMatchObject({ email: "ada@example.com", name: "Ada" });
+    expect(crm.upsert.mock.calls[0][0]).toMatchObject({
+      email: "ada@example.com",
+      firstName: "Ada",
+    });
+    expect("name" in (crm.upsert.mock.calls[0][0] as object)).toBe(false);
     expect((crm.tags.mock.calls[0][0] as { tags: string[] }).tags).toContain(
       "brand friction survey",
     );

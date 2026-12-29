@@ -460,7 +460,7 @@
    * move GA back to load-time and this stops being sufficient.
    *
    * The strip itself lives in `$lib/url/stripQueryParams` — see there for why
-   * it defers past hydration before touching the address bar.
+   * it uses the browser's own history call.
    *
    * The RESUME (opening a dialog on the parsed address) is owned by the
    * unkeyed instance only, same as the click trigger: the chase link carries
@@ -1280,6 +1280,9 @@
     width: 100%;
     max-width: 640px; /* the board's popup width */
     max-height: calc(100vh - 40px);
+    /* 100vh is the large viewport on a phone, so with the URL bar showing the
+       card's end sits below the visible edge. dvh follows the visible one. */
+    max-height: calc(100dvh - 40px);
     overflow-y: auto;
     /* The board's card: generous padding and a soft radius. */
     padding: 46px 52px 52px;

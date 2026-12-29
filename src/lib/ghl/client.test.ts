@@ -182,6 +182,33 @@ describe("attributionLines", () => {
     expect(lines.some((l) => l.startsWith("nope"))).toBe(false);
   });
 
+  // A %0A in a utm value decodes to a real newline; the note joins these lines
+  // with "\n", so an unescaped one forges a note line.
+  it("keeps an encoded newline in a utm value or key from forging a note line", () => {
+    const lines = attributionLines(
+      "https://reddoorla.com/friction-score?utm_source=x%0ABrand%20Friction%20Survey:%2095/100&utm_x%0AForged=1",
+      "https://news.example.com/a%0ABrand%20Friction%20Survey:%2099",
+    );
+    const noteLines = lines.join("\n").split("\n");
+    expect(noteLines.some((l) => l.startsWith("Brand Friction Survey"))).toBe(false);
+    expect(noteLines.some((l) => l.startsWith("Forged"))).toBe(false);
+    expect(noteLines).toContain("utm_source: x Brand Friction Survey: 95/100");
+  });
+
+  // Both arrive in the post's body, where a newline needs no encoding.
+  it("keeps a raw newline in the landing page or the referrer from forging one", () => {
+    const lines = attributionLines(
+      "https://reddoorla.com/a\nForged: 1",
+      "https://x.test/\nForged: 2",
+    );
+    expect(
+      lines
+        .join("\n")
+        .split("\n")
+        .some((l) => l.startsWith("Forged")),
+    ).toBe(false);
+  });
+
   it("survives a malformed url and an absent referrer", () => {
     expect(attributionLines("not a url", "")).toEqual(["Landing page: not a url"]);
   });
@@ -216,6 +243,16 @@ describe("upsertCrmContact", () => {
     const { fetch, calls } = stubCrm();
     await upsertCrmContact({ token: "t", fetch, email: "a@b.co" });
     expect("tags" in calls[0].body).toBe(false);
+  });
+
+  it("sends a bare first name as firstName, never as name, so no last name is derived", async () => {
+    // A `name` with one word makes the CRM split it and blank the stored last
+    // name on a returning contact.
+    const { fetch, calls } = stubCrm();
+    await upsertCrmContact({ token: "t", fetch, email: "a@b.co", firstName: "Ada" });
+    expect(calls[0].body.firstName).toBe("Ada");
+    expect("name" in calls[0].body).toBe(false);
+    expect("lastName" in calls[0].body).toBe(false);
   });
 
   it("sends the visitor's timezone so the CRM's sends use their clock", async () => {

@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   boxWidths,
   collapseRuns,
+  dprQueryText,
+  familyNames,
   fillPolygon,
   gaussBlur,
   groundRect,
@@ -11,6 +13,7 @@ import {
   planeOf,
   project,
   scaleFont,
+  usesFont,
   wrapRuns,
   type Mat3,
   type Run,
@@ -85,6 +88,85 @@ describe("wrapRuns (greedy line breaking)", () => {
     const lines = wrapRuns([run("Prepared by ", "a"), run("Reddoor Creative.", "b")], 12, measure);
     expect(texts(lines)).toEqual(["Prepared by", "Reddoor", "Creative."]);
     expect(lines[1][0].font).toBe("b");
+  });
+
+  it("breaks after a hyphen inside a word or a code, and not after a leading one", () => {
+    expect(
+      texts(wrapRuns([run("Director, Quality-Assurance-and-Regulatory")], 20, measure)),
+    ).toEqual(["Director, Quality-", "Assurance-and-", "Regulatory"]);
+    expect(texts(wrapRuns([run("ISO-13485")], 6, measure))).toEqual(["ISO-", "13485"]);
+    // A minus sign stays with its number.
+    expect(texts(wrapRuns([run("(-5)")], 2, measure))).toEqual(["(-5)"]);
+    // A hyphen that opens the word is not a break point.
+    expect(texts(wrapRuns([run("-Foo")], 3, measure))).toEqual(["-Foo"]);
+  });
+
+  it("breaks after U+2010 and U+2013, and either side of U+2014", () => {
+    expect(texts(wrapRuns([run("Quality\u2010Assurance")], 9, measure))).toEqual([
+      "Quality\u2010",
+      "Assurance",
+    ]);
+    expect(texts(wrapRuns([run("2020\u20132021")], 6, measure))).toEqual(["2020\u2013", "2021"]);
+    expect(texts(wrapRuns([run("Director\u2014Quality")], 9, measure))).toEqual([
+      "Director\u2014",
+      "Quality",
+    ]);
+    // Before the dash too: at 8, the dash starts the second line.
+    expect(texts(wrapRuns([run("Director\u2014Quality")], 8, measure))).toEqual([
+      "Director",
+      "\u2014Quality",
+    ]);
+  });
+
+  it("breaks at a hyphen at a run boundary, keeping each run's style", () => {
+    const lines = wrapRuns([run("Quality-", "a"), run("Assurance", "b")], 10, measure);
+    expect(texts(lines)).toEqual(["Quality-", "Assurance"]);
+    expect(lines[1][0].font).toBe("b");
+  });
+
+  it("breaks between CJK characters, but never before closing punctuation or after an opening bracket", () => {
+    // One unit a character: the last line is す。, as 。 never starts a line.
+    expect(texts(wrapRuns([run("これは日本語の文章です。")], 5, measure))).toEqual([
+      "これは日本",
+      "語の文章で",
+      "す。",
+    ]);
+    expect(texts(wrapRuns([run("日本「語")], 3, measure))).toEqual(["日本", "「語"]);
+    expect(texts(wrapRuns([run("日本語。")], 3, measure))).toEqual(["日本", "語。"]);
+  });
+
+  it("keeps a repeat mark, a combining mark and a variation selector with their character", () => {
+    expect(texts(wrapRuns([run("佐々木")], 1, measure))).toEqual(["佐々", "木"]);
+    expect(texts(wrapRuns([run("か\u3099く")], 1, measure))).toEqual(["か\u3099", "く"]);
+    expect(texts(wrapRuns([run("葛\u{E0100}城")], 1, measure))).toEqual(["葛\u{E0100}", "城"]);
+  });
+
+  // Each row is what Chromium draws, one unit a character.
+  it.each([
+    ["a dash or a slash stays with the character before it", "東京-大阪", 2, ["東", "京-", "大阪"]],
+    ["", "営業部/部長", 3, ["営業", "部/部", "長"]],
+    ["a percent sign too, and it holds a letter after it", "売上100％", 3, ["売上", "100％"]],
+    ["", "50％off", 4, ["50％off"]],
+    ["currency, plus and number signs hold what follows", "約¥百万", 2, ["約", "¥百", "万"]],
+    ["", "第№一課", 2, ["第", "№一", "課"]],
+    ["half-width voicing marks", "ﾃﾞｰﾀ", 1, ["ﾃﾞ", "ｰ", "ﾀ"]],
+    ["small and long kana may start a line", "ウィスキー", 4, ["ウィスキ", "ー"]],
+    ["an ideographic space hangs past the line's end", "山田　太郎", 2, ["山田　", "太郎"]],
+    ["curly quotes break only between CJK characters", "部“田”課", 3, ["部", "“田”", "課"]],
+    ["", "a“b”c", 2, ["a“b”c"]],
+    ["", "«Société»x", 5, ["«Société»x"]],
+    ["an ellipsis, a middle dot and a typographic space", "Foo…Bar", 4, ["Foo…", "Bar"]],
+    ["", "Foo・Bar", 4, ["Foo・", "Bar"]],
+    ["", "A\u2003B", 2, ["A\u2003", "B"]],
+    ["a question mark, and a zero-width space", "foo?bar", 4, ["foo?", "bar"]],
+    ["", "foo\u200Bbar", 4, ["foo\u200B", "bar"]],
+  ])("%s: %s at %i", (_why, text, width, lines) => {
+    expect(texts(wrapRuns([run(text)], width, measure))).toEqual(lines);
+  });
+
+  it("does not break at a no-break space", () => {
+    const [r] = collapseRuns([run("Dr.\u00A0Smith")]);
+    expect(texts(wrapRuns([r], 4, measure))).toEqual(["Dr.\u00A0Smith"]);
   });
 });
 
@@ -260,5 +342,36 @@ describe("imagesSettled", () => {
     expect(await settledYet(p)).toBe(false);
     broken.dispatchEvent(new Event("error"));
     expect(await settledYet(p)).toBe(true);
+  });
+});
+
+describe("the redraw triggers", () => {
+  it("matches one device-pixel ratio in the standard and the WebKit form", () => {
+    expect(dprQueryText(2)).toBe("(resolution: 2dppx), (-webkit-device-pixel-ratio: 2)");
+    expect(dprQueryText(1.25)).toBe("(resolution: 1.25dppx), (-webkit-device-pixel-ratio: 1.25)");
+  });
+
+  it("reads a computed font-family list as the names it lists, quotes and case dropped", () => {
+    expect(familyNames(`"Inter Tight", 'Brand Serif', SANS-serif`)).toEqual([
+      "inter tight",
+      "brand serif",
+      "sans-serif",
+    ]);
+  });
+
+  it("redraws for a font load whose faces the sheet's text uses, in any quoting or case", () => {
+    const used = familyNames(`"Inter Tight", sans-serif`);
+    expect(usesFont(used, [{ family: '"Inter Tight"' }])).toBe(true);
+    expect(usesFont(used, [{ family: "inter tight" }])).toBe(true);
+    expect(usesFont(used, [{ family: "Modal Sans" }, { family: "SANS-SERIF" }])).toBe(true);
+  });
+
+  it("ignores a font load of families the sheet does not use", () => {
+    expect(usesFont(familyNames("Inter"), [{ family: "Consent Mono" }])).toBe(false);
+    expect(usesFont(familyNames("Inter"), [])).toBe(false);
+  });
+
+  it("redraws for an event with no faces listed, as before", () => {
+    expect(usesFont(familyNames("Inter"), undefined)).toBe(true);
   });
 });

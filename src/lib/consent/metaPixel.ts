@@ -213,11 +213,6 @@ export const CONTACT_PARAMS = [
   "phone",
 ] as const;
 
-export function hasContactParams(href: string): boolean {
-  const params = new URL(href).searchParams;
-  return CONTACT_PARAMS.some((k) => params.has(k));
-}
-
 /** What the browser posts to /api/meta-event for the Conversions API copy. */
 export type ServerEventBody = {
   event_name: string;

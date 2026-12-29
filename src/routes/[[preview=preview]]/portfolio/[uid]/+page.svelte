@@ -83,10 +83,10 @@
     <div class="w-full mt-12 flex flex-col md:flex-row gap-12 md:gap-0">
       <div class="w-1/5"></div>
       {#if data.relatedProjectOne}
-        <div class="w-full md:w-2/5 md:pr-2 aspect-4/3 relative">
+        <div class="grid w-full md:w-2/5 md:pr-2 aspect-4/3 relative">
           <a
             href={"/portfolio/" + (data.relatedProjectOne.uid || "")}
-            class="h-full w-full flex flex-col justify-end relative"
+            class="w-full flex flex-col justify-end relative"
           >
             <img
               src={imgixSrc(data.relatedProjectOne.data.hero.url)}
@@ -111,7 +111,12 @@
                   {mediumString(data.relatedProjectOne) || ""}
                 </p>
               </div>
-              <div class="brightness-200 hover:brightness-50 transition bump">
+              <!-- A size of its own (two lines of text). Sized from the row's height,
+                   it narrowed the text after the row was measured, and a line that
+                   wrapped then fell off the card (#500). -->
+              <div
+                class="size-15 shrink-0 self-center brightness-200 hover:brightness-50 transition bump"
+              >
                 <img src={arrowButton} alt="" class="h-full" />
               </div>
             </div>
@@ -119,10 +124,10 @@
         </div>
       {/if}
       {#if data.relatedProjectTwo}
-        <div class="w-full md:w-2/5 md:pl-2 aspect-4/3 relative">
+        <div class="grid w-full md:w-2/5 md:pl-2 aspect-4/3 relative">
           <a
             href={"/portfolio/" + data.relatedProjectTwo.uid}
-            class="h-full w-full flex flex-col justify-end relative"
+            class="w-full flex flex-col justify-end relative"
           >
             <img
               src={imgixSrc(data.relatedProjectTwo.data.hero.url)}
@@ -147,7 +152,9 @@
                   {mediumString(data.relatedProjectTwo) || ""}
                 </p>
               </div>
-              <div class="brightness-200 hover:brightness-50 transition bump">
+              <div
+                class="size-15 shrink-0 self-center brightness-200 hover:brightness-50 transition bump"
+              >
                 <img src={arrowButton} alt="" class="h-full" />
               </div>
             </div>
