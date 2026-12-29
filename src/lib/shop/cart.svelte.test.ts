@@ -65,6 +65,20 @@ describe("what a change says aloud (#410)", () => {
     expect(await second).toBe("Removed Poster. Cart, 1 item.");
   });
 
+  it("speaks a notice that comes with a saved note, and nothing for a note alone", async () => {
+    const replies = [
+      cart(2),
+      { ...cart(2), note: "x" },
+      { ...cart(1, "Shirts sold out."), note: "y" },
+    ];
+    vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ cart: replies.shift() })));
+    await cartActions.add("v", 1, "Cards");
+    await cartActions.setNote("x");
+    expect(shopCart.announcement).toBe("Added Cards. Cart, 2 items.");
+    await cartActions.setNote("y");
+    expect(shopCart.announcement).toBe("Shirts sold out. Cart, 1 item.");
+  });
+
   it("speaks the same notice again when a later change brings it again", async () => {
     const replies = [cart(2, "Shirts sold out."), cart(1, "Shirts sold out.")];
     vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ cart: replies.shift() })));

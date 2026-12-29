@@ -340,7 +340,7 @@ export class CartClient {
   }
 
   /**
-   * Leaving the site: a Checkout press still waiting for a save does not open
+   * A link off the site: a Checkout press still waiting for a save does not open
    * checkout (#415). The message stays, for a visitor who comes back (#416).
    */
   abandonPresses() {

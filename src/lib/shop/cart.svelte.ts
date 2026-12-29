@@ -141,6 +141,8 @@ export const cartActions = {
    */
   async setNote(note: string) {
     const ok = await get().setNote(note);
+    // A saved note says nothing itself; the shop's notice with it has to be heard.
+    if (shopCart.notice && shopCart.notice !== spokenNotice) announce(ok);
     if (!ok && !shopCart.drawerOpen) get().dismissError();
     return ok;
   },
@@ -169,7 +171,7 @@ export const cartActions = {
     shopCart.loadFailed = false;
     get().leavePage();
   },
-  /** On leaving the site: a Checkout press still waiting does not open checkout. */
+  /** On following a link off the site: a Checkout press still waiting does not open checkout. */
   abandonPresses: () => get().abandonPresses(),
   /** Where focus goes when the drawer closes: its opener, else its list's heading, else main. */
   returnFocus(): HTMLElement | null | undefined {

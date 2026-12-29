@@ -265,6 +265,15 @@ describe("the Shopify Storefront adapter", () => {
     expect(cart.notice).toMatch(/sold out/i);
   });
 
+  it("takes a refused add's zero-quantity line out too, so no later change reports it (#410)", async () => {
+    const { shop, calls } = adapter(rec.cartLinesAddSoldOut, rec.cartLinesRemove);
+    await expect(
+      shop.addLines(rec.CART_ID, [{ variantId: rec.VARIANT_SOLD_OUT, quantity: 1 }]),
+    ).rejects.toMatchObject({ code: "SOLD_OUT" });
+    expect(calls).toHaveLength(2);
+    expect(calls[1].variables).toEqual({ cartId: rec.CART_ID, lineIds: [rec.LINE_SOLD_OUT] });
+  });
+
   it("keeps the change when the clean-up call fails (#410)", async () => {
     const { shop } = adapter(rec.cartLinesAddSoldOut, new Response("unavailable", { status: 502 }));
     const cart = await shop.addLines(rec.CART_ID, [{ variantId: rec.VARIANT_CARDS, quantity: 1 }]);
