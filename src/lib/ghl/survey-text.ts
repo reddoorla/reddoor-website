@@ -59,6 +59,8 @@ export const RELEASED_OPTIONS: readonly string[] = [
   "$30,000 - 50,000",
   "$50,000 - 100,000",
   "$100,000 - 200,000",
+  "I don't have a budget, and I'm unsure of how much something like this costs.",
+  // Until 2026-08-20.
   "To be honest, I have no idea because I'm not sure how much these things cost.",
 ];
 

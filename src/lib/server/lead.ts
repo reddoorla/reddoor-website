@@ -69,7 +69,9 @@ export type LeadInput = {
  * Only the live site sends one: a test application on a preview is not a Lead,
  * whatever token the preview was given.
  *
- * True for a real application, and then the browser fires its half too. It
+ * True for a real application, and then the browser fires its half too. One
+ * with no `_fbp` cookie or client address gets false, and neither half is sent:
+ * a page whose pixel ran has the cookie within seconds. It
  * stays true past the limit (four applicants can share an office's address) and
  * when Meta could not be reached, since the browser's is then the only one Meta
  * gets.

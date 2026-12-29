@@ -111,8 +111,10 @@ const EXTENSION = /\s*(?:\bext(?:ension|n)?\b\.?|ext\.?|x|#)[\s:]*\d{1,6}\s*$/i;
 /**
  * Meta's `ph` normalisation: digits only, with the country code. A number
  * written with `+` or its dialled form `00` keeps its own code, less the "(0)"
- * that is dialled only inside the country (Italy and San Marino dial it from
- * abroad too); without one, only a North American number is recognisable (ten digits starting 2-9, or eleven starting 1).
+ * that is dialled only inside the country (Italian landlines and San Marino
+ * keep it from abroad; an Italian mobile, a 3 and nine digits, never had one).
+ * Without one, only a North American number is recognisable (ten digits starting
+ * 2-9, or eleven starting 1).
  * Anything else is dropped (empty), because guessing hashes a wrong number:
  * "020 7946 0958" minus its 0 would read as a US number.
  */
@@ -120,7 +122,7 @@ export function normalizePhone(raw: string): string {
   const number = raw.trim().replace(EXTENSION, "");
   const digits = number.replace(/\D/g, "");
   if (/^\(?\+/.test(number) || digits.startsWith("00")) {
-    const keepsZero = /^0*(?:39|378)/.test(digits);
+    const keepsZero = /^0*(?:39(?!03\d{9}$)|378)/.test(digits);
     const full = (
       keepsZero ? digits : number.replace(/\(\s*0\s*\)/, "").replace(/\D/g, "")
     ).replace(/^0+/, "");
