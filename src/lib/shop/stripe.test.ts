@@ -66,6 +66,17 @@ function fakeStripe(products: object = PRODUCTS_PAGE) {
 
 const KEY = "sk_test_recorded";
 
+/** A hand-made or saved Stripe cart id holding these [key, quantity] lines. */
+function cartIdWith(lines: [string, number][]) {
+  return "stripe:" + Buffer.from(JSON.stringify({ lines, note: "" })).toString("base64url");
+}
+
+/** The keys a Stripe cart id stores, in order. */
+function keysIn(cartId: string): string[] {
+  const raw = JSON.parse(Buffer.from(cartId.slice("stripe:".length), "base64url").toString("utf8"));
+  return raw.lines.map(([key]: [string, number]) => key);
+}
+
 describe("the Stripe catalogue", () => {
   it("lists active products tagged for the shop with a usable default price, oldest first, under their handles", async () => {
     const { fetch, calls } = fakeStripe();
@@ -247,6 +258,51 @@ describe("the Stripe shop's cart", () => {
     expect(added.lines[0].quantity).toBe(3);
     const removed = await after.removeLines(cart!.id, [lineId]);
     expect(removed.lines).toHaveLength(0);
+  });
+
+  it("reads a cart saved under a Price id under its Product key, and keeps it through a re-price (#436)", async () => {
+    const legacy = cartIdWith([[PRICE_CARDS, 2]]);
+    const before = createStripeAdapter({ secretKey: KEY, fetch: fakeStripe().fetch });
+    const read = await before.getCart(legacy);
+    expect(keysIn(read!.id)).toEqual(["prod_PlayingCards"]);
+    const NEW_PRICE = "price_1QcArDs2200aBcDeFgHiJkLm";
+    const repriced = {
+      ...PRODUCTS_PAGE,
+      data: PRODUCTS_PAGE.data.map((p) =>
+        p.id === "prod_PlayingCards"
+          ? { ...p, default_price: { ...p.default_price, id: NEW_PRICE, unit_amount: 2200 } }
+          : p,
+      ),
+    };
+    const after = createStripeAdapter({ secretKey: KEY, fetch: fakeStripe(repriced).fetch });
+    const cart = await after.getCart(read!.id);
+    expect(cart?.lines).toHaveLength(1);
+    expect(cart?.lines[0].quantity).toBe(2);
+    expect(cart?.lines[0].variantId).toBe(NEW_PRICE);
+  });
+
+  it("merges a cart whose two keys name one variant into one line, capped at 99 (#436)", async () => {
+    const shop = createStripeAdapter({ secretKey: KEY, fetch: fakeStripe().fetch });
+    const cart = await shop.getCart(
+      cartIdWith([
+        [PRICE_CARDS, 99],
+        ["prod_PlayingCards", 99],
+      ]),
+    );
+    expect(cart?.lines).toHaveLength(1);
+    expect(cart?.lines[0].quantity).toBe(99);
+    expect(cart?.totalQuantity).toBe(99);
+    expect(keysIn(cart!.id)).toEqual(["prod_PlayingCards"]);
+  });
+
+  it("adds into a legacy line of the same variant, not beside it (#436)", async () => {
+    const shop = createStripeAdapter({ secretKey: KEY, fetch: fakeStripe().fetch });
+    const cart = await shop.addLines(cartIdWith([[PRICE_CARDS, 2]]), [
+      { variantId: PRICE_CARDS, quantity: 1 },
+    ]);
+    expect(cart.lines).toHaveLength(1);
+    expect(cart.lines[0].quantity).toBe(3);
+    expect(keysIn(cart.id)).toEqual(["prod_PlayingCards"]);
   });
 
   it("reads the catalogue once per request, however many cart calls it makes", async () => {
