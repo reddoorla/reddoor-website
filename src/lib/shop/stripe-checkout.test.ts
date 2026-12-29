@@ -253,6 +253,25 @@ describe("the Payment Element", () => {
     expect(stripeCheckout.error).toBe("Enter a valid email.");
   });
 
+  it("drops a decline while the order is placed again", async () => {
+    let tries = 0;
+    let settle = (_: unknown) => {};
+    await started({
+      confirm: () =>
+        ++tries === 1
+          ? Promise.resolve({ type: "error", error: { message: "declined" } })
+          : new Promise((resolve) => (settle = resolve)),
+    });
+    const details = { email: "buyer@example.com", shipping: ADDRESS, billing: null };
+    await placeStripeOrder(details);
+    expect(stripeCheckout.error).toBe("declined");
+    const again = placeStripeOrder(details);
+    expect(stripeCheckout.confirming).toBe(true);
+    expect(stripeCheckout.error).toBe("");
+    settle({ type: "success" });
+    await again;
+  });
+
   it("shows Stripe's message when the payment is refused", async () => {
     await started();
     const ok = await placeStripeOrder({

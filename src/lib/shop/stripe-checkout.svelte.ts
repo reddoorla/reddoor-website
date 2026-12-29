@@ -307,7 +307,7 @@ export async function sendStripeDetails(details: CheckoutDetails): Promise<void>
 export async function placeStripeOrder(details: CheckoutDetails): Promise<boolean> {
   if (!actions || stripeCheckout.confirming) return false;
   stripeCheckout.confirming = true;
-
+  stripeCheckout.error = "";
   try {
     const shippingAddress = stripeAddress(details.shipping);
     const result = await actions.confirm({

@@ -702,8 +702,12 @@ test.describe("shop", { tag: "@smoke" }, () => {
       .getByRole("link", { name: "Edit" })
       .click();
     await expect(page).toHaveURL(/\/shop\/checkout$/);
-    await page.clock.runFor(2000);
-    await page.evaluate(() => scrollTo({ top: 300, behavior: "instant" }));
+    // Scrolled once that page's own scroll to the top is over, or it would hide a failure.
+    await expect(async () => {
+      await page.evaluate(() => scrollTo({ top: 300, behavior: "instant" }));
+      await page.clock.runFor(2000);
+      expect(await page.evaluate(() => scrollY)).toBe(300);
+    }).toPass();
     await page.goBack();
     // The address changes before the page does, so wait for the page.
     await expect(page.getByRole("region", { name: "Shipping" })).toBeAttached();
