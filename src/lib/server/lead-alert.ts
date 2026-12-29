@@ -47,11 +47,11 @@ export function heldBack(
   what: "inquiry" | "application" | "survey",
   verdict: { spam?: boolean; turnstile?: boolean },
 ): { problem: string; held: boolean } {
-  // An application's step one may have reached the CRM, which then chases a
-  // person who "didn't finish" (docs/inquiry-funnel.md) until it is told.
+  // An application's step one may already have put the person in the CRM. No tags
+  // are named here: which ones fit depends on their answers (syncApplicationToCrm).
   const byHand =
     what === "application"
-      ? 'If it reads like a real person, look them up in the CRM: step one may have added them as not finished. Add what they sent and the tag "application completed" by hand.'
+      ? "If it reads like a real person, look them up in the CRM and add what they sent by hand: step one may have added them already, as not finished."
       : "If it reads like a real person, add them to the CRM by hand.";
   if (verdict.spam === undefined || verdict.turnstile === undefined) {
     return {

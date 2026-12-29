@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { TAG_APPLICATION_COMPLETED } from "$lib/ghl/constants";
 import { HELD_ALERT_LIMIT, resetAlertLimit } from "$lib/server/lead-alert";
 import { resetLeadLimit } from "$lib/server/leadLimit";
 
@@ -1056,7 +1055,7 @@ describe("a submission ingest did not pass", () => {
     expect(alertTexts()).toHaveLength(1);
     expect(alertTexts()[0]).toMatch(says);
     // Step one may have put them in the CRM as not finished: the email says so.
-    expect(alertTexts()[0]).toContain(`the tag "${TAG_APPLICATION_COMPLETED}"`);
+    expect(alertTexts()[0]).toContain("step one may have added them already");
     expect(warn).toHaveBeenCalledWith(expect.stringContaining("not passed by ingest"));
   });
 

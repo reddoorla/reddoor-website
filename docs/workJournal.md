@@ -3170,7 +3170,7 @@ Usage: see ledger, session_013FT5PEN8gHuey82fd5PdkM and session_013FT5PGT5Pugfbk
 
 Usage: see ledger, session_013FT5PCuARhnh4y2JA4dLyz
 
-## 2026-12-29 — Thirty-three issues: the shop's edges, the certificate's line breaks, and leads that ingest refused (#528 to #535)
+## 2026-12-29 — Thirty-two issues: the shop's edges, the certificate's line breaks, and leads that ingest refused (#528 to #535)
 
 **A forged post could write in the CRM (#483).** Central ingest files a submission it does not trust as spam and still answers "ok", because a bot must not learn it was caught. This site took "ok" for "real", so the CRM record was overwritten and the Lead sent all the same. Ingest now says what it decided, and both routes act only on a submission it passed. The rest are still stored. Each held-back one emails Reddoor, and that was the review's catch: the first version said nothing about a real applicant with a verified token whose answer held an Instagram or Google Drive link, which the spam filter scores as spam. They would have been stored, chased for "not finishing", and never seen.
 
@@ -3180,9 +3180,9 @@ Usage: see ledger, session_013FT5PCuARhnh4y2JA4dLyz
 
 **The certificate now breaks lines where the browser does, nearly (#463).** The canvas knew only spaces. Copying the rules one character at a time went wrong twice in review; sorting characters by their Unicode line-break class held. Lines were compared with what Chromium draws for about 80 names, titles and companies at every width, and then break by break for 1,024 pairs of characters: 18 still differ, all at a soft hyphen or `?-`. Chromium does break before small kana and the long mark here, which the plain Unicode table forbids: CSS's normal line-break mode allows it. A wide space at the end of a nearly full line, and Thai, are still wrong and are in #525.
 
-**A test that never ran far enough to fail.** Scoping the shop nav test to the new `<nav>` (#418) used a locator that was already the link it then looked inside, and the PR was red on two heads before anyone read why. "A finished survey fires one Lead" flaked on five branches for a plainer reason: it read the count once, just after the heading appeared.
+**A test that never ran far enough to fail.** Scoping the shop nav test to the new `<nav>` (#418) used a locator that was already the link it then looked inside, and the PR was red on two heads before anyone read why. "A finished survey fires one Lead" flaked on staging and three other branches for a related reason: the heading it waited for also matched the form's own "Your Brand Friction Scorecard is ready.", which is up before the survey is sent. The first fix, waiting longer for the Lead, treated the wrong thing.
 
-**Later findings came from the fixes.** Seven pull requests took two to five review rounds each. The Back button above was one. A stock notice nobody heard with a screen reader took three tries, until two speakers racing for one reply became one that always speaks last. The worst was not a wrong fix at all: a script that broke the code on purpose, to prove a test, put the file back without the line that clears a declined card's message. The tests stayed green because none covered it. Compare the file with its commit after every such run.
+**Later findings came from the fixes.** Seven pull requests took two to five review rounds each. The Back button above was one. A stock notice that a screen reader never spoke was fixed three times, and each fix or the review of it found another way to miss it (#534). The worst was not a wrong fix at all: a script that broke the code on purpose, to prove a test, put the file back without the line that clears a declined card's message. The tests stayed green because none covered it. Compare the file with its commit after every such run.
 
 **Left open:** a failed root layout load is still kept at the CDN (#536), a refused order note blocks Checkout on the cart page (#537), and the site's own nav rows sit inside `<main>` (#538).
 
