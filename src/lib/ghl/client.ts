@@ -592,7 +592,7 @@ export async function syncApplicationToCrm(opts: {
       // either way; this is so the CRM record does too.
       ...(opts.phone.trim()
         ? [
-            `Cell as entered: ${opts.phone.trim()}${
+            `Cell as entered: ${oneLine(opts.phone)}${
               dropped
                 ? " — NOT saved to this contact; that number is already on another record"
                 : ""

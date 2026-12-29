@@ -195,6 +195,20 @@ describe("attributionLines", () => {
     expect(noteLines).toContain("utm_source: x Brand Friction Survey: 95/100");
   });
 
+  // Both arrive in the post's body, where a newline needs no encoding.
+  it("keeps a raw newline in the landing page or the referrer from forging one", () => {
+    const lines = attributionLines(
+      "https://reddoorla.com/a\nForged: 1",
+      "https://x.test/\nForged: 2",
+    );
+    expect(
+      lines
+        .join("\n")
+        .split("\n")
+        .some((l) => l.startsWith("Forged")),
+    ).toBe(false);
+  });
+
   it("survives a malformed url and an absent referrer", () => {
     expect(attributionLines("not a url", "")).toEqual(["Landing page: not a url"]);
   });

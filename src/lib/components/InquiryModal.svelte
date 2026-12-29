@@ -460,7 +460,7 @@
    * move GA back to load-time and this stops being sufficient.
    *
    * The strip itself lives in `$lib/url/stripQueryParams` — see there for why
-   * it defers past hydration before touching the address bar.
+   * it uses the browser's own history call.
    *
    * The RESUME (opening a dialog on the parsed address) is owned by the
    * unkeyed instance only, same as the click trigger: the chase link carries

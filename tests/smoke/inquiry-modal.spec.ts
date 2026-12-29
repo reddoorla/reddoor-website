@@ -795,13 +795,15 @@ test(
 // chase is that step one ALREADY succeeded — so the link must not land them on
 // the email field, and must not file their email a second time.
 
-// A bare "no calls yet" can run while a wrong POST is still on its way. So the
-// page sends a marker of its own and this waits for that: a post the page made
-// earlier has reached the stub by then and is in the list this returns.
+// A bare "no calls yet" can run before a wrong POST: the modal holds its own
+// submit for its first 2.5s, and a sent one may still be on its way. So the
+// clock (which the test installs) is run past that hold, and the page sends a
+// marker of its own: any post it made before that is in the list returned.
 async function postsSoFar(
   page: import("@playwright/test").Page,
   calls: Record<string, unknown>[],
 ): Promise<Record<string, unknown>[]> {
+  await page.clock.runFor(5_000);
   await page.evaluate(() =>
     fetch("/api/inquiry", { method: "POST", body: JSON.stringify({ marker: true }) }),
   );
@@ -813,6 +815,7 @@ const CHASE = `${PATH}?email=pat%40example.com&full_name=Pat%20Buyer&phone=(310)
 
 test("a chase link opens straight into the questions", { tag: "@smoke" }, async ({ page }) => {
   const { calls } = await stubInquiry(page);
+  await page.clock.install();
   await gotoHydrated(page, CHASE);
 
   // Open, past the email frame, and on question one.
@@ -959,6 +962,29 @@ test(
   },
 );
 
+// SvelteKit's own replaceState keeps the address the page arrived with in the
+// history entry and goes back to that, so the pop-up opened again (#421).
+test(
+  "Back to an ?inquire=1 page does not open the pop-up again",
+  { tag: "@smoke" },
+  async ({ page }) => {
+    await stubInquiry(page);
+    await gotoHydrated(page, OPEN_LINK);
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await page.locator('footer a[href="/about"]').first().click();
+    await page.waitForURL("**/about");
+    await settled(page);
+    await page.goBack();
+    await expect.poll(() => new URL(page.url()).pathname).toBe(PATH);
+    await settled(page);
+    await expect(page.locator("html[data-hydrated]")).toBeAttached();
+    expect(new URL(page.url()).search).toBe("?utm_source=email&utm_campaign=drip");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  },
+);
+
 test(
   "?inquire=1 with an unrendered merge tag still opens, empty",
   { tag: "@smoke" },
@@ -980,6 +1006,7 @@ test(
     await dialog.getByRole("button", { name: "Inquire Now" }).click();
     await posted;
     expect(calls).toHaveLength(1);
+    expect(calls[0].email).toBe("buyer@example.com");
   },
 );
 
@@ -990,6 +1017,7 @@ test(
     // The CRM variant once the merge tag renders: the chase-link resume wins,
     // unchanged, so the address is not asked for twice or filed a second time.
     const { calls } = await stubInquiry(page);
+    await page.clock.install();
     await gotoHydrated(page, `${PATH}?inquire=1&email=pat%40example.com`);
 
     await expect(page.getByRole("dialog")).toHaveCount(1);
