@@ -23,6 +23,8 @@ export const shopCart: CartState & {
   checkoutOpen: false,
   busy: false,
   error: "",
+  notice: "",
+  noteFailed: false,
   cartsReplaced: 0,
   drawerOpen: false,
   loaded: false,
@@ -46,9 +48,10 @@ let leaving = false;
 // Speaks each successful change once. An error is not repeated here: the
 // inline message beside the cart already has role="alert".
 function announce(ok: boolean, prefix = "") {
-  if (!ok || shopCart.error) return;
+  if (!ok) return;
   const n = shopCart.cart?.totalQuantity ?? 0;
-  shopCart.announcement = `${prefix}Cart, ${n} ${n === 1 ? "item" : "items"}.`;
+  const notice = shopCart.notice ? `${shopCart.notice} ` : "";
+  shopCart.announcement = `${prefix}${notice}Cart, ${n} ${n === 1 ? "item" : "items"}.`;
 }
 
 let client: CartClient | null = null;

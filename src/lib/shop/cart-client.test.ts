@@ -668,7 +668,8 @@ describe("CartClient", () => {
       const client = new CartClient({ fetch, storage });
       await client.load();
       expect(await client.adjustQuantity("a", 1)).toBe(true);
-      expect(client.state.error).toBe(notice);
+      expect(client.state.notice).toBe(notice);
+      expect(client.state.error).toBe("");
       // A notice is not a failure: checkout goes ahead.
       const visited: string[] = [];
       expect(await client.checkout((u) => visited.push(u))).toBe(true);
@@ -806,6 +807,7 @@ describe("CartClient, review round 8", () => {
     client.leavePage();
     expect(await stepping).toBe(true);
     expect(client.state.error).toBe("");
+    expect(client.state.notice).toBe("");
   });
 
   it("still shows a failure of a change made on the page the visitor is on", async () => {
@@ -870,5 +872,39 @@ describe("CartClient, review round 9", () => {
     expect(await client.checkout((u) => visited.push(u))).toBe(false);
     expect(visited).toEqual([]);
     expect(client.state.error).toBe("Yeti Mug is sold out. Please remove it to check out.");
+  });
+
+  it("publishes a note that failed to save until one saves (#409)", async () => {
+    const start = cartOf([["a", 1]], url);
+    const storage = memoryStorage({ [CART_STORAGE_KEY]: start.id });
+    const { fetch } = api(
+      { body: { cart: start, checkoutOpen: true } },
+      { status: 502, body: { error: { code: "UNAVAILABLE", message: "Down." } } },
+      { body: { cart: start, checkoutOpen: true } },
+      { body: { cart: { ...start, note: "y" }, checkoutOpen: true } },
+    );
+    const client = new CartClient({ fetch, storage });
+    await client.load();
+    expect(client.state.noteFailed).toBe(false);
+    expect(await client.setNote("x")).toBe(false);
+    expect(client.state.noteFailed).toBe(true);
+    expect(await client.setNote("y")).toBe(true);
+    expect(client.state.noteFailed).toBe(false);
+  });
+
+  it("forgets a failed note with its cart (#409)", async () => {
+    const start = cartOf([["a", 1]], url);
+    const storage = memoryStorage({ [CART_STORAGE_KEY]: start.id });
+    const { fetch } = api(
+      { body: { cart: start, checkoutOpen: true } },
+      { status: 502, body: { error: { code: "UNAVAILABLE", message: "Down." } } },
+      { body: { cart: start, checkoutOpen: true } },
+    );
+    const client = new CartClient({ fetch, storage });
+    await client.load();
+    expect(await client.setNote("x")).toBe(false);
+    expect(client.state.noteFailed).toBe(true);
+    await client.forget();
+    expect(client.state.noteFailed).toBe(false);
   });
 });

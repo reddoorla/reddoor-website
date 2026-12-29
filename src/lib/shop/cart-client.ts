@@ -14,6 +14,10 @@ export interface CartState {
   busy: boolean;
   /** A message for the visitor about the last change, or "". */
   error: string;
+  /** What the shop said about a change that went through (another line sold out), or "". */
+  notice: string;
+  /** True while a note that failed to save is still unsaved (#409). */
+  noteFailed: boolean;
   /**
    * Counts carts that expired or were replaced by a new one (review round 8):
    * a note field drawn from the cart starts over from the new cart's note.
@@ -63,6 +67,8 @@ export class CartClient {
     checkoutOpen: false,
     busy: false,
     error: "",
+    notice: "",
+    noteFailed: false,
     cartsReplaced: 0,
   };
 
@@ -120,7 +126,7 @@ export class CartClient {
     this.pending += 1;
     // A new action clears the last message; a change that fails while others
     // are queued keeps its own until the visitor acts again.
-    this.set(clears ? { busy: true, error: "" } : { busy: true });
+    this.set(clears ? { busy: true, error: "", notice: "" } : { busy: true });
     const page = this.page;
     const tagged = () => {
       this.jobPage = page;
@@ -154,7 +160,7 @@ export class CartClient {
       if (!res.ok && (code === "BAD_CART_ID" || code === "CART_NOT_FOUND") && !data.cart) {
         this.save(null);
         // A note that failed on the old cart does not follow into a new one.
-        this.unsavedNote = null;
+        this.setUnsaved(null);
         this.set({
           cart: null,
           cartsReplaced: this.state.cartsReplaced + 1,
@@ -167,7 +173,7 @@ export class CartClient {
       // The shop started a new cart because the saved one had gone: a note
       // that failed on the old one goes with it, unseen (review round 8).
       const replaced = res.ok && data.replaced === true;
-      if (replaced) this.unsavedNote = null;
+      if (replaced) this.setUnsaved(null);
       this.set({
         cart,
         cartsReplaced: this.state.cartsReplaced + (replaced ? 1 : 0),
@@ -179,8 +185,10 @@ export class CartClient {
         error: !here
           ? this.state.error
           : res.ok
-            ? (cart?.notice ?? this.state.error)
+            ? this.state.error
             : (data.error?.message ?? UNREACHABLE),
+        // A notice is not a failure, so it does not go in `error` (#410).
+        notice: !here ? this.state.notice : res.ok ? (cart?.notice ?? this.state.notice) : "",
       });
       // An upstream failure may have applied the change; a refusal that sends
       // no cart may mean the cart changed elsewhere (a line removed in another
@@ -285,12 +293,12 @@ export class CartClient {
         const cartId = this.state.cart?.id;
         if (!cartId) return null;
         if (unchanged()) {
-          this.unsavedNote = null;
+          this.setUnsaved(null);
           return null;
         }
         const ok = await this.send({ action: "note", cartId, note });
         // A note refused because the cart expired goes with that cart.
-        this.unsavedNote = ok || !this.state.cart ? null : note;
+        this.setUnsaved(ok || !this.state.cart ? null : note);
         return ok;
       },
       // Leaving the note field untouched is not a change.
@@ -300,7 +308,13 @@ export class CartClient {
 
   /** Leaving the page or the drawer: its message stays behind. */
   dismissError() {
-    if (this.state.error) this.set({ error: "" });
+    if (this.state.error || this.state.notice) this.set({ error: "", notice: "" });
+  }
+
+  /** Records the note a failed save left unsaved, and publishes whether there is one (#409). */
+  private setUnsaved(note: string | null) {
+    this.unsavedNote = note;
+    this.set({ noteFailed: note !== null });
   }
 
   /** Leaving the page: its message, and any still to come from its changes, stay behind. */
@@ -340,6 +354,7 @@ export class CartClient {
   async forget(): Promise<void> {
     await this.queue;
     this.save(null);
+    this.setUnsaved(null);
     this.set({ cart: null });
   }
 
@@ -363,7 +378,7 @@ export class CartClient {
         const cartId = this.state.cart?.id;
         if (note === null || !cartId) return null;
         const ok = await this.send({ action: "note", cartId, note });
-        if (ok) this.unsavedNote = null;
+        if (ok) this.setUnsaved(null);
         return ok;
       });
     }
