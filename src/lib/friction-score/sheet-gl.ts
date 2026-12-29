@@ -882,6 +882,33 @@ export function localScale(h: Mat3, w: number, hgt: number): number {
   return most;
 }
 
+/** The media query for one device-pixel ratio. The WebKit clause is for
+    Safari before 16, which does not parse `resolution`; a browser that
+    parses one clause of a list still matches on it. */
+export function dprQueryText(dpr: number): string {
+  return `(resolution: ${dpr}dppx), (-webkit-device-pixel-ratio: ${dpr})`;
+}
+
+const familyName = (f: string) => f.replace(/["']/g, "").trim().toLowerCase();
+
+/** The names a computed `font-family` lists, quotes and case dropped. */
+export function familyNames(list: string): string[] {
+  return list
+    .split(",")
+    .map(familyName)
+    .filter((f) => f);
+}
+
+/** Whether a font load (its `fontfaces`) brings a family in `used`. An event
+    that lists no faces counts, so the sheet redraws as it always did. */
+export function usesFont(
+  used: string[],
+  faces: readonly { family: string }[] | undefined,
+): boolean {
+  if (!faces) return true;
+  return faces.some((f) => used.includes(familyName(f.family)));
+}
+
 export interface SheetGL {
   /** Draw again from the HTML (after its props change). */
   redraw(): void;
@@ -913,15 +940,19 @@ export function mountSheetGL(
   canvas.setAttribute("aria-hidden", "true");
   canvas.dataset.sheetGl = "";
   canvas.style.cssText = "position:absolute;pointer-events:none;margin:0;";
-  const gl = canvas.getContext("webgl2", {
-    antialias: false,
-    premultipliedAlpha: true,
-    alpha: true,
-  });
-  if (!gl) return null;
+  // The context is made on the first draw with forced colours off, so a page
+  // that loads with them on makes none (and no program or texture) until then.
+  let gl: WebGL2RenderingContext | null = null;
+  const context = () =>
+    (gl ??= canvas.getContext("webgl2", {
+      antialias: false,
+      premultipliedAlpha: true,
+      alpha: true,
+    }));
+  if (!forced.matches && !context()) return null;
 
   // The shadows on the desk do not depend on the props or the size.
-  const grounds = groundTexture();
+  let grounds: ReturnType<typeof groundTexture> | null = null;
   let prog: WebGLProgram | null = null;
   let textures: (WebGLTexture | null)[] = [];
   let pending = 0;
@@ -958,6 +989,7 @@ export function mountSheetGL(
     const sw = num(getComputedStyle(sheet).width);
     const sh = num(getComputedStyle(sheet).height);
     if (forced.matches || !card || !place || !sw) return void showHtml();
+    if (!context()) return void showHtml();
     const dpr = window.devicePixelRatio || 1;
 
     // The canvas covers the turned sheet and its shadows, on whole device
@@ -979,7 +1011,7 @@ export function mountSheetGL(
       for (const v of [0, 1]) reach(u * sw, v * sh + SAG * sw * drop(u) + v * SHADOW.dy * sw);
     }
     // The shadows on the desk: a flat rectangle, so its corners bound it.
-    const gr = grounds.rect;
+    const gr = (grounds ??= groundTexture()).rect;
     for (const [gx, gy] of [
       [gr.x, gr.y],
       [gr.x + gr.w, gr.y],
@@ -1015,7 +1047,7 @@ export function mountSheetGL(
     for (let n = 0; n < 8 && gl!.getError() !== gl!.NO_ERROR; n++);
     if (!prog) setup();
     for (const t of textures) gl!.deleteTexture(t);
-    textures = [texture(gl!, 0, base), texture(gl!, 1, ink), texture(gl!, 2, grounds)];
+    textures = [texture(gl!, 0, base), texture(gl!, 1, ink), texture(gl!, 2, grounds!)];
     if (canvas.parentElement !== place.host) place.host.insertBefore(canvas, place.before);
     Object.assign(canvas.style, {
       left: `${left}px`,
@@ -1101,19 +1133,28 @@ export function mountSheetGL(
   });
   ro.observe(sheet);
   let dprQuery: MediaQueryList | null = null;
+  // Zooming also resizes the sheet, so this shares the frame with the
+  // ResizeObserver: one zoom, one draw.
   const onDpr = () => {
     watchDpr();
-    redraw();
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(redraw);
   };
   const watchDpr = () => {
     dprQuery?.removeEventListener("change", onDpr);
-    dprQuery = matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`);
+    dprQuery = matchMedia(dprQueryText(window.devicePixelRatio));
     dprQuery.addEventListener("change", onDpr);
   };
   watchDpr();
   // Fonts that arrive after a draw (the page's font CSS loads async) change
   // the HTML's text but not the sheet's width: draw again with them.
-  const onFonts = () => {
+  // A font the sheet does not use (a modal's, a consent banner's) changes
+  // nothing it draws.
+  const onFonts = (e: Event) => {
+    const families = new Set<string>(familyNames(getComputedStyle(sheet).fontFamily));
+    for (const el of sheet.querySelectorAll("*"))
+      for (const f of familyNames(getComputedStyle(el).fontFamily)) families.add(f);
+    if (!usesFont([...families], (e as FontFaceSetLoadEvent).fontfaces)) return;
     cancelAnimationFrame(frame);
     frame = requestAnimationFrame(redraw);
   };
@@ -1148,8 +1189,8 @@ export function mountSheetGL(
       forced.removeEventListener("change", onForced);
       canvas.removeEventListener("webglcontextlost", lost);
       canvas.removeEventListener("webglcontextrestored", redraw);
-      for (const t of textures) gl.deleteTexture(t);
-      gl.getExtension("WEBGL_lose_context")?.loseContext();
+      for (const t of textures) gl?.deleteTexture(t);
+      gl?.getExtension("WEBGL_lose_context")?.loseContext();
       canvas.remove();
     },
   };

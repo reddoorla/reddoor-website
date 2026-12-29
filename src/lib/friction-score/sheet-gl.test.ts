@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   boxWidths,
   collapseRuns,
+  dprQueryText,
+  familyNames,
   fillPolygon,
   gaussBlur,
   groundRect,
@@ -11,6 +13,7 @@ import {
   planeOf,
   project,
   scaleFont,
+  usesFont,
   wrapRuns,
   type Mat3,
   type Run,
@@ -303,5 +306,36 @@ describe("imagesSettled", () => {
     expect(await settledYet(p)).toBe(false);
     broken.dispatchEvent(new Event("error"));
     expect(await settledYet(p)).toBe(true);
+  });
+});
+
+describe("the redraw triggers", () => {
+  it("matches one device-pixel ratio in the standard and the WebKit form", () => {
+    expect(dprQueryText(2)).toBe("(resolution: 2dppx), (-webkit-device-pixel-ratio: 2)");
+    expect(dprQueryText(1.25)).toBe("(resolution: 1.25dppx), (-webkit-device-pixel-ratio: 1.25)");
+  });
+
+  it("reads a computed font-family list as the names it lists, quotes and case dropped", () => {
+    expect(familyNames(`"Inter Tight", 'Brand Serif', SANS-serif`)).toEqual([
+      "inter tight",
+      "brand serif",
+      "sans-serif",
+    ]);
+  });
+
+  it("redraws for a font load whose faces the sheet's text uses, in any quoting or case", () => {
+    const used = familyNames(`"Inter Tight", sans-serif`);
+    expect(usesFont(used, [{ family: '"Inter Tight"' }])).toBe(true);
+    expect(usesFont(used, [{ family: "inter tight" }])).toBe(true);
+    expect(usesFont(used, [{ family: "Modal Sans" }, { family: "SANS-SERIF" }])).toBe(true);
+  });
+
+  it("ignores a font load of families the sheet does not use", () => {
+    expect(usesFont(familyNames("Inter"), [{ family: "Consent Mono" }])).toBe(false);
+    expect(usesFont(familyNames("Inter"), [])).toBe(false);
+  });
+
+  it("redraws for an event with no faces listed, as before", () => {
+    expect(usesFont(familyNames("Inter"), undefined)).toBe(true);
   });
 });
