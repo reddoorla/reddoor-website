@@ -405,7 +405,7 @@ describe("a survey ingest did not pass", () => {
   const EVENT_ID = "4f1c2a9e-7b1d-4c55-9a0e-1f2e3d4c5b6a";
   const mailTexts = (f: ReturnType<typeof vi.fn>) =>
     f.mock.calls
-      .filter(([u]) => String(u).startsWith("https://api.resend.com"))
+      .filter(([u]) => new URL(String(u)).host === "api.resend.com")
       .map(([, init]) => String(JSON.parse(String(init?.body)).text));
   const graphCalls = (f: ReturnType<typeof vi.fn>) =>
     f.mock.calls.filter(([u]) => String(u).startsWith("https://graph.facebook.com/"));
