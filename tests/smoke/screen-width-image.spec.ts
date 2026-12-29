@@ -77,11 +77,11 @@ test.describe("ScreenWidthImage, scaffold", () => {
     const pinned = await box(page, '[data-fixture-slice="pinned-short"]');
     const next = await box(page, '[data-fixture-slice="short-on-phone"]');
     expect(await page.locator('[data-fixture-slice="pinned-short"] [data-pinned]').count()).toBe(1);
-    expect(
-      await page
-        .locator('[data-fixture-slice="pinned-short"] [aria-hidden="true"][style*="height"]')
-        .count(),
-    ).toBe(0);
+    const spacer = await box(
+      page,
+      '[data-fixture-slice="pinned-short"] [aria-hidden="true"][style*="height"]',
+    );
+    expect(spacer.height).toBe(0);
     expect(Math.abs(next.top - pinned.bottom)).toBeLessThanOrEqual(1);
   });
 
@@ -89,11 +89,11 @@ test.describe("ScreenWidthImage, scaffold", () => {
     await openFixture(page, 1280);
     const pinned = await box(page, '[data-fixture-slice="pinned-short"]');
     const next = await box(page, '[data-fixture-slice="short-on-phone"]');
-    expect(
-      await page
-        .locator('[data-fixture-slice="pinned-short"] [aria-hidden="true"][style*="height"]')
-        .count(),
-    ).toBe(1);
+    const spacer = await box(
+      page,
+      '[data-fixture-slice="pinned-short"] [aria-hidden="true"][style*="height"]',
+    );
+    expect(spacer.height).toBeGreaterThan(0);
     expect(next.top).toBeLessThan(pinned.bottom);
   });
 });

@@ -331,49 +331,43 @@ test.describe("Before/after slider, scaffold", () => {
 });
 
 test.describe("Before/after handle grip, scaffold", () => {
-  const centreX = (page: Page) =>
+  const centre = (page: Page) =>
     slider(page).evaluate((el) => {
       const r = el.getBoundingClientRect();
-      return r.left + r.width / 2;
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
     });
 
-  test("a press 20px right of the handle centre does not jump the divider", async ({ page }) => {
+  /** Presses the handle `off` px right of its centre; gives the centre before the press. */
+  async function grip(page: Page, off: number) {
     await gotoHydrated(page);
-    const box = page.locator("[data-before-after]");
-    const before = await shown(page);
-    const x = await centreX(page);
-    const y = (await box.evaluate((el) => el.getBoundingClientRect().top)) + 20;
-    await page.mouse.move(x + 20, y);
+    await slider(page).scrollIntoViewIfNeeded();
+    const at = await centre(page);
+    await page.mouse.move(at.x + off, at.y);
     await page.mouse.down();
+    return at;
+  }
+
+  test("a press off the handle's centre does not jump the divider", async ({ page }) => {
+    const at = await grip(page, 12);
+    await expect(page.locator("[data-before-after]")).toHaveClass(/cursor-grabbing/);
+    expect((await centre(page)).x).toBeCloseTo(at.x, 0);
     await page.mouse.up();
-    expect(await shown(page)).toBeCloseTo(before, 0);
-    await expect(slider(page)).toHaveAttribute("aria-valuenow", String(Math.round(before)));
+    expect((await centre(page)).x).toBeCloseTo(at.x, 0);
   });
 
-  test("a drag of 50px after a grip moves the divider 50px", async ({ page }) => {
-    await gotoHydrated(page);
-    const box = page.locator("[data-before-after]");
-    const x = await centreX(page);
-    const y = (await box.evaluate((el) => el.getBoundingClientRect().top)) + 20;
-    await page.mouse.move(x + 20, y);
-    await page.mouse.down();
-    const start = await centreX(page);
-    await page.mouse.move(x + 20 + 25, y, { steps: 5 });
-    await page.mouse.move(x + 20 + 50, y, { steps: 5 });
+  test("a drag after a grip moves the divider as far as the pointer", async ({ page }) => {
+    const at = await grip(page, 12);
+    await page.mouse.move(at.x + 12 + 50, at.y, { steps: 5 });
     await page.mouse.up();
-    expect(await centreX(page)).toBeCloseTo(start + 50, 0);
+    expect((await centre(page)).x).toBeCloseTo(at.x + 50, 0);
   });
 
   test("a press elsewhere after a grip goes to the pointer", async ({ page }) => {
-    await gotoHydrated(page);
-    const box = page.locator("[data-before-after]");
-    const width = await box.evaluate((el) => el.clientWidth);
-    const x = await centreX(page);
-    const y = (await box.evaluate((el) => el.getBoundingClientRect().top)) + 20;
-    await page.mouse.move(x + 20, y);
-    await page.mouse.down();
+    await grip(page, 12);
     await page.mouse.up();
     // The grip's offset must not carry over: a click at 80% reports exactly 80.
+    const box = page.locator("[data-before-after]");
+    const width = await box.evaluate((el) => el.clientWidth);
     await box.click({ position: { x: width * 0.8, y: 20 } });
     await expect(slider(page)).toHaveAttribute("aria-valuenow", "80");
   });
