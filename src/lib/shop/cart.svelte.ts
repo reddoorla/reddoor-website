@@ -39,6 +39,9 @@ let openerScope: HTMLElement | null = null;
 // Counts closes (Escape, the close button, a navigation): an add whose reply
 // lands after one opens no drawer, since the visitor has moved on.
 let closes = 0;
+// Set by a close for a navigation: the page taking over is where focus goes,
+// so the next returnFocus() gives none (#408). Spent by that call.
+let leaving = false;
 
 // Speaks each successful change once. An error is not repeated here: the
 // inline message beside the cart already has role="alert".
@@ -137,10 +140,11 @@ export const cartActions = {
    */
   checkout: () => get().checkout((url) => window.location.assign(url)),
   /** Closes the drawer; its message stays behind with it. */
-  closeDrawer() {
+  closeDrawer(options?: { leaving?: boolean }) {
     closes += 1;
     if (!shopCart.drawerOpen) return;
     shopCart.drawerOpen = false;
+    if (options?.leaving) leaving = true;
     get().dismissError();
   },
   /** On leaving a page: its cart message, and any its changes have yet to give, do not follow the visitor. */
@@ -152,11 +156,19 @@ export const cartActions = {
   },
   /** Where focus goes when the drawer closes: its opener, else its list's heading, else main. */
   returnFocus(): HTMLElement | null {
+    if (leaving) {
+      leaving = false;
+      opener = null;
+      openerScope = null;
+      return null;
+    }
     const target = opener?.isConnected
       ? opener
       : ((openerScope?.isConnected
           ? openerScope.querySelector<HTMLElement>("[data-cart-heading]")
-          : null) ?? document.getElementById("main-content"));
+          : null) ??
+        document.getElementById("main-content") ??
+        undefined);
     opener = null;
     openerScope = null;
     return target;

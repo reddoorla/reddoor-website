@@ -19,9 +19,10 @@
   // the drawer does not follow it there. Closed before navigating, because the
   // root layout cross-fades the two pages and both read the same cart state.
   // A cart message belongs to the page it was shown on.
-  beforeNavigate(() => {
-    cartActions.closeDrawer();
-    cartActions.leavePage();
+  beforeNavigate(({ type }) => {
+    // Focus goes to the page taking over, not back to the opener (#408).
+    cartActions.closeDrawer({ leaving: true });
+    if (type !== "leave") cartActions.leavePage();
   });
 </script>
 
