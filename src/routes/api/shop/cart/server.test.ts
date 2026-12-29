@@ -69,6 +69,17 @@ describe("POST /api/shop/cart, with no store connected", () => {
     expect(body.replaced).toBe(true);
   });
 
+  it("refuses a 100th of one item with a message, and answers with the cart as it was (#407)", async () => {
+    let { body } = await call({ action: "add", variantId: CARDS, quantity: 97 });
+    const before = body.cart;
+    const res = await call({ action: "add", cartId: before.id, variantId: CARDS, quantity: 5 });
+    expect(res.status).toBe(409);
+    expect(res.body.error.code).toBe("MAX_QUANTITY");
+    expect(res.body.error.message).toBe("You can have up to 99 of one item in your cart.");
+    expect(res.body.cart.id).toBe(before.id);
+    expect(res.body.cart.totalQuantity).toBe(97);
+  });
+
   it("answers an unknown cart with an empty cart, not an error", async () => {
     const { status, body } = await call({ action: "get", cartId: "fixture:garbage" });
     expect(status).toBe(200);

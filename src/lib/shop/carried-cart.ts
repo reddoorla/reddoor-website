@@ -196,8 +196,17 @@ export function createCarriedCartAdapter(config: CarriedCartConfig): CommerceAda
       }
       const key = keyOf(found.variant);
       const existing = lines.find(([k]) => findVariant(products, k)?.variant === found.variant);
-      if (existing) existing[1] = Math.min(existing[1] + quantity, MAX_QUANTITY);
-      else lines.push([key, quantity]);
+      if (existing) {
+        // Past the limit is refused, not capped: the visitor sees why (#407).
+        if (existing[1] + quantity > MAX_QUANTITY) {
+          throw new CartError(
+            `You can have up to ${MAX_QUANTITY} of one item in your cart.`,
+            "MAX_QUANTITY",
+            build(products, state),
+          );
+        }
+        existing[1] += quantity;
+      } else lines.push([key, quantity]);
     }
     return { ...state, lines };
   }

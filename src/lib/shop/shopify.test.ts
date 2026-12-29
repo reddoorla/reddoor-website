@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createShopifyAdapter, STOREFRONT_API_VERSION } from "./shopify";
 import { CartError } from "./types";
 import * as rec from "./storefront-recorded";
@@ -36,6 +36,8 @@ function adapter(...responses: unknown[]) {
   return {
     shop: createShopifyAdapter({
       storeDomain: "reddoor-test.myshopify.com",
+      // The recorded carts were issued by the exam store's checkout (#407).
+      checkoutHost: "exam.myshopify.com",
       token: "shpat_test",
       fetch: f.fetch,
       buyerIp: "203.0.113.7",
@@ -139,6 +141,50 @@ describe("the Shopify Storefront adapter", () => {
     });
     expect(cart.lines).toHaveLength(1);
     expect(cart.lines[0].quantity).toBe(3);
+  });
+
+  it("reads up to 250 lines, and counts the items on the lines it read (#407)", async () => {
+    const wrong = structuredClone(rec.cartLinesAdd);
+    wrong.data.cartLinesAdd.cart.totalQuantity = 999;
+    const { shop, calls } = adapter(wrong);
+    const cart = await shop.addLines(rec.CART_ID, [{ variantId: rec.VARIANT_POSTER, quantity: 2 }]);
+    expect(calls[0].query).toContain("lines(first: 250)");
+    expect(cart.lines.reduce((n, l) => n + l.quantity, 0)).toBe(3);
+    expect(cart.totalQuantity).toBe(3);
+  });
+
+  it("calls a checkout URL on a host it does not know unknown, and names only that host (#407)", async () => {
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const odd = structuredClone(rec.cartLinesAdd);
+      odd.data.cartLinesAdd.cart.checkoutUrl = "https://evil.example/cart/c/SECRETKEY";
+      const { shop } = adapter(odd);
+      const cart = await shop.addLines(rec.CART_ID, [
+        { variantId: rec.VARIANT_POSTER, quantity: 1 },
+      ]);
+      expect(cart.checkoutUrl).toBeNull();
+      expect(err).toHaveBeenCalledTimes(1);
+      const logged = err.mock.calls[0].join(" ");
+      expect(logged).toContain("evil.example");
+      expect(logged).not.toContain("SECRETKEY");
+    } finally {
+      err.mockRestore();
+    }
+  });
+
+  it("keeps a checkout URL on the configured checkout host", async () => {
+    const onCheckout = structuredClone(rec.cartLinesAdd);
+    const url = "https://checkout.reddoor.example/cart/c/abc";
+    onCheckout.data.cartLinesAdd.cart.checkoutUrl = url;
+    const f = fakeFetch(onCheckout);
+    const shop = createShopifyAdapter({
+      storeDomain: "reddoor-test.myshopify.com",
+      checkoutHost: "checkout.reddoor.example",
+      token: "t",
+      fetch: f.fetch,
+    });
+    const cart = await shop.addLines(rec.CART_ID, [{ variantId: rec.VARIANT_POSTER, quantity: 1 }]);
+    expect(cart.checkoutUrl).toBe(url);
   });
 
   it("removes lines by line id", async () => {
