@@ -1,0 +1,106 @@
+[
+  {
+    "__TYPE__": "SharedSliceContent",
+    "variation": "default",
+    "primary": {
+      "before_image": {
+        "origin": {
+          "id": "main",
+          "url": "https://images.unsplash.com/photo-1497366216548-37526070297c",
+          "width": 1920,
+          "height": 1080
+        },
+        "url": "https://images.unsplash.com/photo-1497366216548-37526070297c",
+        "width": 1920,
+        "height": 1080,
+        "edit": {
+          "zoom": 1,
+          "crop": {
+            "x": 0,
+            "y": 0
+          },
+          "background": "transparent"
+        },
+        "credits": null,
+        "alt": null,
+        "__TYPE__": "ImageContent",
+        "thumbnails": {}
+      },
+      "after_image": {
+        "origin": {
+          "id": "main",
+          "url": "https://images.unsplash.com/photo-1560250097-0b93528c311a",
+          "width": 3840,
+          "height": 2160
+        },
+        "url": "https://images.unsplash.com/photo-1560250097-0b93528c311a",
+        "width": 3840,
+        "height": 2160,
+        "edit": {
+          "zoom": 1,
+          "crop": {
+            "x": 0,
+            "y": 0
+          },
+          "background": "transparent"
+        },
+        "credits": null,
+        "alt": null,
+        "__TYPE__": "ImageContent",
+        "thumbnails": {}
+      },
+      "before_label": {
+        "__TYPE__": "FieldContent",
+        "value": "",
+        "type": "Text"
+      },
+      "after_label": {
+        "__TYPE__": "FieldContent",
+        "value": "",
+        "type": "Text"
+      },
+      "before_background": {
+        "__TYPE__": "FieldContent",
+        "value": null,
+        "type": "Color"
+      },
+      "after_background": {
+        "__TYPE__": "FieldContent",
+        "value": null,
+        "type": "Color"
+      },
+      "before_label_color": {
+        "__TYPE__": "FieldContent",
+        "value": null,
+        "type": "Color"
+      },
+      "after_label_color": {
+        "__TYPE__": "FieldContent",
+        "value": null,
+        "type": "Color"
+      },
+      "handle_height": {
+        "__TYPE__": "FieldContent",
+        "value": "low",
+        "type": "Select"
+      },
+      "isFullContentWidth": {
+        "__TYPE__": "BooleanContent",
+        "value": false
+      },
+      "hasTopPadding": {
+        "__TYPE__": "BooleanContent",
+        "value": true
+      },
+      "hasBottomPadding": {
+        "__TYPE__": "BooleanContent",
+        "value": true
+      },
+      "hide": {
+        "__TYPE__": "BooleanContent",
+        "value": false
+      }
+    },
+    "items": []
+  }
+]
