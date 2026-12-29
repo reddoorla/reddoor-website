@@ -42,6 +42,17 @@
 
   let isOverlayVisible = $state(false);
 
+  // The button that opened the menu is gone if the page scrolled past the hero
+  // under it: focus goes to the layout's nav, which took over.
+  const menuCloseFocus = () =>
+    isInHero.value
+      ? null
+      : [
+          ...document.querySelectorAll<HTMLElement>(
+            'nav[aria-label="Main"] :is(button[aria-label="Open menu"], a)',
+          ),
+        ].find((el) => el.getClientRects().length > 0);
+
   let viewportHeight = $state(0);
   let viewportWidth = $state(0);
   let transitioning = $state(true);
@@ -171,7 +182,7 @@
     role="dialog"
     aria-modal="true"
     aria-label="Menu"
-    use:trapFocus={{ onEscape: () => (isOverlayVisible = false) }}
+    use:trapFocus={{ onEscape: () => (isOverlayVisible = false), restoreFocus: menuCloseFocus }}
   >
     <div class="flex items-start justify-between px-6 md:px-20 py-2.5">
       <a
@@ -238,9 +249,8 @@
       <ContentWidth class="h-32 flex justify-between items-center">
         <img src={drawnLogo} class="brightness-0 invert h-20" alt="reddoor" />
         <!-- Above the mask layer below, which grows to cover the window (#417).
-             Past the hero the layout's own nav takes over; an open menu keeps
-             the button, which is where focus goes when it closes. -->
-        {#if isInHero.value || isOverlayVisible}
+             Past the hero the layout's own nav takes over. -->
+        {#if isInHero.value}
           <nav aria-label="Main" class="relative z-30" in:fade={fadeIn} out:fade={fadeOut}>
             <button
               class="opacity-100 hover:opacity-60 transition"
