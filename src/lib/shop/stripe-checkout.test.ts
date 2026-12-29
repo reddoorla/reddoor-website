@@ -23,7 +23,7 @@ const {
 const KEY_DETAIL =
   "Permission denied. The provided key 'rk_live_x' does not have the required permissions.";
 const FAILED = "Payment couldn't be started. Please try again.";
-const NOT_COMPLETED = "Your payment couldn't be completed.";
+const NOT_COMPLETED = "Your payment couldn't be completed. Please try again.";
 
 function fakeStripeJs(
   opts: {
@@ -172,6 +172,28 @@ describe("the Payment Element", () => {
     await onConfirm({ paymentFailed });
     expect(stripeCheckout.error).toBe(NOT_COMPLETED);
     expect(paymentFailed).toHaveBeenCalled();
+    expect(errors.mock.calls.flat().map(String).join(" ")).toContain("rk_live");
+    errors.mockRestore();
+  });
+
+  it("shows Stripe's message when a wallet's payment is refused", async () => {
+    const { expressOn } = await started();
+    const onConfirm = expressOn.mock.calls.find((c) => c[0] === "confirm")?.[1] as Any;
+    await onConfirm({ paymentFailed: vi.fn() });
+    expect(stripeCheckout.error).toBe("declined");
+  });
+
+  it("shows a plain line that fits the review step when handing over the details throws", async () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    await started({
+      updateEmail: async () => {
+        throw new Error(KEY_DETAIL);
+      },
+    });
+    await sendStripeDetails({ email: "x", shipping: ADDRESS, billing: null });
+    expect(stripeCheckout.error).toBe(
+      "Your details couldn't be saved. Please go back and press Review Order again.",
+    );
     expect(errors.mock.calls.flat().map(String).join(" ")).toContain("rk_live");
     errors.mockRestore();
   });

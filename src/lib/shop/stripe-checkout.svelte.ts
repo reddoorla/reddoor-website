@@ -90,7 +90,10 @@ function readTotals(session: Any): StripeTotals | null {
 }
 
 const FAILED = "Payment couldn't be started. Please try again.";
-const NOT_COMPLETED = "Your payment couldn't be completed.";
+const NOT_COMPLETED = "Your payment couldn't be completed. Please try again.";
+// On the review step, which has no Try again: going back and pressing Review
+// Order hands the details over afresh.
+const NOT_SAVED = "Your details couldn't be saved. Please go back and press Review Order again.";
 
 /** Our own server's message for a failed start: written for the buyer, shown as it is. */
 class ServerMessage extends Error {}
@@ -289,7 +292,7 @@ export async function sendStripeDetails(details: CheckoutDetails): Promise<void>
     }
   } catch (err) {
     if (mine !== generation) return;
-    stripeCheckout.error = visible(err, FAILED);
+    stripeCheckout.error = visible(err, NOT_SAVED);
   }
 }
 

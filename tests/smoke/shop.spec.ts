@@ -634,6 +634,67 @@ test.describe("shop", { tag: "@smoke" }, () => {
     expect(stripeRequests).toEqual([]);
   });
 
+  // The review step is the payment page with its URL changed (#434): a new page
+  // would lose the card the buyer typed. Stripe.js is a stand-in, which draws a
+  // plain field where the card goes. With motion on, because the layout's late
+  // scroll to the top of a new page runs only then.
+  test("the card typed at the payment step is still there at the review, which stays where it is scrolled", async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.setViewportSize({ width: 390, height: 500 });
+    await page.route("**/js.stripe.com/**", (r) =>
+      r.fulfill({
+        contentType: "text/javascript",
+        body: `window.Stripe = () => {
+          const session = { canConfirm: true, total: { total: { amount: "$20.00" } } };
+          const ok = async () => ({ type: "success" });
+          const actions = { getSession: () => session, updateEmail: ok, updateShippingAddress: ok, updateBillingAddress: ok };
+          const field = (html) => ({ mount: (at) => (at.innerHTML = html), on() {} });
+          return { initCheckoutElementsSdk: () => ({
+            loadActions: async () => ({ type: "success", actions }), on() {}, destroy() {},
+            createPaymentElement: () => field('<input aria-label="Card">'),
+            createExpressCheckoutElement: () => field(""),
+          }) };
+        };`,
+      }),
+    );
+    await page.route("**/api/shop/checkout", (r) =>
+      r.fulfill({ json: { clientSecret: "cs_test_x_secret_y", publishableKey: "pk_test_x" } }),
+    );
+    await page.route("**/api/shop/cart", async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({ response, json: { ...(await response.json()), checkoutOpen: true } });
+    });
+    await addCards(page);
+    await page.goto("/shop/checkout");
+    await hydrated(page);
+    for (const [label, value] of [
+      [/^Email Address/, "nicole@example.com"],
+      [/^First Name/, "Nicole"],
+      [/^Last Name/, "Bella"],
+      [/^Phone/, "(619) 555-0100"],
+      [/^Street Address/, "208 East Franklin Avenue"],
+      [/^Zip Code/, "90245"],
+      [/^City/, "El Segundo"],
+    ] as const) {
+      await page.getByLabel(label).fill(value);
+    }
+    await page.getByLabel(/^State/).selectOption("CA");
+    await page.getByRole("button", { name: "Next: Payment" }).click();
+    const card = page.getByLabel("Card", { exact: true });
+    await card.fill("4242");
+    await settled(page, "[data-stripe-payment]");
+    await page.clock.install();
+    await page.getByRole("button", { name: "Review Order" }).click();
+    await expect(page).toHaveURL(/\/shop\/checkout\/review$/);
+    await expect(page.getByRole("region", { name: "Shipping" })).toBeVisible();
+    await expect(card).toHaveValue("4242");
+    await page.evaluate(() => scrollTo({ top: 200, behavior: "instant" }));
+    await page.clock.runFor(2000);
+    expect(await page.evaluate(() => scrollY)).toBe(200);
+  });
+
   test("with no store connected, Checkout opens the checkout pages, not Shopify", async ({
     page,
   }) => {

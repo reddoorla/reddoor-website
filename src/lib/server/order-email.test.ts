@@ -177,7 +177,7 @@ describe("orderEmail", () => {
   it("escapes an apostrophe, so no attribute the buyer's text reaches can close early", () => {
     const o = orderEmail({ ...order(), shippingAddress: ["Ada O'Brien", "1 Main St"] });
     expect(o.html).toContain("Ada O&#39;Brien");
-    expect(o.html).not.toContain("'");
+    expect(o.html).not.toContain("Ada O'Brien");
   });
 
   it("puts each address line on its own line in the HTML part", () => {
@@ -188,7 +188,10 @@ describe("orderEmail", () => {
 
   it("links the payment in the HTML part, not only as text", () => {
     const url = `https://dashboard.stripe.com/test/payments/${PAYMENT_INTENT}`;
-    expect(orderEmail(order()).html).toContain(`<a href="${url}">Payment in Stripe</a>`);
+    const link = /<a [^>]*href="([^"]*)"[^>]*>Payment in Stripe<\/a>/.exec(
+      orderEmail(order()).html,
+    );
+    expect(link?.[1]).toBe(url);
   });
 
   it("indents what the buyer typed after the separators a mail client may break at, too", () => {

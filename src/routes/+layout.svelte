@@ -214,7 +214,9 @@
   // effect above), and resetting it would undo a visitor's own early scroll.
   // The hash is the router's, not the address bar's: /twenty-for-twenty writes
   // its own there as it scrolls, and that is not a link the visitor followed.
-  afterNavigate(({ type, to }) => {
+  // A shallow step (the checkout's review) has no new page: it scrolls itself.
+  afterNavigate(({ type, to, shallow }) => {
+    if (shallow) return;
     disableScrollHandling();
     if (to?.url.hash) return;
     const settle = () => {
