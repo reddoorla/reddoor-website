@@ -329,3 +329,52 @@ test.describe("Before/after slider, scaffold", () => {
     await expect(slider(page)).not.toBeFocused();
   });
 });
+
+test.describe("Before/after handle grip, scaffold", () => {
+  const centreX = (page: Page) =>
+    slider(page).evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return r.left + r.width / 2;
+    });
+
+  test("a press 20px right of the handle centre does not jump the divider", async ({ page }) => {
+    await gotoHydrated(page);
+    const box = page.locator("[data-before-after]");
+    const before = await shown(page);
+    const x = await centreX(page);
+    const y = (await box.evaluate((el) => el.getBoundingClientRect().top)) + 20;
+    await page.mouse.move(x + 20, y);
+    await page.mouse.down();
+    await page.mouse.up();
+    expect(await shown(page)).toBeCloseTo(before, 0);
+    await expect(slider(page)).toHaveAttribute("aria-valuenow", String(Math.round(before)));
+  });
+
+  test("a drag of 50px after a grip moves the divider 50px", async ({ page }) => {
+    await gotoHydrated(page);
+    const box = page.locator("[data-before-after]");
+    const x = await centreX(page);
+    const y = (await box.evaluate((el) => el.getBoundingClientRect().top)) + 20;
+    await page.mouse.move(x + 20, y);
+    await page.mouse.down();
+    const start = await centreX(page);
+    await page.mouse.move(x + 20 + 25, y, { steps: 5 });
+    await page.mouse.move(x + 20 + 50, y, { steps: 5 });
+    await page.mouse.up();
+    expect(await centreX(page)).toBeCloseTo(start + 50, 0);
+  });
+
+  test("a press elsewhere after a grip goes to the pointer", async ({ page }) => {
+    await gotoHydrated(page);
+    const box = page.locator("[data-before-after]");
+    const width = await box.evaluate((el) => el.clientWidth);
+    const x = await centreX(page);
+    const y = (await box.evaluate((el) => el.getBoundingClientRect().top)) + 20;
+    await page.mouse.move(x + 20, y);
+    await page.mouse.down();
+    await page.mouse.up();
+    // The grip's offset must not carry over: a click at 80% reports exactly 80.
+    await box.click({ position: { x: width * 0.8, y: 20 } });
+    await expect(slider(page)).toHaveAttribute("aria-valuenow", "80");
+  });
+});
