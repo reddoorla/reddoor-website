@@ -1,7 +1,6 @@
 <script lang="ts">
   import Img from "$lib/components/Img.svelte";
   import ProductTile from "$lib/components/shop/ProductTile.svelte";
-  import ShopHeader from "$lib/components/shop/ShopHeader.svelte";
   import masthead from "$lib/assets/images/shop/masthead.jpg?as=run";
   import type { PageData } from "./$types";
 
@@ -10,8 +9,6 @@
   // portfolio's categories, and six products have nothing to filter.
   let { data }: { data: PageData } = $props();
 </script>
-
-<ShopHeader variant="overlay" />
 
 <section class="relative h-[480px] w-full overflow-hidden bg-[#d9d9d9] md:h-150" data-shop-masthead>
   <Img src={masthead} alt="" class="absolute inset-0 size-full object-cover object-top" />

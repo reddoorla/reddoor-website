@@ -43,4 +43,17 @@ test.describe("keyboard navigation", { tag: "@smoke" }, () => {
     await expect(dialog).toBeHidden();
     await expect(openBtn).toBeFocused();
   });
+
+  // #479: Back leaves the page without a click on one of the menu's links.
+  test("the menu closes when Back leaves the page it was opened on", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/portfolio", { waitUntil: "networkidle" });
+    await page.locator('footer a[href="/about"]').click();
+    await expect(page).toHaveURL(/\/about$/);
+    await page.getByRole("button", { name: "Open menu" }).click();
+    await expect(page.getByRole("dialog", { name: "Menu" })).toBeVisible();
+    await page.goBack();
+    await expect(page).toHaveURL(/\/portfolio$/);
+    await expect(page.getByRole("dialog", { name: "Menu" })).toHaveCount(0);
+  });
 });

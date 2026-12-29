@@ -65,6 +65,23 @@ test.describe("the layout under a motion preference", { tag: "@smoke" }, () => {
     expect(await animated(page, "reduce")).toEqual([]);
   });
 
+  // The homepage's button is above the picture that covers its hero (#417), so
+  // it has to leave with the hero: the layout's nav is there from then on.
+  test("past the homepage's hero there is one menu button, and it opens", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/");
+    await hydrated(page);
+    const open = page.getByRole("button", { name: "Open menu" });
+    const wordmark = page.getByRole("link", { name: "Reddoor Creative", exact: true });
+    await expect(open).toHaveCount(1);
+    await expect(wordmark).toHaveCount(0);
+    await page.evaluate(() => scrollTo({ top: document.body.scrollHeight, behavior: "instant" }));
+    await expect(wordmark.first()).toBeAttached();
+    await expect(open).toHaveCount(1);
+    await open.click();
+    await expect(page.getByRole("dialog", { name: "Menu" })).toBeVisible();
+  });
+
   // The homepage has a menu of its own; every other page uses the layout's.
   for (const path of ["/", "/about"])
     test(`the menu on ${path} opens at once for them too`, async ({ page }) => {
@@ -73,8 +90,8 @@ test.describe("the layout under a motion preference", { tag: "@smoke" }, () => {
         await page.emulateMedia({ reducedMotion });
         await page.goto(path);
         await hydrated(page);
-        // By keyboard: the homepage's opening picture lies over its button.
-        // It also outlasts, for a moment, the layout's own, which is leaving.
+        // The homepage's own button and the layout's are both there for a
+        // moment, while the layout's leaves.
         const open = page.getByRole("button", { name: "Open menu" });
         await expect(open).toHaveCount(1);
         await open.press("Enter");

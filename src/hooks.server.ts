@@ -21,5 +21,15 @@ export const handle: Handle = async ({ event, resolve }) => {
   // CMS loads in an iframe from another origin (CMS_FRAMED_ROUTES).
   // Kit throws on reading a query while prerendering, and a file has none.
   const search = building ? "" : event.url.search;
-  return applySecurityHeaders(await resolve(event), event.url.pathname, search);
+  const response = await resolve(event);
+  const { pathname } = event.url;
+  // The root layout asks the CDN to keep every page, and Kit copies that onto
+  // an error: a product published a moment later, or a shop back after an
+  // outage, would stay an error for minutes (#405). A client-side navigation
+  // gets its error inside a 200, so the shop's loads say so in `locals` too.
+  const shopError = response.status >= 400 && /^\/shop(\/|$)/.test(pathname);
+  if (shopError || event.locals.uncached) {
+    response.headers.set("Netlify-CDN-Cache-Control", "no-store");
+  }
+  return applySecurityHeaders(response, pathname, search);
 };

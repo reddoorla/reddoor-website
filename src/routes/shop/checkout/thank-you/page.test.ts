@@ -18,15 +18,17 @@ vi.mock("$lib/components/shop/checkout/PreviewBanner.svelte", () => ({ default: 
 vi.mock("$lib/components/shop/CartIndicator.svelte", async () => ({
   default: await ssr("src/lib/components/shop/CartIndicator.svelte"),
 }));
-vi.mock("$lib/components/shop/ShopHeader.svelte", async () => ({
-  default: await ssr("src/lib/components/shop/ShopHeader.svelte"),
-}));
 vi.mock("$lib/components/shop/checkout/CheckoutShell.svelte", async () => ({
   default: await ssr("src/lib/components/shop/checkout/CheckoutShell.svelte"),
 }));
 
 const Page = await ssr<{ data: Record<string, unknown> }>(
   "src/routes/shop/checkout/thank-you/+page.svelte",
+);
+// Drawn by the root layout, with what `shopHeaderFrom` makes of the page data.
+const { shopHeaderFrom } = await import("$lib/shop/shop-header");
+const Header = await ssr<{ variant: string; cart: boolean }>(
+  "src/lib/components/shop/ShopHeader.svelte",
 );
 
 const ORDER = {
@@ -41,9 +43,13 @@ const ORDER = {
   shippingAddress: ["Test Buyer", "123 Main St", "Los Angeles, CA 90012", "US"],
 };
 
-const html = (data: Record<string, unknown>) =>
-  render(Page, { props: { data: { order: null, lookedUp: false, lookupFailed: false, ...data } } })
-    .body;
+const html = (data: Record<string, unknown>) => {
+  const all = { order: null, lookedUp: false, lookupFailed: false, ...data };
+  // `shopHeaderCart` as the load sets it (page.server.test).
+  const drawn = shopHeaderFrom({ shopHeader: Header, shopHeaderCart: !all.lookupFailed })!;
+  const header = render(Header, { props: { variant: drawn.variant, cart: drawn.cart } }).body;
+  return header + render(Page, { props: { data: all } }).body;
+};
 
 describe("the thank-you page's header cart", () => {
   it("is not offered while the order can't be confirmed, so the buyer isn't led to pay twice", () => {

@@ -16,6 +16,7 @@ function event(pathname: string) {
       throw new TypeError("fetch failed");
     }),
     url: new URL(`https://reddoorla.com${pathname}`),
+    locals: {},
     // The path must be read tracked: untracked, SvelteKit would keep the
     // thank-you page's empty catalogue for the rest of the shop (round 9).
     untrack: () => {
@@ -35,7 +36,10 @@ describe("the shop layout's load, when the catalogue can't be read", () => {
   it("is still a 503 on every page that shows the catalogue", async () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     for (const path of ["/shop", "/shop/cart", "/shop/checkout", "/shop/checkout/payment"]) {
-      await expect(load(event(path))).rejects.toMatchObject({ status: 503 });
+      const e = event(path);
+      await expect(load(e)).rejects.toMatchObject({ status: 503 });
+      // And the CDN is told not to keep it (#405).
+      expect(e.locals.uncached).toBe(true);
     }
     error.mockRestore();
   });
