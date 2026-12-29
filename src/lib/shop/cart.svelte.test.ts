@@ -90,8 +90,27 @@ describe("what a change says aloud (#410)", () => {
     await cartActions.add("v", 1, "Shirts");
     await cartActions.setNote("x");
     expect(await cartActions.checkout()).toBe(false);
+    await new Promise((spoken) => setTimeout(spoken));
     expect(shopCart.announcement).toBe("Shirts sold out. Cart, 0 items.");
   });
+
+  it.each([
+    ["remove", () => cartActions.remove("a", "Cards"), "Removed Cards. "],
+    ["step", () => cartActions.step("a", 1, "Cards"), "Cards, 1. "],
+    ["add", () => cartActions.add("v", 1, "Cards"), "Added Cards. "],
+  ])(
+    "keeps the notice of a change (%s) that Checkout was pressed during",
+    async (_, change, says) => {
+      const replies = [cart(3), cart(2, "Shirts sold out.")];
+      vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ cart: replies.shift() })));
+      await cartActions.add("v", 1);
+      const saving = change();
+      await cartActions.checkout();
+      await saving;
+      await new Promise((spoken) => setTimeout(spoken));
+      expect(shopCart.announcement).toBe(`${says}Shirts sold out. Cart, 2 items.`);
+    },
+  );
 
   it("speaks the same notice again when a later change brings it again", async () => {
     const replies = [cart(2, "Shirts sold out."), cart(1, "Shirts sold out.")];

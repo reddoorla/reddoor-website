@@ -162,7 +162,8 @@ export const cartActions = {
   async checkout() {
     const left = await get().checkout((url) => window.location.assign(url));
     // The press saves an unsaved note again, and the shop can answer with a notice.
-    speakNotice();
+    // A change it waited for speaks for itself, just after this: the last word wins.
+    setTimeout(speakNotice);
     return left;
   },
   /** Closes the drawer; its message stays behind with it. */
