@@ -1,9 +1,11 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import {
   clientLimiter,
+  takeCartSlot,
   takeLeadSlot,
   resetLeadLimit,
   limitKey,
+  CART_LIMIT,
   LEAD_LIMIT,
   LEAD_WINDOW_MS,
 } from "./leadLimit";
@@ -74,6 +76,25 @@ describe("takeLeadSlot", () => {
     expect(takeLeadSlot(IP, t0 + 5 * 60 * 1000)).toBe(false);
     // At ten minutes plus a millisecond the original three have all expired.
     expect(takeLeadSlot(IP, t0 + LEAD_WINDOW_MS + 1)).toBe(true);
+  });
+});
+
+describe("takeCartSlot", () => {
+  beforeEach(() => resetLeadLimit());
+
+  it("grants CART_LIMIT changes a window to one client, apart from its leads (#406)", () => {
+    expect(CART_LIMIT).toBe(300);
+    for (let i = 0; i < CART_LIMIT; i++) expect(takeCartSlot(IP, t0)).toBe(true);
+    expect(takeCartSlot(IP, t0)).toBe(false);
+    expect(takeCartSlot("198.51.100.9", t0)).toBe(true);
+    // Leads keep their own count.
+    expect(takeLeadSlot(IP, t0)).toBe(true);
+  });
+
+  it("is cleared by resetLeadLimit", () => {
+    for (let i = 0; i < CART_LIMIT; i++) takeCartSlot(IP, t0);
+    resetLeadLimit();
+    expect(takeCartSlot(IP, t0)).toBe(true);
   });
 });
 

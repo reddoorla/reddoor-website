@@ -657,6 +657,22 @@ describe("CartClient", () => {
       expect(sent.filter((b) => b.action === "note")).toHaveLength(1);
     });
 
+    it("says a rate limit in words, keeps the cart, and does not read it back (#406)", async () => {
+      const start = cartOf([["a", 1]], url);
+      const storage = memoryStorage({ [CART_STORAGE_KEY]: start.id });
+      const message = "That's a lot of changes at once. Please wait a few minutes and try again.";
+      const { fetch, sent } = api(
+        { body: { cart: start, checkoutOpen: false } },
+        { status: 429, body: { error: { code: "RATE_LIMITED", message } } },
+      );
+      const client = new CartClient({ fetch, storage });
+      await client.load();
+      expect(await client.add("v-b", 1)).toBe(false);
+      expect(client.state.error).toBe(message);
+      expect(client.state.cart?.id).toBe(start.id);
+      expect(sent).toHaveLength(2);
+    });
+
     it("shows the shop's notice when a change succeeds but another line sold out (review round 7)", async () => {
       const start = cartOf([["a", 1]], url);
       const storage = memoryStorage({ [CART_STORAGE_KEY]: start.id });

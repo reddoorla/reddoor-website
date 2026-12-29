@@ -1,5 +1,6 @@
 import { json } from "@sveltejs/kit";
 import * as env from "$app/env/private";
+import { takeCartSlot } from "$lib/server/leadLimit";
 import { pickCommerce } from "$lib/server/shop";
 import { MAX_CART_ID } from "$lib/shop/carried-cart";
 import { CartError, type Cart } from "$lib/shop/types";
@@ -62,7 +63,26 @@ function parse(raw: unknown): Action | null {
   }
 }
 
-export const POST: RequestHandler = async ({ request, fetch }) => {
+export const POST: RequestHandler = async ({ request, fetch, getClientAddress }) => {
+  // Before any parsing: a client making changes faster than a person could is
+  // asked to wait, and keeps its cart (#406). No address, no limit.
+  let ip: string | null = null;
+  try {
+    ip = getClientAddress();
+  } catch {
+    ip = null;
+  }
+  if (ip && !takeCartSlot(ip)) {
+    return json(
+      {
+        error: {
+          code: "RATE_LIMITED",
+          message: "That's a lot of changes at once. Please wait a few minutes and try again.",
+        },
+      },
+      { status: 429, headers: { "cache-control": "no-store" } },
+    );
+  }
   let raw: unknown;
   try {
     raw = await request.json();

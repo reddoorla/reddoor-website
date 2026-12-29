@@ -193,7 +193,9 @@ export class CartClient {
       // An upstream failure may have applied the change; a refusal that sends
       // no cart may mean the cart changed elsewhere (a line removed in another
       // tab). Either way, read it back.
-      if (!res.ok && (code === "UNAVAILABLE" || !data.cart)) await this.refresh(body);
+      // A rate limit says so in words and keeps the cart: no read-back (#406).
+      if (!res.ok && code !== "RATE_LIMITED" && (code === "UNAVAILABLE" || !data.cart))
+        await this.refresh(body);
       return res.ok;
     } catch {
       this.failures += 1;

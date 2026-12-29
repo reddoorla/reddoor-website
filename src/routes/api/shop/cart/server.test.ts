@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { resetLeadLimit } from "$lib/server/leadLimit";
 
 vi.mock("$app/env/private", () => ({
   STRIPE_SECRET_KEY: undefined,
@@ -78,6 +79,39 @@ describe("POST /api/shop/cart, with no store connected", () => {
     expect(res.body.error.message).toBe("You can have up to 99 of one item in your cart.");
     expect(res.body.cart.id).toBe(before.id);
     expect(res.body.cart.totalQuantity).toBe(97);
+  });
+
+  it("asks a client making too many changes to wait, and keeps the cart (#406)", async () => {
+    resetLeadLimit();
+    try {
+      const { body } = await call({ action: "add", variantId: CARDS, quantity: 1 });
+      for (let i = 1; i < 300; i++) await call({ action: "get", cartId: body.cart.id });
+      const request = new Request("http://localhost/api/shop/cart", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ action: "get", cartId: body.cart.id }),
+      });
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- a minimal RequestEvent
+      const res = await POST({ request, getClientAddress: () => "203.0.113.7" } as any);
+      expect(res.status).toBe(429);
+      expect(res.headers.get("cache-control")).toBe("no-store");
+      expect(await res.json()).toEqual({
+        error: {
+          code: "RATE_LIMITED",
+          message: "That's a lot of changes at once. Please wait a few minutes and try again.",
+        },
+      });
+      // A request with no client address is not counted at all.
+      const anonymous = await POST({
+        request,
+        getClientAddress: () => {
+          throw new Error("none");
+        },
+      } as any);
+      expect(anonymous.status).toBe(200);
+    } finally {
+      resetLeadLimit();
+    }
   });
 
   it("answers an unknown cart with an empty cart, not an error", async () => {
