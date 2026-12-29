@@ -1,5 +1,3 @@
-import { replaceState } from "$app/navigation";
-
 /**
  * Take named params out of the address bar without leaving the page.
  *
@@ -13,56 +11,27 @@ import { replaceState } from "$app/navigation";
  * only thing keeping a lead's address out of analytics; move GA back to
  * load-time and this stops being sufficient.
  *
- * ── Why the deferral, and why the fallback ────────────────────────────────
+ * ── Why the native History API, and not SvelteKit's `replaceState` ─────────
  *
- * SvelteKit's `replaceState` throws "Cannot call replaceState(...) before
- * router is initialized" when called during mount — and `afterNavigate` is no
- * escape, because on a first load it runs DURING hydration, before the router
- * is up. Both measured. Deferring by a macrotask puts it after hydration, where
- * the router answers.
+ * SvelteKit's call stores `page.url`, params and all, in the history entry
+ * (`pageUrl`) and navigates to it on Back. A visitor who left and came back was
+ * greeted by the pop-up again, and the lead's address stayed in the entry. It
+ * is also async, so a click could leave the page before it ran, and in dev it
+ * rejects before the router has started. The native call runs here and now,
+ * during mount. It passes `history.state` through, so the router keeps its own
+ * bookkeeping for the entry and Back returns to the clean address.
  *
- * The native History API works from anywhere, but SvelteKit warns that it
- * "will conflict with the router" — and it is right to: `page.url` keeps the
- * params the address bar no longer shows. So the router's own call is tried
- * first, and the native one is the fallback for the case where it still is not
- * ready. Getting the params out of the URL matters more than which API does it.
+ * `page.url` keeps the params until the next navigation. The callers read them
+ * from there once, at mount, whichever of them strips first.
  *
- * You will see that warning in `vite dev` and in the smoke run, on the loads
- * where the retries run out. It does not ship: the monkeypatch that produces it
- * is behind `if (DEV && BROWSER)` in SvelteKit's client runtime, so a
- * production build never installs it. Checked rather than assumed — the console
- * is a Lighthouse Best-Practices input, and "it is probably dev-only" would not
- * be good enough.
+ * `vite dev` and the smoke run warn that this "will conflict with the router".
+ * The patch that says so is behind `if (DEV && BROWSER)` in SvelteKit's client
+ * runtime, so a production build has none.
  */
 export function stripQueryParams(keys: readonly string[]): void {
   if (typeof window === "undefined") return;
-  const present = () => keys.some((k) => new URL(location.href).searchParams.has(k));
-  if (!present()) return;
-
-  // How long the router takes to initialise varies with what else is hydrating,
-  // so one attempt is a coin flip. Retrying costs nothing and means the common
-  // case keeps `page.url` truthful.
-  const RETRY_MS = [0, 20, 100, 300];
-
-  const attempt = (i: number) => {
-    setTimeout(() => {
-      // The URL can have moved on in the meantime — a click, a redirect — and
-      // rewriting it then would drag the visitor back to a page they left.
-      if (!present()) return;
-      // From the address as it is now: another caller may have taken its own out.
-      const url = new URL(location.href);
-      for (const k of keys) url.searchParams.delete(k);
-      const next = url.pathname + url.search + url.hash;
-      try {
-        replaceState(next, {});
-      } catch {
-        if (i + 1 < RETRY_MS.length) return attempt(i + 1);
-        // Out of patience. The address bar matters more than the router's
-        // bookkeeping, and `page.url` holding stale params is survivable here:
-        // both callers read them once, at mount, and never consult them again.
-        history.replaceState(history.state, "", next);
-      }
-    }, RETRY_MS[i]);
-  };
-  attempt(0);
+  const url = new URL(location.href);
+  if (!keys.some((k) => url.searchParams.has(k))) return;
+  for (const k of keys) url.searchParams.delete(k);
+  history.replaceState(history.state, "", url.pathname + url.search + url.hash);
 }
