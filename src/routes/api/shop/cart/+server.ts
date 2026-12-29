@@ -66,7 +66,7 @@ function parse(raw: unknown): Action | null {
 export const POST: RequestHandler = async ({ request, fetch, getClientAddress }) => {
   // Before any parsing: a client making changes faster than a person could is
   // asked to wait, and keeps its cart (#406). No address, no limit.
-  let ip: string | null = null;
+  let ip: string | null;
   try {
     ip = getClientAddress();
   } catch {

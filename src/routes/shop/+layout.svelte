@@ -33,6 +33,12 @@
        added and the cart page cannot load: say so, rather than fail quietly.
        Pinned to the bottom, because the shop page's header overlays the top. -->
   <noscript>
+    <!-- Only with scripts off: the notice would cover the page's last line. -->
+    <style>
+      footer {
+        padding-bottom: 6rem;
+      }
+    </style>
     <p
       class="fixed inset-x-0 bottom-0 z-30 bg-[#F3F5F1] px-6 py-3 text-center text-[14px] leading-[1.5] font-light text-[#545454]"
     >

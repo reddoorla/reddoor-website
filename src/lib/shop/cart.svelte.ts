@@ -158,7 +158,7 @@ export const cartActions = {
     get().leavePage();
   },
   /** Where focus goes when the drawer closes: its opener, else its list's heading, else main. */
-  returnFocus(): HTMLElement | null {
+  returnFocus(): HTMLElement | null | undefined {
     if (leaving) {
       leaving = false;
       opener = null;

@@ -404,6 +404,9 @@ test.describe("shop", { tag: "@smoke" }, () => {
     await drawer.getByRole("button", { name: "Close cart" }).focus();
     await expect(drawer.getByRole("alert")).toContainText("couldn't be reached");
     await expect(note).toHaveValue("Gift wrap, please");
+    // The field says the note is not saved, and points at that line (#409).
+    await expect(note).toHaveAttribute("aria-invalid", "true");
+    await expect(drawer.getByText("This note isn't saved yet.")).toBeVisible();
     // Closing the drawer leaves its message behind; the page's own alert
     // under Add to Cart does not take it up.
     await page.keyboard.press("Escape");
@@ -412,6 +415,24 @@ test.describe("shop", { tag: "@smoke" }, () => {
     // absent alert evidence (round 8: this check once passed before it had).
     await expect(page.locator("[data-add-to-cart]")).toBeFocused();
     await expect(page.getByRole("alert")).toHaveCount(0);
+  });
+
+  test("the cart page's heading gives no item count until the cart has loaded (#410)", async ({
+    page,
+  }) => {
+    await addCards(page);
+    await page.route("**/api/shop/cart", async (route) => {
+      // Hold the saved cart's read, so the page is seen while it loads.
+      if (route.request().postDataJSON()?.action === "get") {
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+      }
+      await route.continue();
+    });
+    await page.goto("/shop/cart");
+    const heading = page.getByRole("heading", { name: /^Your cart/ });
+    await expect(page.getByText("Loading your cart…")).toBeVisible();
+    await expect(heading).not.toContainText("(");
+    await expect(heading).toContainText("(1 item)");
   });
 
   test("a note save that fails after the drawer has closed leaves its message behind", async ({

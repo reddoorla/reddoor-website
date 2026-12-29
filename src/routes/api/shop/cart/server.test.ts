@@ -71,7 +71,7 @@ describe("POST /api/shop/cart, with no store connected", () => {
   });
 
   it("refuses a 100th of one item with a message, and answers with the cart as it was (#407)", async () => {
-    let { body } = await call({ action: "add", variantId: CARDS, quantity: 97 });
+    const { body } = await call({ action: "add", variantId: CARDS, quantity: 97 });
     const before = body.cart;
     const res = await call({ action: "add", cartId: before.id, variantId: CARDS, quantity: 5 });
     expect(res.status).toBe(409);
@@ -102,12 +102,11 @@ describe("POST /api/shop/cart, with no store connected", () => {
         },
       });
       // A request with no client address is not counted at all.
-      const anonymous = await POST({
-        request,
-        getClientAddress: () => {
-          throw new Error("none");
-        },
-      } as any);
+      const noAddress = () => {
+        throw new Error("no address");
+      };
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- a minimal RequestEvent
+      const anonymous = await POST({ request, getClientAddress: noAddress } as any);
       expect(anonymous.status).toBe(200);
     } finally {
       resetLeadLimit();
