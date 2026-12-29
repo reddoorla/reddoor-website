@@ -54,7 +54,7 @@ export const variables = defineEnvVars({
   META_CAPI_ACCESS_TOKEN: {
     schema: optional,
     description:
-      "Meta Conversions API token for the MedTech pixel (Events Manager > pixel > Settings > Conversions API); unset sends no server events.",
+      "Meta Conversions API token for the MedTech pixel (Events Manager > pixel > Settings > Conversions API); unset sends no server events. Set it for Netlify's Production context only.",
   },
   META_CAPI_TEST_EVENT_CODE: {
     schema: optional,
