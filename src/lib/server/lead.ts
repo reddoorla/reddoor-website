@@ -1,7 +1,8 @@
 import type { Cookies } from "@sveltejs/kit";
 import { isFunnelPath, type ContactField } from "$lib/consent/metaPixel";
-import { metaCookies, sendMetaEvent } from "$lib/server/metaCapi";
+import { metaCookies, readLandedAt, sendMetaEvent } from "$lib/server/metaCapi";
 import { takeLeadSlot } from "$lib/server/leadLimit";
+import { SITE_URL } from "$lib/site";
 import * as env from "$app/env/private";
 
 // Shared by the funnel's form endpoints (/api/inquiry, /api/friction-survey):
@@ -64,21 +65,33 @@ export type LeadInput = {
  * rejected post spends no slot. Sends nothing when any check fails; the
  * application itself is never affected. The operator accepted these in-site
  * guards; the real fix is reddoorla/reddoor-maintenance#2027.
+ *
+ * Only the live site sends one: a test application on a preview is not a Lead,
+ * whatever token the preview was given.
+ *
+ * True for a real application, and then the browser fires its half too. One
+ * with no `_fbp` cookie or client address gets false, and neither half is sent:
+ * a page whose pixel ran has the cookie within seconds. It
+ * stays true past the limit (four applicants can share an office's address) and
+ * when Meta could not be reached, since the browser's is then the only one Meta
+ * gets.
  */
-export async function sendLead(lead: LeadInput): Promise<void> {
+export async function sendLead(lead: LeadInput): Promise<boolean> {
   const eventId = readLeadEventId(lead.tag);
-  if (!eventId || !lead.userAgent || !lead.turnstileToken) return;
+  if (!eventId || !lead.userAgent || !lead.turnstileToken) return false;
   let source: URL;
   try {
     source = new URL(lead.sourceUrl || `${lead.url.origin}${lead.url.pathname}`);
   } catch {
-    return;
+    return false;
   }
-  if (source.origin !== lead.url.origin || !isFunnelPath(source.pathname)) return;
+  if (lead.url.origin !== SITE_URL) return false;
+  if (source.origin !== lead.url.origin || !isFunnelPath(source.pathname)) return false;
 
-  const cookies = metaCookies((n) => lead.cookies.get(n), source);
-  if (!cookies.fbp) return;
-  if (!lead.clientIp || !takeLeadSlot(lead.clientIp)) return;
+  const cookies = metaCookies((n) => lead.cookies.get(n), source, readLandedAt(lead.tag));
+  if (!cookies.fbp) return false;
+  if (!lead.clientIp) return false;
+  if (!takeLeadSlot(lead.clientIp)) return true;
 
   await sendMetaEvent(
     {
@@ -98,4 +111,5 @@ export async function sendLead(lead: LeadInput): Promise<void> {
       testEventCode: env.META_CAPI_TEST_EVENT_CODE,
     },
   );
+  return true;
 }

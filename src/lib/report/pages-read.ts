@@ -156,10 +156,10 @@ export function clauseOf(d: PagesDenominator | null): string | null {
     return d.read === 1
       ? `in the one page we read, of your ${numberWord(d.site)}`
       : `in the ${numberWord(d.read)} of your ${pages(d.site)} we read`;
-  // Every page we found was read: "which we read" says so, after a negative too.
+  // Every page we found was read, said so that a negative still reads right.
   if (d.from === "found")
     return d.site === d.read
-      ? `in the ${pages(d.read)} we found, which we read`
+      ? `in ${d.read === 1 ? "the" : "any of the"} ${pages(d.read)} we found and read`
       : `in the ${pages(d.read)} we read, of the ${numberWord(d.site)} we found`;
   if (d.site === d.read)
     return `in the ${pages(d.read)} we found linked from your home page, which we read`;
@@ -193,5 +193,5 @@ export function acrossPagesRead(view: ReportView): string | null {
   if (onePageWhole(d)) return "on your one page, which we read";
   if (completeOf(d)) return `across ${allOfYourPages(d.read)} we read`;
   const clause = clauseOf(d);
-  return clause ? clause.replace(/^in /, "across ") : null;
+  return clause ? clause.replace(/^in (?:any of )?/, "across ") : null;
 }

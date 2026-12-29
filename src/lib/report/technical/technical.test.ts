@@ -129,6 +129,45 @@ describe("findings re-derived from raw fields, not the stored verdict", () => {
     expect(dmarcState(null)).toBe("missing");
     expect(dmarcState("v=DMARC1; p=none; sp=reject")).toBe("monitoring");
     expect(dmarcState("v=DMARC1; p=quarantine")).toBe("enforcing");
+    // Applied to none of the mail. `reject` at 0 still quarantines what it leaves out.
+    expect(dmarcState("v=DMARC1; p=quarantine; pct=0")).toBe("monitoring");
+    expect(dmarcState("v=DMARC1; p=quarantine; pct=05")).toBe("enforcing");
+    expect(dmarcState("v=DMARC1; p=reject; pct=0")).toBe("enforcing");
+  });
+
+  it.each([
+    ["v=DMARC1; p=none; rua=mailto:a@x.example", "is reported to you"],
+    ["v=DMARC1; p=none; ruf=mailto:a@x.example", "is reported to you"],
+    ["v=DMARC1; p=none; rua=", "no report address is set"],
+    ["v=DMARC1; p=none; rua=; adkim=s", "no report address is set"],
+    ["v=DMARC1; p=quarantine; pct=0", "applies to none of your mail (pct=0)"],
+  ])("words the DMARC finding for %s", (dmarc, words) => {
+    const r = clone(TECHNICAL_REPORT) as { dns: { data: { dmarc: string } } };
+    r.dns.data.dmarc = dmarc;
+    const f = toTechnicalView(r as never, TODAY).attention.find((x) => x.id === "dmarc");
+    expect(f?.text).toContain(words);
+  });
+
+  it.each([
+    ["frame-ancestors", true],
+    ["frame-ancestors 'self'", true],
+    ["frame-ancestors https://a.example:8443", true],
+    ["frame-ancestors *:443", false],
+    ["frame-ancestors https://*:8443", false],
+    // Written twice: the first one counts.
+    ["frame-ancestors *; frame-ancestors 'self'", false],
+    ["frame-ancestors 'self'; frame-ancestors *", true],
+    ["default-src 'self'", false],
+  ])("reads the framing policy %s", (csp, ok) => {
+    const r = clone(TECHNICAL_REPORT) as {
+      crawl: { data: { homeHeaders: Record<string, string> } };
+    };
+    r.crawl.data.homeHeaders = { "content-security-policy": csp };
+    const rows = Object.values(toTechnicalView(r as never, TODAY).sections).flat() as {
+      label: string;
+      ok: boolean | null;
+    }[];
+    expect(rows.find((x) => x.label === "Protection against framing")?.ok).toBe(ok);
   });
 
   it("does not report a privacy page hidden on purpose", () => {

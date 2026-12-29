@@ -49,6 +49,31 @@ describe("createClient", () => {
   });
 });
 
+// Through the calls the site makes, not only buildQueryURL: a client release
+// that built the address some other way would show hidden pages to visitors.
+describe("the hide filter reaches the request", () => {
+  beforeEach(() => {
+    visibility.show = false;
+  });
+
+  type Client = ReturnType<typeof createClient>;
+  it.each<[string, (c: Client) => Promise<unknown>]>([
+    ["get", (c) => c.get()],
+    ["getFirst", (c) => c.getFirst()],
+    ["getAllByType", (c) => c.getAllByType("industry")],
+    ["getByUID", (c) => c.getByUID("industry", "medtech")],
+  ])("of %s()", async (_, read) => {
+    const queries: string[] = [];
+    const recording = async (input: RequestInfo | URL) => {
+      if (String(input).includes("/documents/search")) queries.push(filtersIn(String(input)));
+      return documentFetch(input);
+    };
+    await read(createClient({ fetch: recording as typeof fetch }));
+    expect(queries).toHaveLength(1);
+    expect(queries[0]).toContain(hidden);
+  });
+});
+
 // ---------------------------------------------------------------------------
 // Typographic marks (Tim, Discord 2026-09-17). The transform itself is tested
 // in $lib/typography/smartQuotes.test.ts; what is tested here is that the

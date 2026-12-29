@@ -110,7 +110,7 @@
   headline, what an AI says, what you control, what passes, the fixes.
 
   Self-contained styles rather than the site's utilities: this document is
-  printed by a headless browser at a fixed page size, never rendered beside the
+  printed from the reader's browser at a fixed page size, never rendered beside the
   rest of the site, and it needs page-break control that has no place in the
   shared token set.
 
@@ -246,11 +246,6 @@
             </div>
           {/each}
         {/if}
-        {#if sampled}
-          <p class="fix-w">
-            {sourceCheckFootnote(view)}
-          </p>
-        {/if}
       {/if}
       {#if elsewhere.length}
         <h3>
@@ -259,6 +254,11 @@
         </h3>
         <p class="domains">
           {elsewhere.map((s) => s.domain).join(" · ")}
+        </p>
+      {/if}
+      {#if sampled && !rerun}
+        <p class="fix-w">
+          {sourceCheckFootnote(view)}
         </p>
       {/if}
     </section>

@@ -128,39 +128,6 @@ export const POST: RequestHandler = async ({ request, fetch, url, getClientAddre
     );
   }
 
-  // Same conflict as on the application path (see phoneWasDropped): a number
-  // already sitting on another contact is dropped on an otherwise clean 200.
-  //
-  // A console line was the whole response here, which left the CRM record for a
-  // BOOKED CALL with no number and no trace that one was given. Measured on a
-  // real staging booking 2026-08-19: the visitor typed a phone, the contact
-  // saved without one, and the CRM's own reminder note read "Phone:  | Email:
-  // …" — so the person Tim would ring before the call had nothing to ring.
-  //
-  // The application path already writes the number into a note for exactly this
-  // (see the "Cell as entered" block in buildContactNote), and a booking is the
-  // stronger case for it: a call is scheduled. Ingest holds the number either
-  // way; this is so the record a human opens does too.
-  if (phoneWasDropped(phone, contact.data.storedPhone)) {
-    console.warn(
-      `[book] contact ${contact.data.contactId}: submitted phone NOT stored (already on another contact)`,
-    );
-    // Deliberately not awaited into the failure path: the booking is what the
-    // visitor came for, and a note that will not write is not a reason to fail
-    // it. Logged rather than surfaced.
-    const note = await addCrmNote({
-      token: env.CRM_FUNNEL_ACTIVE_TOKEN,
-      fetch,
-      contactId: contact.data.contactId,
-      body:
-        `Cell as entered when booking: ${phone}` +
-        ` — NOT saved to this contact; that number is already on another record.`,
-    });
-    if (!note.ok) {
-      console.error(`[book] phone-conflict note failed (${note.status}): ${note.error}`);
-    }
-  }
-
   const appointment = await bookAppointment({
     token: env.CRM_FUNNEL_ACTIVE_TOKEN,
     fetch,
@@ -199,6 +166,39 @@ export const POST: RequestHandler = async ({ request, fetch, url, getClientAddre
     tags: [TAG_SCHEDULED_A_CALL],
   });
   if (!tagged.ok) console.warn(`[book] tag failed: ${tagged.error}`);
+
+  // Same conflict as on the application path (see phoneWasDropped): a number
+  // already sitting on another contact is dropped on an otherwise clean 200.
+  //
+  // A console line was the whole response here, which left the CRM record for a
+  // BOOKED CALL with no number and no trace that one was given. Measured on a
+  // real staging booking 2026-08-19: the visitor typed a phone, the contact
+  // saved without one, and the CRM's own reminder note read "Phone:  | Email:
+  // …" — so the person Tim would ring before the call had nothing to ring.
+  //
+  // The application path already writes the number into a note for exactly this
+  // (see the "Cell as entered" block in buildContactNote), and a booking is the
+  // stronger case for it: a call is scheduled. Ingest holds the number either
+  // way; this is so the record a human opens does too.
+  //
+  // Written after the appointment, as the audit note below is: before it, each
+  // try at a taken slot left a copy for a call nobody booked (#392).
+  if (phoneWasDropped(phone, contact.data.storedPhone)) {
+    console.warn(
+      `[book] contact ${contact.data.contactId}: submitted phone NOT stored (already on another contact)`,
+    );
+    const note = await addCrmNote({
+      token: env.CRM_FUNNEL_ACTIVE_TOKEN,
+      fetch,
+      contactId: contact.data.contactId,
+      body:
+        `Cell as entered when booking: ${phone}` +
+        ` — NOT saved to this contact; that number is already on another record.`,
+    });
+    if (!note.ok) {
+      console.error(`[book] phone-conflict note failed (${note.status}): ${note.error}`);
+    }
+  }
 
   // A call booked from an audit report's buttons names the report on the
   // record (LG-06, B-18). Written only once the appointment exists: before it,

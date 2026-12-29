@@ -159,7 +159,12 @@ type FbqFn = ((...args: unknown[]) => void) & {
   settled?: Promise<"load" | "error">;
 };
 
-export type PixelWindow = { fbq?: FbqFn; _fbq?: FbqFn };
+export type PixelWindow = {
+  fbq?: FbqFn;
+  _fbq?: FbqFn;
+  addEventListener?: (type: "pagehide", fn: () => void) => void;
+  removeEventListener?: (type: "pagehide", fn: () => void) => void;
+};
 
 /**
  * Meta's bootstrap, typed: define the `fbq` queue, add fbevents.js, init the
@@ -218,6 +223,7 @@ export type ServerEventBody = {
   event_name: string;
   event_id: string;
   event_source_url: string;
+  landedAt: number;
   consent: "accepted";
 };
 
@@ -281,14 +287,23 @@ export function trackFunnelPageView(
     event_id: eventId,
     event_source_url:
       here.origin + here.pathname + (fbclid ? `?fbclid=${encodeURIComponent(fbclid)}` : ""),
+    landedAt: landedAt(),
     consent,
   };
-  void whenCookiesWritten(doc, fbq.settled).then(() => {
+  // Once: when the cookies are there, or as the visitor leaves before that.
+  let posted = false;
+  const post = () => {
+    win.removeEventListener?.("pagehide", post);
     // The answer may have been taken back during the wait.
-    if (!fbq.revoked) send(body);
-  });
+    if (posted || fbq.revoked) return;
+    posted = true;
+    send(body);
+  };
+  win.addEventListener?.("pagehide", post);
+  void whenCookiesWritten(doc, fbq.settled).then(post);
 }
 
+const SCRIPT_WAIT_MAX_MS = 5000;
 const FBP_WAIT_STEP_MS = 100;
 const FBP_WAIT_MAX_MS = 2000;
 const hasFbp = (doc: Document) => /(?:^|;\s*)_fbp=/.test(doc.cookie ?? "");
@@ -299,13 +314,16 @@ const hasFbp = (doc: Document) => /(?:^|;\s*)_fbp=/.test(doc.cookie ?? "");
  * deploy preview (2026-11-10, real fbevents.js) a post sent at load time went
  * 53ms after Accept with no _fb cookie, while both existed seconds later. So
  * after a load, wait (bounded) for _fbp; after a blocked script, no cookie is
- * coming and it posts at once.
+ * coming and it posts at once. Some networks drop the request instead of
+ * refusing it, and then neither event ever fires, so that wait is bounded too.
+ * An `fbq` that something else defined has no `settled`: taken as loaded.
  */
 async function whenCookiesWritten(
   doc: Document,
   settled: Promise<"load" | "error"> | undefined,
 ): Promise<void> {
-  if ((await settled) !== "load") return;
+  const gaveUp = new Promise<"error">((r) => setTimeout(() => r("error"), SCRIPT_WAIT_MAX_MS));
+  if ((await Promise.race([settled ?? "load", gaveUp])) !== "load") return;
   for (let waited = 0; waited < FBP_WAIT_MAX_MS && !hasFbp(doc); waited += FBP_WAIT_STEP_MS) {
     await new Promise((r) => setTimeout(r, FBP_WAIT_STEP_MS));
   }
@@ -320,6 +338,12 @@ export function prepareLead(pathname: string, consent: Consent): { eventId: stri
   if (!isFunnelPath(pathname) || consent !== "accepted") return null;
   return { eventId: newEventId() };
 }
+
+/**
+ * When this page was landed on, for the server: an ad's click id becomes Meta's
+ * `fbc`, which carries the time of the click, not of the form (#354).
+ */
+export const landedAt = (): number => Math.round(performance.timeOrigin);
 
 /**
  * A Lead tag decided earlier in the form, if the visitor still agrees now: they

@@ -331,10 +331,16 @@ describe("passes", () => {
 describe("displayQuote", () => {
   it("drops markdown emphasis markers from an engine quote without changing the words", () => {
     expect(displayQuote('there are **multiple, unrelated companies** that go by "Reddoor"')).toBe(
-      'there are multiple, unrelated companies that go by "Reddoor"',
+      "there are multiple, unrelated companies that go by ‘Reddoor’",
     );
     expect(displayQuote("__led__ by *Tim* Holmes")).toBe("led by Tim Holmes");
     expect(displayQuote("2 * 3 = 6")).toBe("2 * 3 = 6");
+    // Punctuation beside the emphasis, a pair cut in half, and the other marks.
+    expect(displayQuote("**Founded:** 2013, in *Boise*.")).toBe("Founded: 2013, in Boise.");
+    expect(displayQuote("Founded:** 2013")).toBe("Founded: 2013");
+    expect(displayQuote("the _only_ `design` studio, my_file_name")).toBe(
+      "the only design studio, my_file_name",
+    );
   });
 
   it("drops one pair of wrapping quote marks, since the page supplies its own", () => {
@@ -344,10 +350,26 @@ describe("displayQuote", () => {
     expect(displayQuote("“Tim and Reddoor have unsurpassed taste.”")).toBe(
       "Tim and Reddoor have unsurpassed taste.",
     );
-    // An inner quote is content, not wrapping.
-    expect(displayQuote('go by "Reddoor Creative" or "Red Door"')).toBe(
-      'go by "Reddoor Creative" or "Red Door"',
+  });
+
+  it("never prints a mark beside the page's own: a quote inside takes single marks", () => {
+    expect(displayQuote('"Northwind Creative" isn\'t a single business')).toBe(
+      "‘Northwind Creative’ isn't a single business",
     );
+    expect(displayQuote('go by "Reddoor Creative" or "Red Door"')).toBe(
+      "go by ‘Reddoor Creative’ or ‘Red Door’",
+    );
+    expect(displayQuote('"Acme" and "Apex"')).toBe("‘Acme’ and ‘Apex’");
+    expect(displayQuote("“The firm, “Acme”, is old.”")).toBe("The firm, “Acme”, is old.");
+    // Cut mid-quote: the mark has no partner.
+    expect(displayQuote('"Northwind is a design firm')).toBe("Northwind is a design firm");
+    // Inches, not a quote mark with no partner.
+    expect(displayQuote('The sign is 12"')).toBe('The sign is 12"');
+    // A curly mark never means inches.
+    expect(displayQuote("Northwind, founded 2013”")).toBe("Northwind, founded 2013");
+    expect(displayQuote("2**3 is 8")).toBe("2**3 is 8");
+    // Marks only in the middle are not beside the page's.
+    expect(displayQuote('the "Red Door" firm')).toBe('the "Red Door" firm');
   });
 });
 
@@ -1567,10 +1589,10 @@ describe("absences carry their denominator", () => {
     const v = view({ ...unanswered, ...crawled(7, 7, 6) });
     // The home page's links and the sitemap together outgrow the sitemap: a count
     // of pages found, so no "all" and no "your seven pages".
-    expect(inPagesRead(v)).toBe("in the seven pages we found, which we read");
-    expect(headlineFinding(v).text).toContain("in the seven pages we found, which we read: ");
+    expect(inPagesRead(v)).toBe("in any of the seven pages we found and read");
+    expect(headlineFinding(v).text).toContain("in any of the seven pages we found and read: ");
     const [no] = v.buyerQuestions.filter((q) => q.answered === "no");
-    expect(questionReceipt(v, no!)).toBe("not found in the seven pages we found, which we read");
+    expect(questionReceipt(v, no!)).toBe("not found in any of the seven pages we found and read");
   });
 
   it("a zero-page crawl states no count, and makes no claim about reading", () => {
@@ -2164,18 +2186,18 @@ describe("review round 5: one page, a found total, legacy floors, both, the sour
     );
     expect(found.pagesRead).toEqual({ read: 2, site: 2, siteIsFloor: false, siteFrom: "found" });
     expect(pagesReadPhrase(found)).toBe("the two pages we found");
-    expect(inPagesRead(found)).toBe("in the two pages we found, which we read");
+    expect(inPagesRead(found)).toBe("in any of the two pages we found and read");
 
     const one = view(withPages(pagesOf(1), { present: true, urlCount: 0 }, { pagesConsidered: 1 }));
     expect(one.pagesRead).toEqual({ read: 1, site: 1, siteIsFloor: false, siteFrom: "found" });
     expect(pagesReadPhrase(one)).toBe("the one page we found");
-    expect(inPagesRead(one)).toBe("in the one page we found, which we read");
+    expect(inPagesRead(one)).toBe("in the one page we found and read");
 
     const many = view(
       withPages(pagesOf(20), { present: true, urlCount: 5 }, { pagesConsidered: 20 }),
     );
     expect(pagesReadPhrase(many)).toBe("the 20 pages we found");
-    expect(inPagesRead(many)).toBe("in the 20 pages we found, which we read");
+    expect(inPagesRead(many)).toBe("in any of the 20 pages we found and read");
     for (const v of [found, one, many]) {
       expect(inPagesRead(v)).not.toMatch(/\ball\b|your|of the \w+ we found/);
     }
