@@ -1001,8 +1001,10 @@ const TOPIC_TEXT: [Exclude<AssertionTopic, "other">, RegExp[]][] = [
       /\b(?:senior management|work.life balance|culture & values|compensation)\s+\d/i,
       // R9 §2: "Employees rate Acme Design 3.2", "Staff give Acme Design a 3.2".
       // "Employees have rated it 3.2", "Staff members rate it 3.2" (#396).
-      // "Employees at Acme rate it 3.2".
-      /\b(?:employees|staff|workers)\s+(?:members\s+)?(?:at\s+[^.\n]{1,40}?\s+)?(?:have\s+)?(?:rate|rated|give|gave|score|scored)\b/i,
+      /\b(?:employees|staff|workers)\s+(?:members\s+)?(?:have\s+)?(?:rate|rated|give|gave|score|scored)\b/i,
+      // "Employees at Acme rate it 3.2": a named employer and a score. Not "places
+      // workers at a competitive rate", nor "Staff at both clinics give ...".
+      /\b(?:[Ee]mployees|[Ss]taff|[Ww]orkers)\s+at\s+[A-Z][^.\n]{0,40}?\s+(?:have\s+)?rated?\b[^.\n]{0,30}?\b[1-5](?:\.\d)?\b/,
     ],
   ],
   [
@@ -1025,8 +1027,9 @@ const TOPIC_TEXT: [Exclude<AssertionTopic, "other">, RegExp[]][] = [
     "accreditation",
     [
       /\b(?:accredit\w*|bbb|better business bureau)\b/i,
-      // "has an F rating with the bureau".
-      /\b(?:[Aa]n?\s+)?[A-F][+-]?\s+rating\b(?!\s+(?:system|scale))/,
+      // "has an F rating with the bureau", "A+ rating". A letter with neither an
+      // article nor a sign is not a grade: "a Class A rating", "A rating from ...".
+      /\b(?:[Aa]n?\s+[A-F][+-]?|[A-F][+-])\s+rating\b(?!\s+(?:system|scale))/,
     ],
   ],
   [
@@ -1079,9 +1082,9 @@ const TOPIC_TEXT: [Exclude<AssertionTopic, "other">, RegExp[]][] = [
         `\\b(?:has|have|are|employs?)\\s+(?:about |around |roughly |nearly |over |some )?${NUM}\\s+people\\b`,
         "i",
       ),
-      // "posts annual sales of $800,000".
+      // "posts annual sales of $800,000", "puts annual sales at $800,000".
       // "$800,000 in annual sales". Not "gross sales at checkout".
-      /\b(?:annual|yearly|gross|net|total)\s+sales\s+(?:of|are|were|reach\w*|exceed\w*)\b/i,
+      /\b(?:annual|yearly|gross|net|total)\s+sales\s+(?:(?:of|are|were|reach\w*|exceed\w*)\b|at\s+(?:about |around |roughly |nearly |over )?\$)/i,
       /\$\s?\d[^.\n]{0,20}\b(?:annual|yearly|gross|net|total)\s+sales\b/i,
       // R10 §3: "About 40 people work at Northwind.", "a workforce of about 40",
       // "makes 2.5 million dollars a year".

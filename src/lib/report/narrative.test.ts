@@ -365,6 +365,8 @@ describe("displayQuote", () => {
     expect(displayQuote('"Northwind is a design firm')).toBe("Northwind is a design firm");
     // Inches, not a quote mark with no partner.
     expect(displayQuote('The sign is 12"')).toBe('The sign is 12"');
+    // A curly mark never means inches.
+    expect(displayQuote("Northwind, founded 2013”")).toBe("Northwind, founded 2013");
     expect(displayQuote("2**3 is 8")).toBe("2**3 is 8");
     // Marks only in the middle are not beside the page's.
     expect(displayQuote('the "Red Door" firm')).toBe('the "Red Door" firm');

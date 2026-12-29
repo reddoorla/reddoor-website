@@ -35,7 +35,8 @@ export function displayQuote(text: string): string {
  * so one that starts or ends with a mark printed doubled: `""Northwind
  * Creative" isn't a single…"`. A pair around the whole quote goes; otherwise
  * inner pairs become single marks, and a mark with no partner at either end
- * goes, unless it follows a figure, where it means inches. A quote with marks only in its middle is left as it is.
+ * goes, unless it is a straight mark after a figure, where it means inches. A
+ * quote with marks only in its middle is left as it is.
  */
 function nested(text: string): string {
   if (!/^["“”]|["“”]$/.test(text)) return text;
@@ -57,7 +58,7 @@ function nested(text: string): string {
   }
   return chars
     .join("")
-    .replace(/^["“”]|(?<!\d)["“”]$/g, "")
+    .replace(/^["“”]|[“”]$|(?<!\d)"$/g, "")
     .trim();
 }
 

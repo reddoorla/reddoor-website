@@ -3889,6 +3889,8 @@ describe("#523 round 1: a topic is read from the words the page prints", () => {
     ["It employs twelve.", "revenue_headcount"],
     ["It is a twelve-person team", "revenue_headcount"],
     ["It posts $800,000 in annual sales", "revenue_headcount"],
+    ["It puts annual sales at $800,000", "revenue_headcount"],
+    ["It puts yearly sales at about $800,000", "revenue_headcount"],
     ["Its address is 1200 W Broadway", "street_address"],
     ["It holds an A+ rating", "accreditation"],
     ["Employees at Northwind rate it 3.2", "ratings_reviews"],
@@ -3901,6 +3903,11 @@ describe("#523 round 1: a topic is read from the words the page prints", () => {
     "It helped clients grow gross sales at checkout",
     "It built an A rating system for homes",
     "It employs twelve methods to test a brand",
+    "The agency places workers at a competitive rate",
+    "Staff at both clinics give every patient a written plan",
+    "Staff at Smile Dental give every patient 2 options",
+    "Its roofs carry a Class A rating",
+    "A rating from Energy Star matters",
   ])("%s still prints", (claim) => {
     expect(withheldTopic(row({ claim, engineQuote: claim, topic: "other" }))).toBeNull();
   });
