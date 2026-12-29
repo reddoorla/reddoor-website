@@ -136,4 +136,14 @@ test.describe("menu overlay reaches every link on a very short window", { tag: "
       await expectEveryLinkReachable(page);
     });
   }
+
+  // An industry page outside the MedTech funnel, whose menu has two links and
+  // a Get Started button last. (/medtech, which #439 names, has no menu now.)
+  test("industry menu at 360x225", async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 225 });
+    await page.goto("/boise");
+    await hydrated(page);
+    await page.getByRole("button", { name: "Open menu" }).locator("visible=true").first().click();
+    await expectEveryLinkReachable(page);
+  });
 });

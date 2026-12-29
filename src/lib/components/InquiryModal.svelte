@@ -22,6 +22,7 @@
   import * as publicEnv from "$app/env/public";
   import { loadTurnstile } from "$lib/turnstile";
   import {
+    landedAt,
     prepareLead,
     readConsent,
     stillAgreed,
@@ -124,7 +125,7 @@
   // continuation sees the mismatch and refuses to touch the new session's state.
   // Plain (not $state) — it gates control flow, it is never rendered.
   let session = 0;
-  // The Lead tag for this wizard session, decided once when the contact frame
+  // The Lead tag for this wizard session, decided when the contact frame
   // opens (see decideLead) and reused by every retry (see submitApplication).
   // undefined = not decided yet; null = this session has no Lead. It is rendered
   // too: its presence decides the Meta disclosure under the submit button, so
@@ -624,7 +625,7 @@
   // a closed-and-reopened modal cannot stamp an error onto a fresh session.
   async function postIngest(
     payload: Record<string, unknown>,
-  ): Promise<{ ok: true } | { ok: false; error: string }> {
+  ): Promise<{ ok: true; lead: boolean } | { ok: false; error: string }> {
     const turnstileTokenForPost = await takeTurnstileToken();
     if (turnstileTokenForPost === null) {
       return { ok: false, error: INTERRUPTED };
@@ -658,7 +659,7 @@
       if (!res.ok) {
         return { ok: false, error: data?.error ?? "Something went wrong. Please try again." };
       }
-      return { ok: true };
+      return { ok: true, lead: data?.lead === true };
     } catch {
       return { ok: false, error: "Something went wrong. Please try again." };
     }
@@ -717,13 +718,15 @@
   }
 
   /**
-   * Decide this wizard session's Lead tag, once. Called as the contact frame
-   * opens, so the disclosure shown there and the Lead the submit fires agree; a
-   * no-op once decided. Measurement never breaks the form: a storage or id
+   * Decide this wizard session's Lead tag. Called as the contact frame opens,
+   * so the disclosure shown there and the Lead the submit fires agree. A tag
+   * once given is kept, so a retry reuses it, or dropped with the consent; no
+   * tag is decided again the next time the frame opens, since the visitor may
+   * have accepted since (#358). Measurement never breaks the form: a storage or id
    * source that throws means no Lead.
    */
   function decideLead() {
-    if (leadTag !== undefined) {
+    if (leadTag) {
       leadTag = stillAgreed(
         leadTag,
         readConsent(() => localStorage),
@@ -816,11 +819,12 @@
       value: answers[q.tag] ?? "",
     }));
 
-    // The Lead tag, decided once per wizard session (see decideLead). A retry
+    // The Lead tag, decided when this frame opened (see decideLead); here it can
+    // only be dropped, never given, or a Lead would go without the notice. A retry
     // after a lost response posts the same tag, so Meta gets one Lead for the one
     // application, not one per attempt. Null off the funnel or without an
     // accepted answer, and then the post carries no tag at all.
-    decideLead();
+    if (leadTag) decideLead();
     const lead = leadTag;
     const res = await postIngest({
       email: capturedEmail,
@@ -836,6 +840,7 @@
             metaLead: {
               eventId: lead.eventId,
               consent: "accepted",
+              landedAt: landedAt(),
               prefilled: untouchedPrefill(linked, { email: capturedEmail, phone: capturedPhone }),
             },
           }
@@ -849,8 +854,9 @@
       return;
     }
     // Once the application is in, whatever happens to the session below: the
-    // Lead is a submitted application, budget "No" included.
-    if (lead)
+    // Lead is a submitted application, budget "No" included. Only if the server
+    // counted it: it answers a screened or tokenless post with success too.
+    if (lead && res.lead)
       trackLead(
         window as unknown as PixelWindow,
         document,

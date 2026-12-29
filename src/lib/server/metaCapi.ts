@@ -47,10 +47,14 @@ const FBCLID = /^[\x21-\x7e]{1,500}$/;
  * The cookie, unless the URL carries a different (newer) ad click than the one
  * it records: fbevents.js would rewrite it for that click too.
  */
-function freshFbc(cookieFbc: string | undefined, source: URL): string | undefined {
+function freshFbc(
+  cookieFbc: string | undefined,
+  source: URL,
+  clickedAt: number,
+): string | undefined {
   const id = source.searchParams.get("fbclid");
   if (cookieFbc && (!id || cookieFbc.endsWith(`.${id}`))) return cookieFbc;
-  return fbcFromClickId(source) ?? cookieFbc;
+  return fbcFromClickId(source, clickedAt) ?? cookieFbc;
 }
 
 /**
@@ -58,25 +62,42 @@ function freshFbc(cookieFbc: string | undefined, source: URL): string | undefine
  * has turned it into `_fbc`. Meta documents building fbc from it:
  * `fb.1.{creation time in ms}.{fbclid}`.
  */
-function fbcFromClickId(source: URL): string | undefined {
+function fbcFromClickId(source: URL, clickedAt: number): string | undefined {
   const id = source.searchParams.get("fbclid");
-  return id && FBCLID.test(id) ? `fb.1.${Date.now()}.${id}` : undefined;
+  return id && FBCLID.test(id) ? `fb.1.${clickedAt}.${id}` : undefined;
 }
 
 /**
  * The browser's Meta cookies as the Conversions API takes them. A malformed
  * value is dropped, never forwarded; `fbc` is the cookie unless the URL carries
- * a newer ad click (see freshFbc).
+ * a newer ad click (see freshFbc), made at `clickedAt` (ms).
  */
 export function metaCookies(
   get: (name: string) => string | undefined,
   source: URL,
+  clickedAt = Date.now(),
 ): { fbp?: string; fbc?: string } {
   const valid = (name: string) => {
     const v = get(name);
     return v && FB_COOKIE.test(v) ? v : undefined;
   };
-  return { fbp: valid("_fbp"), fbc: freshFbc(valid("_fbc"), source) };
+  return { fbp: valid("_fbp"), fbc: freshFbc(valid("_fbc"), source, clickedAt) };
+}
+
+// Meta keeps a click for 90 days.
+const CLICK_MAX_AGE_MS = 90 * 24 * 60 * 60 * 1000;
+
+/**
+ * When the visitor landed (`landedAt`, ms), which is when they clicked the ad if
+ * the address still carries its id. The browser's word, so a time that cannot be
+ * one is dropped and the send time stands in.
+ */
+export function readLandedAt(tag: unknown): number | undefined {
+  const at = (tag as { landedAt?: unknown } | null)?.landedAt;
+  const now = Date.now();
+  return Number.isInteger(at) && (at as number) <= now && (at as number) > now - CLICK_MAX_AGE_MS
+    ? (at as number)
+    : undefined;
 }
 
 const sha256 = (s: string) => createHash("sha256").update(s, "utf8").digest("hex");
@@ -84,16 +105,30 @@ const sha256 = (s: string) => createHash("sha256").update(s, "utf8").digest("hex
 /** Meta's `em` normalisation: trim, then lower-case. */
 export const normalizeEmail = (raw: string) => raw.trim().toLowerCase();
 
+/** "x22", "ext. 22", "#22" at the end: not part of the number Meta knows. */
+const EXTENSION = /\s*(?:\bext(?:ension|n)?\b\.?|ext\.?|x|#)[\s:]*\d{1,6}\s*$/i;
+
 /**
  * Meta's `ph` normalisation: digits only, with the country code. A number
- * written with `+` keeps its own code; without one, only a North American
- * number is recognisable (ten digits starting 2-9, or eleven starting 1).
+ * written with `+` or its dialled form `00` keeps its own code, less the "(0)"
+ * that is dialled only inside the country (Italian landlines and San Marino
+ * keep it from abroad; an Italian mobile, a 3 and nine digits, never had one).
+ * Without one, only a North American number is recognisable (ten digits starting
+ * 2-9, or eleven starting 1).
  * Anything else is dropped (empty), because guessing hashes a wrong number:
  * "020 7946 0958" minus its 0 would read as a US number.
  */
 export function normalizePhone(raw: string): string {
-  const digits = raw.replace(/\D/g, "");
-  if (raw.trim().startsWith("+")) return digits.replace(/^0+/, "");
+  const number = raw.trim().replace(EXTENSION, "");
+  const digits = number.replace(/\D/g, "");
+  if (/^\(?\+/.test(number) || digits.startsWith("00")) {
+    const keepsZero = /^0*(?:39(?!03\d{9}$)|378)/.test(digits);
+    const full = (
+      keepsZero ? digits : number.replace(/\(\s*0\s*\)/, "").replace(/\D/g, "")
+    ).replace(/^0+/, "");
+    // No number is shorter or longer, and +1 always has ten digits after it.
+    return (full.startsWith("1") ? /^\d{11}$/ : /^\d{8,15}$/).test(full) ? full : "";
+  }
   if (/^[2-9]\d{9}$/.test(digits)) return `1${digits}`;
   if (/^1[2-9]\d{9}$/.test(digits)) return digits;
   return "";
@@ -131,6 +166,18 @@ const GRAPH_TIMEOUT_MS = 3000;
 
 let warnedNoToken = false;
 
+// /api/meta-event is public: once Meta throttles a flood, every post would
+// write the same line. One per event and reason a minute is enough to see it.
+const LOG_EVERY_MS = 60_000;
+const lastLogged = new Map<string, number>();
+
+function logOnce(log: Log, reason: string, line: string): void {
+  const now = Date.now();
+  if (now - (lastLogged.get(reason) ?? -Infinity) < LOG_EVERY_MS) return;
+  lastLogged.set(reason, now);
+  log.error(line);
+}
+
 export async function sendMetaEvent(
   ev: ServerEvent,
   opts: {
@@ -165,12 +212,18 @@ export async function sendMetaEvent(
     // user agent, fbc), which is personal data and does not belong in logs.
     const err = ((await res.json().catch(() => null)) as { error?: Record<string, unknown> } | null)
       ?.error;
-    log.error(
+    logOnce(
+      log,
+      `${ev.eventName} ${res.status} ${err?.code} ${err?.error_subcode}`,
       `[meta-capi] ${ev.eventName} refused: HTTP ${res.status} code=${err?.code ?? "?"} subcode=${err?.error_subcode ?? "-"} trace=${err?.fbtrace_id ?? "-"}`,
     );
     return "failed";
   } catch (err) {
-    log.error(`[meta-capi] ${ev.eventName} not sent: ${(err as Error)?.message ?? err}`);
+    logOnce(
+      log,
+      `${ev.eventName} threw`,
+      `[meta-capi] ${ev.eventName} not sent: ${(err as Error)?.message ?? err}`,
+    );
     return "failed";
   }
 }

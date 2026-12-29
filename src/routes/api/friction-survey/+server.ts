@@ -230,8 +230,8 @@ export const POST: RequestHandler = async ({ request, fetch, url, getClientAddre
   // The server copy of the browser's Lead. sendLead sends nothing unless the
   // page is a funnel path, consent was accepted, a token and _fbp are present,
   // and the per-IP slot is free.
-  const leadSent: Promise<void> = testMode
-    ? Promise.resolve()
+  const leadSent: Promise<boolean> = testMode
+    ? Promise.resolve(false)
     : sendLead({
         tag: body.metaLead,
         // Uncut, as on /api/inquiry.
@@ -246,6 +246,7 @@ export const POST: RequestHandler = async ({ request, fetch, url, getClientAddre
         fetch,
       }).catch((err) => {
         console.error(`[friction-survey] Lead not sent: ${(err as Error)?.message ?? err}`);
+        return false;
       });
 
   // The CRM, on top of ingest and never fatal: the visitor still sees their
@@ -308,6 +309,6 @@ export const POST: RequestHandler = async ({ request, fetch, url, getClientAddre
     }
   }
 
-  await leadSent;
-  return json({ success: true });
+  // `lead` tells the browser to fire its half of the Lead, and only then.
+  return json({ success: true, ...((await leadSent) ? { lead: true } : {}) });
 };

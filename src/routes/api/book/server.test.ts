@@ -214,6 +214,13 @@ describe("a phone the CRM silently refuses to store", () => {
     expect(String(note?.body.body)).toContain("already on another record");
   });
 
+  it("writes no note when the slot was taken, so no retry leaves one", async () => {
+    const { fetchStub, calls } = crm({ storedPhone: "", appointmentStatus: 422 });
+    const { status } = await call(BOOKING(), fetchStub);
+    expect(status).toBe(409);
+    expect(calls.find((c) => c.url.includes("/notes"))).toBeUndefined();
+  });
+
   it("writes no note when the number did land", async () => {
     const { fetchStub, calls } = crm({ storedPhone: "+13105550101" });
     await call(BOOKING(), fetchStub);

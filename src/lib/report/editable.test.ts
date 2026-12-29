@@ -331,3 +331,17 @@ describe("R1 fix 10: hiding offers only the accuracy rows on the page", () => {
     expect(t!.original).toBe("Example Studio has an office in Denver.");
   });
 });
+
+describe("#384: a blanked line", () => {
+  it("is not matched against other empty leaves, or counted as ambiguous", () => {
+    const targets = [
+      { key: "goalFit.data.requirements[0].evidence", text: "", original: "Seen on /contact." },
+      { key: "analyze.data.fixes[0].title", text: "Fix one", original: "Fix one" },
+    ];
+    const leaves = ["", "", "Fix one"].map((text, id) => ({ id, text }));
+    expect(resolveTargets(leaves, targets)).toEqual({
+      resolved: [{ id: 2, target: targets[1] }],
+      ambiguous: 0,
+    });
+  });
+});

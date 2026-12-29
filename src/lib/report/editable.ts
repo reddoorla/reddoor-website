@@ -202,6 +202,8 @@ export function resolveTargets<T>(
 ): { resolved: Resolved<T>[]; ambiguous: number } {
   const byText = new Map<string, EditTarget[]>();
   for (const t of targets) {
+    // A blanked line has nothing to match on: every other empty leaf reads the same.
+    if (t.text.trim() === "") continue;
     const list = byText.get(t.text) ?? [];
     list.push(t);
     byText.set(t.text, list);
@@ -255,6 +257,7 @@ export type HideTarget = {
 };
 
 const ACCURACY_ROWS = "accuracy.data.assertions";
+const SOURCE_ROWS = "accuracy.data.sources";
 /** The label of a statement with no quote from the assistant (R5 fix 6). */
 const NO_QUOTE_LABEL = "A statement with no quote from the assistant";
 
@@ -335,6 +338,12 @@ function accuracyTargets(raw: AuditReport, map: OverrideMap, noun: string): Hide
  */
 export function hideTargets(raw: AuditReport, map: OverrideMap): HideTarget[] {
   const out: HideTarget[] = [];
+  // The sources print under the statements, so only on a check that has some.
+  const statements = at(raw, "accuracy.data.assertions");
+  const sourcesPrint =
+    Number(at(raw, "accuracy.data.answersRead")) > 0 &&
+    Array.isArray(statements) &&
+    statements.length > 0;
   for (const { path, field, noun } of HIDEABLE) {
     const list = at(raw, path);
     if (!Array.isArray(list)) continue;
@@ -344,17 +353,27 @@ export function hideTargets(raw: AuditReport, map: OverrideMap): HideTarget[] {
         const original = (row as Record<string, unknown> | null)?.[field];
         if (typeof original !== "string" || original.trim() === "") return;
         const key = `${path}[${i}]`;
+        const hidden = map[key]?.hidden === true && map[key]!.original === original;
+        // A source the page does not print has nothing to hide (#397). One
+        // hidden already stays listed, so it can be put back.
+        if (
+          path === SOURCE_ROWS &&
+          !hidden &&
+          ((row as { owner?: unknown }).owner === "yours" || !sourcesPrint)
+        )
+          return;
         out.push({
           key,
           original,
           noun,
-          hidden: map[key]?.hidden === true && map[key]!.original === original,
+          hidden,
           canHide: true,
         });
       });
     const rows = out.filter((t) => t.key.startsWith(`${path}[`));
     const visible = rows.filter((t) => !t.hidden);
-    if (visible.length === 1) visible[0]!.canHide = false;
+    // The sources' block goes with its last row, and says nothing by going.
+    if (visible.length === 1 && path !== SOURCE_ROWS) visible[0]!.canHide = false;
   }
   const c = at(raw, "accuracy.data.conflation") as
     { detected?: unknown; settled?: unknown; engineQuote?: unknown } | undefined;
@@ -411,7 +430,8 @@ export function changeList(
       // our paraphrase of it. R4 fix 8: found by group membership too, so a hide
       // on a sibling row names the statement (Case A), and never the claim.
       const target = hides.find((h) => h.key === key || h.group?.includes(key));
-      const before = target?.quote ?? ov.original;
+      // A collision block with no quote of its own is named by what it is.
+      const before = (target?.quote ?? ov.original) || (target?.noun ?? "Name collision");
       return [{ key, kind: "hidden", before, after: "" }];
     }
     if (typeof ov.text !== "string") return [];

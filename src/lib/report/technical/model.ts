@@ -275,10 +275,17 @@ export function productName(header: string | undefined): string | null {
 const dmarcPolicy = (record: string) =>
   /(?:^|;)\s*p\s*=\s*([a-z]+)/i.exec(record)?.[1]?.toLowerCase() ?? null;
 
+/** `p=quarantine; pct=0`: a policy applied to none of the mail. */
+const quarantinesNothing = (record: string) =>
+  dmarcPolicy(record) === "quarantine" && /(?:^|;)\s*pct\s*=\s*0+\s*(?:;|$)/i.test(record);
+
 /** DMARC in three states (TEC-04). A record with no readable `p=` applies no
- *  policy, the same outcome as `p=none`, but is not worded as `p=none`. */
+ *  policy, the same outcome as `p=none`, but is not worded as `p=none`.
+ *  `reject` at `pct=0` still enforces: the mail it leaves out is quarantined.
+ *  Kept in step with reddoor-maintenance `dmarcState`. */
 export function dmarcState(record: string | null): "missing" | "monitoring" | "enforcing" {
   if (record === null) return "missing";
+  if (quarantinesNothing(record)) return "monitoring";
   const p = dmarcPolicy(record);
   return p === "quarantine" || p === "reject" ? "enforcing" : "monitoring";
 }
@@ -305,17 +312,22 @@ export function isDeliberatelyHidden(url: string): boolean {
 }
 
 /** Whether a content policy's frame-ancestors actually restricts framing:
- *  `*`, `http:` and `https:` allow every site. Kept in step with
+ *  `*`, `http:` and `https:` allow every site, with a port or without; no source
+ *  at all refuses every frame. Kept in step with
  *  reddoor-maintenance `restrictsFraming`. */
 function restrictsFraming(csp: string | undefined): boolean {
   if (!csp) return false;
-  return csp.split(",").some((policy) =>
-    policy.split(";").some((d) => {
-      const [name, ...sources] = d.trim().split(/\s+/);
-      if (name?.toLowerCase() !== "frame-ancestors" || sources.length === 0) return false;
-      return !sources.some((x) => /^(?:\*|https?:|(?:https?:\/\/)?\*(?::\*)?\/?)$/i.test(x));
-    }),
-  );
+  return csp.split(",").some((policy) => {
+    // A directive written twice counts once, as first written.
+    const directive = policy
+      .split(";")
+      .map((d) => d.trim().split(/\s+/))
+      .find(([name]) => name?.toLowerCase() === "frame-ancestors");
+    if (!directive) return false;
+    return !directive
+      .slice(1)
+      .some((x) => /^(?:\*|https?:|(?:https?:\/\/)?\*(?::(?:\*|\d+))?\/?)$/i.test(x));
+  });
 }
 
 /** Server headers that name a CDN in front of the site, not its server. */
@@ -891,7 +903,9 @@ export function toTechnicalView(
             : state === "monitoring"
               ? dmarcPolicy(dns.dmarc!) === "none"
                 ? "published in watch-only mode (p=none)"
-                : "published, but with no policy we can read, so receivers apply none"
+                : quarantinesNothing(dns.dmarc!)
+                  ? "published, but applied to none of your mail (p=quarantine; pct=0)"
+                  : "published, but with no policy we can read, so receivers apply none"
               : "set to turn forged mail away",
         ok: state === "enforcing",
       });
@@ -902,7 +916,9 @@ export function toTechnicalView(
           "Your domain publishes no DMARC policy, so a receiving mail server has no instruction from you about mail that fails its checks.",
         );
       if (state === "monitoring") {
-        const reports = /(?:^|;)\s*rua\s*=/i.test(dns.dmarc!);
+        // `rua` asks for summaries, `ruf` for single failures. One with no address
+        // after it asks for nothing.
+        const reports = /(?:^|;)\s*ru[af]\s*=\s*[^;\s]/i.test(dns.dmarc!);
         const tail = reports
           ? "a message forged in your name is reported to you but still delivered"
           : "a message forged in your name is still delivered, and no report address is set";
@@ -911,7 +927,9 @@ export function toTechnicalView(
           2,
           dmarcPolicy(dns.dmarc!) === "none"
             ? `Your email domain publishes DMARC in watch-only mode, so ${tail}.`
-            : `Your DMARC record has no policy a receiver can read, so ${tail}.`,
+            : quarantinesNothing(dns.dmarc!)
+              ? `Your DMARC policy applies to none of your mail (pct=0), so ${tail}.`
+              : `Your DMARC record has no policy a receiver can read, so ${tail}.`,
         );
       }
     }

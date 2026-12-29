@@ -8,7 +8,7 @@ import {
   readNothing,
   type PagesDenominator,
 } from "./pages-read";
-import { statementIdentity } from "./quote";
+import { statementIdentity, withoutEmphasis } from "./quote";
 
 /**
  * The shape the report components consume.
@@ -64,6 +64,8 @@ export type Assertion = {
    *  the client's first objection, answered before it is raised. */
   nearbyMention: string | null;
   sourceDomains: string[];
+  /** Every source of this answer was hidden by the operator. */
+  sourcesHidden?: boolean;
   query: string;
   engine: string;
   /** Who the statement is about (W2). Absent on rows stored before
@@ -154,6 +156,10 @@ export type Fix = {
   impact: "high" | "medium" | "low";
   effort: "low" | "medium" | "high";
   tier: "crawl" | "content" | "technical";
+  /** The check the audit wrote it for, when it says ("headings-h1"). */
+  addresses?: string | null;
+  /** The "Does it work" row this renderer wrote it for. */
+  rowKey?: string;
   /** "measured": code wrote it from a check that ran — a finding, printed
    *  first. "recommendation": the model wrote it — judgement, printed below
    *  and labelled as such. Reports stored before the split were all
@@ -994,7 +1000,8 @@ const TOPIC_TEXT: [Exclude<AssertionTopic, "other">, RegExp[]][] = [
       // "Senior management 2.9", and the other employer-review categories.
       /\b(?:senior management|work.life balance|culture & values|compensation)\s+\d/i,
       // R9 §2: "Employees rate Acme Design 3.2", "Staff give Acme Design a 3.2".
-      /\b(?:employees|staff|workers)\s+(?:rate|rated|give|gave|score|scored)\b/i,
+      // "Employees have rated it 3.2", "Staff members rate it 3.2" (#396).
+      /\b(?:employees|staff|workers)\s+(?:members\s+)?(?:have\s+)?(?:rate|rated|give|gave|score|scored)\b/i,
     ],
   ],
   [
@@ -1004,7 +1011,7 @@ const TOPIC_TEXT: [Exclude<AssertionTopic, "other">, RegExp[]][] = [
       // R4 fix 1c: "complaints about its customer service" (the old pattern ended
       // `it)\b`, and "its" fails that boundary), "complained about missed deadlines".
       /\bcomplaints?\s+about\b/i,
-      /\bcomplain(?:ed|s)?\s+(?:about|of)\b/i,
+      /\bcomplain(?:ed|s)?\s+(?:about|of|that)\b/i,
       /\balerts? on file\b/i,
       /\b(?:lawsuits?|sued|litigation)\b/i,
       /\bscams?\b/i,
@@ -1013,11 +1020,20 @@ const TOPIC_TEXT: [Exclude<AssertionTopic, "other">, RegExp[]][] = [
       /\bcomplaints?\b/i,
     ],
   ],
-  ["accreditation", [/\b(?:accredit\w*|bbb|better business bureau)\b/i]],
+  [
+    "accreditation",
+    [
+      /\b(?:accredit\w*|bbb|better business bureau)\b/i,
+      // "has an F rating with the bureau", "A+ rating". A letter with neither an
+      // article nor a sign is not a grade: "a Class A rating", "A rating from ...".
+      /\b(?:[Aa]n?\s+[A-F][+-]?|[A-F][+-])\s+rating\b(?!\s+(?:system|scale))/,
+    ],
+  ],
   [
     "legal_entity",
     [
-      /\b(?:llc|l\.l\.c)\b/i,
+      /\b(?:p?llc|l\.l\.c|llp|l\.l\.p)\b/i,
+      /\bP\.C\.(?!\w)/,
       /\blimited liability (?:company|partnership)\b/i,
       // "Example Studio, Inc." and "Example Corp.", a capitalised name before the
       // suffix. Not "an Inc. 5000 honoree": no capital name, and a number after.
@@ -1039,18 +1055,34 @@ const TOPIC_TEXT: [Exclude<AssertionTopic, "other">, RegExp[]][] = [
       // Staff counts only in employment wording: "40 employees", "employs 40",
       // "employs around 40", "team of 25", "team of about 40", "staff of 12", "a
       // 12-person team", "It has about 40 staff". "2,000 staff at hospitals" is not one.
-      new RegExp(`\\b${NUM}\\s+employees\\b`, "i"),
+      // One describing word may stand between: "40 full-time employees".
+      new RegExp(
+        `\\b${NUM}\\s+(?:(?:full|part)[- ]time\\s+(?:(?:and|or|&)\\s+(?:full|part)[- ]time\\s+)?|[a-z]+\\s+)?employees\\b`,
+        "i",
+      ),
       /\bemploy(?:s|ing|ed)?\s+(?:(?:about|around|over|nearly|roughly)\s+)?\d[\d,]*\+?\b/i,
-      /\bhas (?:about |around |roughly |nearly |over |some )?\d[\d,]*\+?\s+staff\b/i,
-      /\b\d+-person\b/i,
-      /\b(?:team|staff) of (?:about |around |roughly |nearly |over )?\d+/i,
+      // A number word only at the end of its clause: "employs twelve methods" is not one.
+      new RegExp(
+        `\\bemploys?\\s+(?:about |around |roughly |nearly |over )?${NUM}(?=\\s*(?:[.,;)\\n]|$))`,
+        "i",
+      ),
+      new RegExp(`\\bhas (?:about |around |roughly |nearly |over |some )?${NUM}\\s+staff\\b`, "i"),
+      new RegExp(`\\b${NUM}-person\\b`, "i"),
+      new RegExp(`\\b(?:team|staff) of (?:about |around |roughly |nearly |over )?${NUM}`, "i"),
       // Money is a figure only with a scale word or a revenue word near it:
       // "$5,000" is a price, and "annual" alone is not a figure.
       /\$\s?\d[\d,.]*\s*(?:million|billion|m\b)/i,
       /\b(?:revenue|turnover)\b[^.]{0,40}\$\s?\d|\$\s?\d[^.]{0,40}\b(?:revenue|turnover)\b/i,
       /\b(?:brings? in|earns|grosses)\b[^.]{0,20}\$\s?\d/i,
       // R9 §2: "Acme Design has 40 people".
-      /\b(?:has|have|are|employs?)\s+(?:about |around |roughly |nearly |over |some )?\d[\d,]*\+?\s+people\b/i,
+      new RegExp(
+        `\\b(?:has|have|are|employs?)\\s+(?:about |around |roughly |nearly |over |some )?${NUM}\\s+people\\b`,
+        "i",
+      ),
+      // "posts annual sales of $800,000", "puts annual sales at $800,000".
+      // "$800,000 in annual sales". Not "gross sales at checkout".
+      /\b(?:annual|yearly|gross|net|total)\s+sales\s+(?:(?:of|are|were|reach\w*|exceed\w*)\b|at\s+(?:about |around |roughly |nearly |over )?\$)/i,
+      /\$\s?\d[^.\n]{0,20}\b(?:annual|yearly|gross|net|total)\s+sales\b/i,
       // R10 §3: "About 40 people work at Northwind.", "a workforce of about 40",
       // "makes 2.5 million dollars a year".
       // Bounded like NUM: an unbounded run of digits and commas is quadratic (R4 fix 1a).
@@ -1073,6 +1105,8 @@ const TOPIC_TEXT: [Exclude<AssertionTopic, "other">, RegExp[]][] = [
       // "at 1200 Broadway", "located at 40 Oak": a number and a capitalised name
       // after "at", with no street suffix (R4 fix 1c).
       /\b(?:[Aa]t|[Ll]ocated at)\s+\d{1,6}\s+[A-Z][a-z]+(?:\s+[A-Z][a-z]+)?\b/,
+      // "Its office is 1200 Broadway in Denver".
+      /\b(?:[Oo]ffice|[Ss]tudio|[Ss]hop|[Ss]tore|[Hh]eadquarters|[Aa]ddress)(?:\s+(?:is|are)|:)\s+\d{1,6}\s+(?:[NSEW]\.?\s+)?(?!(?:Minutes?|Hours?|Days?|Months?|Years?|Miles?|Blocks?|Feet)\b)[A-Z][a-z]+\b/,
     ],
   ],
 ];
@@ -1085,8 +1119,9 @@ const TOPIC_TEXT: [Exclude<AssertionTopic, "other">, RegExp[]][] = [
  * its stored topic (`withheldTopic`).
  */
 const PERSON_WORDS =
-  /\b(?:named|founders?|founded|co-?founders?|co-?founded|owners?|owns|owned|proprietors?|ceos?|cfo|coo|cto|chief|chair(?:s|man|woman|person)?|presidents?|principals?|partners?|directors?|managers?|designers?|leads|led|lead|runs|ran|heads|headed|(?:led|run|headed|managed|created|started|established) by|acquired|acquisition|subsidiary|parent company|part of|dr|mr|mrs|ms)\b/i;
-/** The ownership verbs among PERSON_WORDS: a whole excerpt whose first such word is one
+  /\b(?:named|founders?|founded|co-?founders?|co-?founded|owners?|owns|owned|proprietors?|ceos?|cfo|coo|cto|chief|chair(?:s|man|woman|person)?|presidents?|principals?|partners?|directors?|managers?|designers?|leads|led|lead|runs|ran|heads|headed|(?:led|run|headed|managed|created|started|established|opened|launched) by|bought|division of|belongs? to|acquired|acquisition|subsidiary|parent company|part of|dr|mr|mrs|ms)\b/i;
+/** Read only by tests: every caller on the page asks whether a person word is there,
+ *  not which kind it is. The ownership verbs among PERSON_WORDS: a whole excerpt whose first such word is one
  *  of these is read as ownership. An owner noun names a person, so it is not one. */
 const OWNERSHIP_WORD = /^(?:owned|owns|acquired|acquisition|subsidiary|parent company|part of)$/i;
 
@@ -1102,9 +1137,16 @@ const TOPIC_ORDER: Exclude<AssertionTopic, "other">[] = [
   "street_address",
 ];
 
+/** The two readings of a text: as the assistant wrote it, and as the page prints
+ *  it, with the emphasis gone. A topic in either is there. */
+function readings(text: string): string[] {
+  const plain = withoutEmphasis(text);
+  return plain === text ? [text] : [text, plain];
+}
+
 /** Does a topic's text carry it? */
-function topicHits(patterns: RegExp[], text: string): boolean {
-  return patterns.some((re) => re.test(text));
+function topicHits(patterns: RegExp[], texts: string[]): boolean {
+  return texts.some((text) => patterns.some((re) => re.test(text)));
 }
 
 /**
@@ -1116,8 +1158,8 @@ export function withheldTopic(a: Assertion): Exclude<AssertionTopic, "other"> | 
   if (a.topic !== undefined && a.topic !== "other") return a.topic;
   // R10 §4: a sentence break joins the claim and the quote, so no pattern reads
   // "3.2" and "Employees" as one figure.
-  const text = `${a.claim}\n.\n${a.engineQuote}`;
-  for (const [topic, patterns] of TOPIC_TEXT) if (topicHits(patterns, text)) return topic;
+  const texts = readings(`${a.claim}\n.\n${a.engineQuote}`);
+  for (const [topic, patterns] of TOPIC_TEXT) if (topicHits(patterns, texts)) return topic;
   return null;
 }
 
@@ -1133,8 +1175,9 @@ export function withheldIn(text: string): Exclude<AssertionTopic, "other"> | nul
  *  Their label is the first such word's kind; callers read only whether one is there. */
 export function withheldTopicsIn(text: string): Exclude<AssertionTopic, "other">[] {
   const out: Exclude<AssertionTopic, "other">[] = [];
-  for (const [topic, patterns] of TOPIC_TEXT) if (topicHits(patterns, text)) out.push(topic);
-  const person = PERSON_WORDS.exec(text);
+  const texts = readings(text);
+  for (const [topic, patterns] of TOPIC_TEXT) if (topicHits(patterns, texts)) out.push(topic);
+  const person = PERSON_WORDS.exec(texts.at(-1)!);
   if (person) out.push(OWNERSHIP_WORD.test(person[0]) ? "ownership" : "named_person");
   return out.sort((a, b) => TOPIC_ORDER.indexOf(a) - TOPIC_ORDER.indexOf(b));
 }
@@ -1163,7 +1206,7 @@ export function brandedExcerpt(
   if (topic !== null) {
     return "This answer said something we have not checked, so we have not repeated it here.";
   }
-  return `${probe.snippet}${probe.truncated ? "…" : ""}`;
+  return `${withoutEmphasis(probe.snippet)}${probe.truncated ? "…" : ""}`;
 }
 
 export type HeldBack = {
@@ -1236,6 +1279,8 @@ function withCoverage(acc: Accuracy, d: PagesDenominator): Accuracy {
  * - `show` — print this row's citation list.
  * - `carried` — this row came from the SAME answer as the row above AND cites
  *   the same domains, so its list is already on the page verbatim.
+ * - `hidden` — the operator took every source of this answer off the report.
+ *   Neither a list nor `none` is true of it, so nothing is printed.
  * - `none` — we recorded no sources against this row's answer. It must say so,
  *   because silence here reads as `carried`.
  *
@@ -1252,7 +1297,7 @@ function withCoverage(acc: Accuracy, d: PagesDenominator): Accuracy {
  * assistant's behaviour. Hence the copy on both surfaces: "We recorded no other
  * sources for that answer."
  */
-export type CitationRun = { row: Assertion; citations: "show" | "carried" | "none" };
+export type CitationRun = { row: Assertion; citations: "show" | "carried" | "hidden" | "none" };
 
 /**
  * Collapse consecutive rows from one engine answer onto one printed citation
@@ -1298,7 +1343,7 @@ export function citationRuns(rows: Assertion[]): CitationRun[] {
     if (row.sourceDomains.length === 0) {
       printedFor = null;
       printedList = null;
-      return { row, citations: "none" };
+      return { row, citations: row.sourcesHidden ? "hidden" : "none" };
     }
     // JSON rather than joining on a separator: a separator has to be a
     // character neither field can contain, and the one that satisfies that is
@@ -1462,6 +1507,8 @@ export type ReportView = {
    *  in a competitor list; it is surfaced here so the page can name it. */
   namesake: CitedDomain | null;
   fixes: Fix[];
+  /** "Does it work" rows whose written fix the operator hid. */
+  hiddenFixRows?: string[];
   buyerQuestions: BuyerQuestion[];
   questionTally: { yes: number; partial: number; no: number; unknown: number };
   narrative: { findability: string; readability: string; answers: string } | null;
@@ -1586,6 +1633,9 @@ export function stageFailed(view: ReportView, ...keys: StageKey[]): boolean {
  * both, so a source check whose model call failed told the reader no answer
  * had been captured. No final full stop: each section ends the sentence its
  * own way.
+ *
+ * "Some of" when only some of a plural subject's stages failed: the others may
+ * be missing from the payload, or skipped, and never ran (#342).
  */
 export function gapClause(
   view: ReportView,
@@ -1593,8 +1643,9 @@ export function gapClause(
   subject: string,
   plural = false,
 ): string {
+  const some = plural && !keys.every((k) => stageFailed(view, k));
   return stageFailed(view, ...keys)
-    ? `${subject} ran on this audit and failed before ${plural ? "they" : "it"} returned a result`
+    ? `${some ? `Some of ${subject.charAt(0).toLowerCase()}${subject.slice(1)}` : subject} ran on this audit and failed before ${plural ? "they" : "it"} returned a result`
     : `${subject} did not run on this audit`;
 }
 
@@ -1933,6 +1984,8 @@ export function toReportView(raw: AuditReport, overrides: OverrideMap = {}): Rep
     buyerQuestions?: BuyerQuestion[];
     fixes?: (Omit<Fix, "origin"> & { origin?: Fix["origin"] })[];
     narrative?: { findability: string; readability: string; answers: string };
+    /** Written by `applyOverrides`, never by the producer. */
+    hiddenFixRows?: string[];
   }>(r.analyze);
 
   const probes = stage<{
@@ -2062,6 +2115,7 @@ export function toReportView(raw: AuditReport, overrides: OverrideMap = {}): Rep
     citedDomains,
     namesake: findNamesake(businessName, url, citedDomains),
     fixes: (analyze?.fixes ?? []).map((f) => ({ ...f, origin: f.origin ?? "recommendation" })),
+    hiddenFixRows: analyze?.hiddenFixRows ?? [],
     buyerQuestions,
     questionTally: {
       yes: buyerQuestions.filter((q) => q.answered === "yes").length,

@@ -159,7 +159,8 @@
         fit: "max",
         w: undefined,
         h: undefined,
-        width: 1920,
+        // As wide as the still underneath can be, or it paints softer over it.
+        width: MAX_IMAGE_W,
       }) ?? video.poster}
       captions={video.captions}
       controlClass={pad.padBottom ? "bottom-16 right-4" : "bottom-4 right-4"}

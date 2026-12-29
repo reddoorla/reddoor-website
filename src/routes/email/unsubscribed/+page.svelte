@@ -104,7 +104,7 @@
           <h3 class="recover-title">Didn’t mean to?</h3>
           <p class="body">Put the same address in and we’ll turn them back on.</p>
 
-          <form class="resub" onsubmit={resubscribe} novalidate>
+          <form class="resub" onsubmit={resubscribe} novalidate data-turnstile-exempt>
             <!-- Honeypot: off-screen rather than display:none (some bots skip
                  hidden fields), and out of the tab order and the a11y tree. -->
             <div class="hp" aria-hidden="true">
