@@ -231,6 +231,16 @@ describe("upsertCrmContact", () => {
     expect("tags" in calls[0].body).toBe(false);
   });
 
+  it("sends a bare first name as firstName, never as name, so no last name is derived", async () => {
+    // A `name` with one word makes the CRM split it and blank the stored last
+    // name on a returning contact.
+    const { fetch, calls } = stubCrm();
+    await upsertCrmContact({ token: "t", fetch, email: "a@b.co", firstName: "Ada" });
+    expect(calls[0].body.firstName).toBe("Ada");
+    expect("name" in calls[0].body).toBe(false);
+    expect("lastName" in calls[0].body).toBe(false);
+  });
+
   it("sends the visitor's timezone so the CRM's sends use their clock", async () => {
     // Without it GHL has no zone for the contact and renders every appointment
     // email and SMS in the location's America/Boise. Reported 2026-08-19: a

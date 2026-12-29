@@ -235,6 +235,11 @@ export async function upsertCrmContact(opts: {
   email: string;
   /** Full name; the CRM splits it into first/last as the widget's does. */
   name?: string;
+  /**
+   * A first name alone. Sent as its own field, never as `name`: a one-word
+   * `name` makes the CRM derive a last name and can blank a stored one.
+   */
+  firstName?: string;
   phone?: string;
   /** Only on the FIRST touch — see syncApplicationToCrm for why. */
   source?: string;
@@ -256,6 +261,7 @@ export async function upsertCrmContact(opts: {
     locationId: GHL_LOCATION_ID,
     email: opts.email,
     ...(opts.name ? { name: opts.name } : {}),
+    ...(opts.firstName ? { firstName: opts.firstName } : {}),
     ...(opts.phone ? { phone: normalizePhone(opts.phone) } : {}),
     ...(opts.source ? { source: opts.source } : {}),
     ...(opts.timezone ? { timezone: opts.timezone } : {}),
