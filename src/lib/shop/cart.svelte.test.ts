@@ -79,6 +79,20 @@ describe("what a change says aloud (#410)", () => {
     expect(shopCart.announcement).toBe("Shirts sold out. Cart, 1 item.");
   });
 
+  it("speaks a notice that comes when Checkout saves the note again", async () => {
+    const replies = [
+      new Response(JSON.stringify({ cart: cart(1) })),
+      new Response("unavailable", { status: 502 }),
+      new Response(JSON.stringify({ cart: cart(1) })), // the read-back after a failure
+      new Response(JSON.stringify({ cart: { ...cart(0, "Shirts sold out."), lines: [] } })),
+    ];
+    vi.stubGlobal("fetch", async () => replies.shift());
+    await cartActions.add("v", 1, "Shirts");
+    await cartActions.setNote("x");
+    expect(await cartActions.checkout()).toBe(false);
+    expect(shopCart.announcement).toBe("Shirts sold out. Cart, 0 items.");
+  });
+
   it("speaks the same notice again when a later change brings it again", async () => {
     const replies = [cart(2, "Shirts sold out."), cart(1, "Shirts sold out.")];
     vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ cart: replies.shift() })));

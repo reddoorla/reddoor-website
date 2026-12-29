@@ -81,6 +81,11 @@ function get(): CartClient {
   return client;
 }
 
+/** A saved note says nothing itself; the shop's notice with it has to be heard. */
+function speakNotice() {
+  if (shopCart.notice && shopCart.notice !== spokenNotice) announce(true);
+}
+
 export const cartActions = {
   /**
    * Reads the saved cart once. A read that failed is tried again on the next
@@ -141,8 +146,7 @@ export const cartActions = {
    */
   async setNote(note: string) {
     const ok = await get().setNote(note);
-    // A saved note says nothing itself; the shop's notice with it has to be heard.
-    if (shopCart.notice && shopCart.notice !== spokenNotice) announce(ok);
+    speakNotice();
     if (!ok && !shopCart.drawerOpen) get().dismissError();
     return ok;
   },
@@ -155,7 +159,12 @@ export const cartActions = {
    * to the document, so a document first loaded at /shop or /shop/cart would
    * keep its own policy and refuse Stripe.js on the payment step.
    */
-  checkout: () => get().checkout((url) => window.location.assign(url)),
+  async checkout() {
+    const left = await get().checkout((url) => window.location.assign(url));
+    // The press saves an unsaved note again, and the shop can answer with a notice.
+    speakNotice();
+    return left;
+  },
   /** Closes the drawer; its message stays behind with it. */
   closeDrawer(options?: { leaving?: boolean }) {
     closes += 1;

@@ -236,13 +236,11 @@ export function createShopifyAdapter(config: ShopifyConfig): CommerceAdapter {
     const rawLines: Json[] = (payload.cart.lines?.edges ?? []).map((e: Json) => e.node);
     const changed = new Set(touched(rawLines));
     const notices: string[] = [];
-    let refused: [code: string, message: string] | null = null;
     for (const warning of payload.warnings ?? []) {
       const stock = STOCK_WARNINGS[warning.code];
       if (!stock) continue;
       if (!warning.target || changed.has(warning.target)) {
-        refused = stock;
-        break;
+        throw new CartError(stock[1], stock[0], cart);
       }
       // Another line sold out or ran short while it sat in the cart: the
       // change stands, and the visitor is told what Shopify did (round 7).
@@ -251,7 +249,7 @@ export function createShopifyAdapter(config: ShopifyConfig): CommerceAdapter {
     }
     // Shopify keeps a line it zeroed, at quantity 0, until it is removed: take
     // it out now, so the cart Shopify holds is the one the visitor sees (#410).
-    // The change's own notice or refusal stays; a failed clean-up is not the visitor's.
+    // The change's own notice stays; a failed clean-up is not the visitor's.
     const zeroed = rawLines.filter((l) => l.quantity === 0).map((l) => l.id);
     if (zeroed.length) {
       try {
@@ -264,7 +262,6 @@ export function createShopifyAdapter(config: ShopifyConfig): CommerceAdapter {
         // The cart without the line is what the visitor sees either way.
       }
     }
-    if (refused) throw new CartError(refused[1], refused[0], cart);
     return notices.length ? { ...cart, notice: notices.join(" ") } : cart;
   }
 
