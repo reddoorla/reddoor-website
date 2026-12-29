@@ -2,33 +2,60 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ssrModule } from "$lib/report/ssr-test-harness";
 import type * as Checkout from "./stripe-checkout.svelte";
 
+/* eslint-disable @typescript-eslint/no-explicit-any -- Stripe.js has no types in this repo */
+type Any = any;
+
 // The browser's side of paying with Stripe, against a stand-in for Stripe.js.
 // Found in the test-mode pass (reddoorla/reddoor-website#432, 12-08): Stripe
 // refused every Place Order, because the page passes the buyer's name, email
 // and billing address to confirm() while the Payment Element was still set to
 // collect them too.
 
-const { startStripeCheckout, placeStripeOrder, stopStripeCheckout, stripeCheckout } =
-  await ssrModule<typeof Checkout>("src/lib/shop/stripe-checkout.svelte.ts");
+const {
+  startStripeCheckout,
+  placeStripeOrder,
+  sendStripeDetails,
+  stopStripeCheckout,
+  stripeCheckout,
+} = await ssrModule<typeof Checkout>("src/lib/shop/stripe-checkout.svelte.ts");
 
-function fakeStripeJs() {
+// Stripe's own text for a key that can't do what the call asked; the buyer must never see it.
+const KEY_DETAIL =
+  "Permission denied. The provided key 'rk_live_x' does not have the required permissions.";
+const FAILED = "Payment couldn't be started. Please try again.";
+const NOT_COMPLETED = "Your payment couldn't be completed.";
+
+function fakeStripeJs(
+  opts: {
+    loaded?: unknown;
+    confirm?: () => Promise<unknown>;
+    updateEmail?: () => Promise<unknown>;
+  } = {},
+) {
   const createPaymentElement = vi.fn(() => ({ mount: vi.fn() }));
-  const confirm = vi.fn(async () => ({ type: "error", error: { message: "declined" } }));
+  const expressOn = vi.fn();
+  const confirm = vi.fn(
+    opts.confirm ?? (async () => ({ type: "error", error: { message: "declined" } })),
+  );
+  const loaded = opts.loaded ?? {
+    type: "success",
+    actions: {
+      getSession: () => ({ total: { total: { amount: "$28.00" } }, canConfirm: true }),
+      confirm,
+      updateEmail: opts.updateEmail ?? (async () => ({ type: "success" })),
+      updateShippingAddress: async () => ({ type: "success" }),
+      updateBillingAddress: async () => ({ type: "success" }),
+    },
+  };
   const instance = {
-    loadActions: async () => ({
-      type: "success",
-      actions: {
-        getSession: () => ({ total: { total: { amount: "$28.00" } }, canConfirm: true }),
-        confirm,
-      },
-    }),
+    loadActions: async () => loaded,
     on: vi.fn(),
     destroy: vi.fn(),
     createPaymentElement,
-    createExpressCheckoutElement: () => ({ on: vi.fn(), mount: vi.fn() }),
+    createExpressCheckoutElement: () => ({ on: expressOn, mount: vi.fn() }),
   };
   const Stripe = vi.fn(() => ({ initCheckoutElementsSdk: () => instance }));
-  return { Stripe, createPaymentElement, confirm };
+  return { Stripe, createPaymentElement, confirm, expressOn };
 }
 
 const ADDRESS = {
@@ -43,13 +70,21 @@ const ADDRESS = {
   phone: "3105550100",
 };
 
-async function started() {
-  const fake = fakeStripeJs();
+async function started(
+  opts: {
+    loaded?: unknown;
+    confirm?: () => Promise<unknown>;
+    updateEmail?: () => Promise<unknown>;
+    fetch?: Response;
+  } = {},
+) {
+  const fake = fakeStripeJs(opts);
   vi.stubGlobal("window", { Stripe: fake.Stripe });
   vi.stubGlobal(
     "fetch",
     vi.fn(
       async () =>
+        opts.fetch ??
         new Response(
           JSON.stringify({ clientSecret: "cs_test_x_secret_y", publishableKey: "pk_test_x" }),
         ),
@@ -93,6 +128,70 @@ describe("the Payment Element", () => {
       postal_code: "90012",
     });
     expect(billing.address).toBe("never");
+  });
+
+  it("shows a plain line, not Stripe's detail, when the session can't load", async () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    await started({
+      loaded: { type: "error", error: { message: KEY_DETAIL } },
+    });
+    expect(stripeCheckout.status).toBe("failed");
+    expect(stripeCheckout.error).toBe(FAILED);
+    expect(JSON.stringify(stripeCheckout)).not.toContain("rk_live");
+    expect(errors.mock.calls.flat().map(String).join(" ")).toContain("rk_live");
+    errors.mockRestore();
+  });
+
+  it("shows a plain line, not Stripe's detail, when confirm throws", async () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    await started({
+      confirm: async () => {
+        throw new Error(KEY_DETAIL);
+      },
+    });
+    const ok = await placeStripeOrder({
+      email: "buyer@example.com",
+      shipping: ADDRESS,
+      billing: null,
+    });
+    expect(ok).toBe(false);
+    expect(stripeCheckout.error).toBe(NOT_COMPLETED);
+    expect(errors.mock.calls.flat().map(String).join(" ")).toContain("rk_live");
+    errors.mockRestore();
+  });
+
+  it("shows a plain line when a wallet's confirm throws", async () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { expressOn } = await started({
+      confirm: async () => {
+        throw new Error(KEY_DETAIL);
+      },
+    });
+    const onConfirm = expressOn.mock.calls.find((c) => c[0] === "confirm")?.[1] as Any;
+    const paymentFailed = vi.fn();
+    await onConfirm({ paymentFailed });
+    expect(stripeCheckout.error).toBe(NOT_COMPLETED);
+    expect(paymentFailed).toHaveBeenCalled();
+    expect(errors.mock.calls.flat().map(String).join(" ")).toContain("rk_live");
+    errors.mockRestore();
+  });
+
+  it("shows our own server's message for a failed start", async () => {
+    await started({
+      fetch: new Response(JSON.stringify({ error: { message: "Our cart has changed." } }), {
+        status: 409,
+      }),
+    });
+    expect(stripeCheckout.status).toBe("failed");
+    expect(stripeCheckout.error).toBe("Our cart has changed.");
+  });
+
+  it("shows Stripe's message when it refuses the email the visitor typed", async () => {
+    await started({
+      updateEmail: async () => ({ type: "error", error: { message: "Enter a valid email." } }),
+    });
+    await sendStripeDetails({ email: "x", shipping: ADDRESS, billing: null });
+    expect(stripeCheckout.error).toBe("Enter a valid email.");
   });
 
   it("shows Stripe's message when the payment is refused", async () => {

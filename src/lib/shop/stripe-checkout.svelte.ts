@@ -90,6 +90,21 @@ function readTotals(session: Any): StripeTotals | null {
 }
 
 const FAILED = "Payment couldn't be started. Please try again.";
+const NOT_COMPLETED = "Your payment couldn't be completed.";
+
+/** Our own server's message for a failed start: written for the buyer, shown as it is. */
+class ServerMessage extends Error {}
+
+/**
+ * What the buyer reads for a thrown error. Stripe's and the network's texts can
+ * carry account detail (a key's id, a dashboard link), so they go to the
+ * console and the buyer gets the plain line.
+ */
+function visible(err: unknown, plain: string): string {
+  if (err instanceof ServerMessage && err.message) return err.message;
+  console.error(err);
+  return plain;
+}
 
 /**
  * The buyer's name, email and billing address come from Nicole's fields and
@@ -129,7 +144,7 @@ export async function startStripeCheckout(
     });
     const data = await res.json().catch(() => null);
     if (!res.ok || typeof data?.clientSecret !== "string") {
-      throw new Error(data?.error?.message || FAILED);
+      throw new ServerMessage(data?.error?.message || FAILED);
     }
     const Stripe = await loadStripeJs();
     if (mine !== generation) return;
@@ -189,9 +204,7 @@ export async function startStripeCheckout(
         }
       } catch (err) {
         event.paymentFailed?.({ reason: "fail" });
-        if (mine === generation) {
-          stripeCheckout.error = err instanceof Error && err.message ? err.message : FAILED;
-        }
+        if (mine === generation) stripeCheckout.error = visible(err, NOT_COMPLETED);
       } finally {
         stripeCheckout.confirming = false;
       }
@@ -207,7 +220,7 @@ export async function startStripeCheckout(
     stopStripeCheckout(false);
     stripeCheckout.canConfirm = false;
     stripeCheckout.status = "failed";
-    stripeCheckout.error = err instanceof Error && err.message ? err.message : FAILED;
+    stripeCheckout.error = visible(err, FAILED);
   }
 }
 
@@ -276,7 +289,7 @@ export async function sendStripeDetails(details: CheckoutDetails): Promise<void>
     }
   } catch (err) {
     if (mine !== generation) return;
-    stripeCheckout.error = err instanceof Error && err.message ? err.message : FAILED;
+    stripeCheckout.error = visible(err, FAILED);
   }
 }
 
@@ -298,13 +311,12 @@ export async function placeStripeOrder(details: CheckoutDetails): Promise<boolea
     });
     // Reached only when confirming failed at once; success leaves the page.
     if (result?.type === "error") {
-      stripeCheckout.error = result.error?.message || "Your payment couldn't be completed.";
+      stripeCheckout.error = result.error?.message || NOT_COMPLETED;
       return false;
     }
     return true;
   } catch (err) {
-    stripeCheckout.error =
-      err instanceof Error && err.message ? err.message : "Your payment couldn't be completed.";
+    stripeCheckout.error = visible(err, NOT_COMPLETED);
     return false;
   } finally {
     stripeCheckout.confirming = false;
