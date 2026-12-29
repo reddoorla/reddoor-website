@@ -44,15 +44,14 @@ describe("fixLinkSentence", () => {
   it("a recommendation that only shares a word with a row is not its fix", () => {
     const form = fix({ title: "Compress the booking form into one step" });
     expect(fixLinkSentence(["weight"], [form])).toBeNull();
-    expect(fixLinkSentence(["template"], [fix({ title: "Simplify your navigation" })])).toBeNull();
+    for (const title of ["Simplify your navigation", "Simplify your site navigation"])
+      expect(fixLinkSentence(["template"], [fix({ title })])).toBeNull();
     expect(fixLinkSentence(["weight"], [fix({ title: "Compress your images" })])).toEqual(EACH);
     expect(fixLinkSentence(["weight"], [fix({ title: "Shrink the script files" })])).toBeNull();
   });
 
   it.each([
-    ["weight", "Your images need compressing"],
-    ["weight", "Serve images resized for phones"],
-    ["template", "Put the shared navigation back on three pages"],
+    ["weight", "Resize the photos on your home page"],
     ["template", "Move the old pages onto the site's templates"],
   ])("%s is covered by: %s", (row, title) => {
     expect(fixLinkSentence([row], [fix({ title })])).toEqual(EACH);

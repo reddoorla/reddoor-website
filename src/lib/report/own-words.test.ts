@@ -3893,7 +3893,6 @@ describe("#523 round 1: a topic is read from the words the page prints", () => {
     ["It puts yearly sales at about $800,000", "revenue_headcount"],
     ["Its address is 1200 W Broadway", "street_address"],
     ["It holds an A+ rating", "accreditation"],
-    ["Employees at Northwind rate it 3.2", "ratings_reviews"],
   ])("%s is held as %s", (claim, topic) => {
     expect(withheldTopic(row({ claim, engineQuote: claim, topic: "other" }))).toBe(topic);
   });

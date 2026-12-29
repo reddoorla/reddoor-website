@@ -1002,9 +1002,6 @@ const TOPIC_TEXT: [Exclude<AssertionTopic, "other">, RegExp[]][] = [
       // R9 §2: "Employees rate Acme Design 3.2", "Staff give Acme Design a 3.2".
       // "Employees have rated it 3.2", "Staff members rate it 3.2" (#396).
       /\b(?:employees|staff|workers)\s+(?:members\s+)?(?:have\s+)?(?:rate|rated|give|gave|score|scored)\b/i,
-      // "Employees at Acme rate it 3.2": a named employer and a score. Not "places
-      // workers at a competitive rate", nor "Staff at both clinics give ...".
-      /\b(?:[Ee]mployees|[Ss]taff|[Ww]orkers)\s+at\s+[A-Z][^.\n]{0,40}?\s+(?:have\s+)?rated?\b[^.\n]{0,30}?\b[1-5](?:\.\d)?\b/,
     ],
   ],
   [

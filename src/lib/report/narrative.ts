@@ -758,7 +758,7 @@ export const HEALTH_FIXES: Record<string, HealthFixSpec> = {
     effort: "low",
     tier: "technical",
     covers:
-      /heaviest|image weight|\b(?:compress|resiz|shrink)\w*\b[^.]*\b(?:images?|photos?|pictures?)\b|\b(?:images?|photos?|pictures?)\b[^.]*\b(?:compress|resiz|shrink)/i,
+      /heaviest|image weight|\b(?:compress|resiz|shrink)\w*\b[^.]*\b(?:images?|photos?|pictures?)\b/i,
   },
   contact: {
     title: () => "Give every page a way to reach you",
@@ -808,7 +808,7 @@ export const HEALTH_FIXES: Record<string, HealthFixSpec> = {
     impact: "medium",
     effort: "medium",
     tier: "technical",
-    covers: /\btemplates?\b|\b(?:shared|same|site) navigation\b/i,
+    covers: /\btemplates?\b/i,
   },
 };
 
