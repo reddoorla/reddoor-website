@@ -64,6 +64,14 @@
     ),
   );
 
+  // Under a video the first slide is the still it covers: a rotation behind it
+  // fetches slides nobody sees, and its controls show through until the video
+  // fades in. A file that fails with nothing to fall back to gives it back.
+  let videoGone = $state(false);
+  const slides = $derived(
+    media.mode === "video" && !videoGone ? afterSlides.slice(0, 1) : afterSlides,
+  );
+
   const mediaTitle = $derived(slice.primary.heading || slice.primary.label || "case study video");
 
   // Every optional field can be blank at once (an images-only band is a
@@ -277,7 +285,7 @@
             <!-- `aspectClass=""` overrides the component's `aspect-video`
                  default: this band already has its own 1440/831 box, and a
                  second aspect ratio inside it would letterbox every slide. -->
-            <Slideshow slides={afterSlides} aspectClass="" hasNavDots slide={afterSlide} />
+            <Slideshow {slides} aspectClass="" hasNavDots slide={afterSlide} />
           {/if}
         </div>
       {/if}
@@ -307,7 +315,7 @@
              and hides the switch (see ./media.ts). Background loop, the still
              above doubling as its poster. The design draws no play control; a
              self-hosted file adds the shared pause button (WCAG 2.2.2), in the
-             top corner, clear of the slideshow's own controls. -->
+             top corner. -->
         <Video
           mp4={video.mp4}
           mobileMp4={video.mobileMp4}
@@ -315,6 +323,7 @@
           mode="background"
           hasPoster={media.base !== "none"}
           title={mediaTitle}
+          onfail={(hasFallback) => (videoGone = !hasFallback)}
           controlClass="top-4 right-4"
           class="absolute inset-0 h-full w-full object-cover"
         />

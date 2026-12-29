@@ -44,10 +44,16 @@
 <section class="mx-auto max-w-[1440px] px-6 py-16 md:px-20 md:py-24" aria-label="Products">
   <div class="flex flex-col lg:flex-row">
     <div class="hidden shrink-0 lg:block lg:w-65"></div>
-    <ul class="grid flex-1 grid-cols-1 gap-6 md:grid-cols-2">
-      {#each data.products as product (product.handle)}
-        <li><ProductTile {product} /></li>
-      {/each}
-    </ul>
+    {#if data.products.length > 0}
+      <ul class="grid flex-1 grid-cols-1 gap-6 md:grid-cols-2">
+        {#each data.products as product (product.handle)}
+          <li><ProductTile {product} /></li>
+        {/each}
+      </ul>
+    {:else}
+      <p class="flex-1 text-[17.76px] leading-[1.4] font-light text-[#545454]">
+        Nothing for sale right now. Check back soon.
+      </p>
+    {/if}
   </div>
 </section>

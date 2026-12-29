@@ -39,6 +39,9 @@
     { id: "bg-phone-only", mode: "background", mp4: null, mobile: cdn("only-phone-720.mp4") },
   ] as const;
 
+  // A mounted video whose file changes, as in a Prismic preview (#298).
+  let swapped = $state(false);
+
   // Linked cards with a video (ContentWidthMedia): the player and the pause
   // button must not sit inside the card's link.
   const fileField = (name: string) => ({
@@ -119,6 +122,28 @@
       class="relative aspect-square w-full object-cover"
     />
   </section>
+  {#each ["background", "player"] as const as mode (mode)}
+    <section data-case="swap-{mode}" class="relative aspect-video w-80">
+      <Video
+        {mode}
+        mp4={cdn(swapped ? "swap-new-1080.mp4" : "swap-old-1080.mp4")}
+        vimeoId={VIMEO}
+        hasPoster={false}
+        title="Fixture swap-{mode}"
+        class="absolute inset-0 h-full w-full object-cover"
+      />
+    </section>
+  {/each}
+  <section data-case="swap-dead" class="relative aspect-video w-80">
+    <Video
+      mode="player"
+      mp4={cdn(swapped ? "swap-fixed-1080.mp4" : "dead-swap-1080.mp4")}
+      vimeoId={VIMEO}
+      title="Fixture swap-dead"
+      class="absolute inset-0 h-full w-full object-cover"
+    />
+  </section>
+  <button type="button" data-swap onclick={() => (swapped = true)}>Change the files</button>
   <div style="height: 250vh" aria-hidden="true"></div>
   <section data-case="bg-far" class="relative aspect-video w-80">
     <Video

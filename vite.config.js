@@ -48,10 +48,34 @@ function ogAssets() {
   };
 }
 
+/**
+ * `@prismicio/svelte` has one entry that also exports `SliceSimulator`, and its
+ * package.json does not say its modules are free of side effects. So the
+ * simulator and its manager rode along in the chunk every visitor downloads,
+ * though only /slice-simulator uses them (#327). Its components do nothing on
+ * import, so an unused one can be left out.
+ */
+function dropUnusedPrismicComponents() {
+  return {
+    name: "prismic-svelte-side-effects",
+    /** @param {string} code @param {string} id */
+    transform(code, id) {
+      if (!/\/@prismicio\/svelte\/dist\/(?!kit\/)[^?]*$/.test(id)) return null;
+      return { code, map: null, moduleSideEffects: false };
+    },
+  };
+}
+
 export default defineConfig({
   // SvelteKit 3 takes its configuration here, not from svelte.config.js (which
   // it refuses to start beside); sveltekit.config.js holds the object.
-  plugins: [tailwindcss(), sveltekit(kitConfig), imagetools(), ogAssets()],
+  plugins: [
+    tailwindcss(),
+    sveltekit(kitConfig),
+    imagetools(),
+    ogAssets(),
+    dropUnusedPrismicComponents(),
+  ],
   // Read by SearchTags.svelte; see src/lib/indexing.ts.
   define: { "import.meta.env.VITE_NOINDEX": JSON.stringify(noindexBuild(process.env)) },
   server: {
