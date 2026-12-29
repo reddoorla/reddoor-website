@@ -2,8 +2,8 @@ import * as env from "$app/env/private";
 import { ORDER_EMAIL_TO, RESEND_EMAILS, typed } from "$lib/server/order-email";
 
 // Tells Reddoor when something a visitor sent did not get all the way through:
-// the store refused it, the CRM did not take it, or it went up without a
-// Turnstile token and so sits in the spam bucket. Each of those used to be one
+// the store refused it, the CRM did not take it, or ingest held it back and so
+// it is in the store alone. Each of those used to be one
 // log line. The email carries what the visitor sent, so the lead is kept even
 // when it was stored nowhere.
 
@@ -15,8 +15,12 @@ const TIMEOUT_MS = 5_000;
 /** Some of these can be set off by a bot's post, and Resend's quota is shared
  *  with the shop's order email. Per warm instance, like leadLimit. */
 export const ALERT_LIMIT = 20;
+/** For what ingest held back, which any forged post can set off. A budget of its
+ *  own, so those posts cannot use up the alerts for a lead stored nowhere. */
+export const HELD_ALERT_LIMIT = 10;
 const ALERT_WINDOW_MS = 60 * 60 * 1000;
 let sentAt: number[] = [];
+let heldSentAt: number[] = [];
 
 export interface LeadAlert {
   /** "contact form", "booking", … */
@@ -28,6 +32,40 @@ export interface LeadAlert {
   phone?: string;
   company?: string;
   message?: string;
+  /** Ingest judged it and held it back (see heldBack). */
+  held?: boolean;
+}
+
+/**
+ * What to say of a stored submission that got no CRM record because ingest did
+ * not pass it (passedIngest in lead.ts). A real person can be behind each case:
+ * the spam filter takes some ordinary links for spam, and some browsers block
+ * Turnstile. `held` is false when ingest gave no verdict, which no visitor can
+ * cause.
+ */
+export function heldBack(
+  what: "inquiry" | "application" | "survey",
+  verdict: { spam?: boolean; turnstile?: boolean },
+): { problem: string; held: boolean } {
+  // An application's step one may already have put the person in the CRM. No tags
+  // are named here: which ones fit depends on their answers (syncApplicationToCrm).
+  const byHand =
+    what === "application"
+      ? "If it reads like a real person, look them up in the CRM and add what they sent by hand: step one may have added them already, as not finished."
+      : "If it reads like a real person, add them to the CRM by hand.";
+  if (verdict.spam === undefined || verdict.turnstile === undefined) {
+    return {
+      problem: `The submissions store took this ${what} without checking it, so it may not be listed there yet. It did not go to the CRM. ${byHand}`,
+      held: false,
+    };
+  }
+  const why = verdict.turnstile
+    ? `The spam filter caught this ${what}, though the visitor passed the Turnstile check.`
+    : `The Turnstile check could not be confirmed for this ${what}.`;
+  return {
+    problem: `${why} It is in the submissions store (look under spam too) and did not go to the CRM. ${byHand}`,
+    held: true,
+  };
 }
 
 /** Everything the visitor typed is indented, so none of it can pass for one of
@@ -60,12 +98,15 @@ export async function alertLead(a: LeadAlert, fetch: typeof globalThis.fetch): P
       return false;
     }
     const now = Date.now();
-    sentAt = sentAt.filter((t) => t > now - ALERT_WINDOW_MS);
-    if (sentAt.length >= ALERT_LIMIT) {
-      console.error(`[lead-alert] ${a.form}: not sent, ${ALERT_LIMIT} sent in the last hour`);
+    const kept = (a.held ? heldSentAt : sentAt).filter((t) => t > now - ALERT_WINDOW_MS);
+    const limit = a.held ? HELD_ALERT_LIMIT : ALERT_LIMIT;
+    if (kept.length >= limit) {
+      console.error(`[lead-alert] ${a.form}: not sent, ${limit} sent in the last hour`);
       return false;
     }
-    sentAt.push(now);
+    kept.push(now);
+    if (a.held) heldSentAt = kept;
+    else sentAt = kept;
     const res = await fetch(RESEND_EMAILS, {
       method: "POST",
       headers: { authorization: `Bearer ${apiKey}`, "content-type": "application/json" },
@@ -88,4 +129,5 @@ export async function alertLead(a: LeadAlert, fetch: typeof globalThis.fetch): P
 /** Tests only. */
 export function resetAlertLimit(): void {
   sentAt = [];
+  heldSentAt = [];
 }

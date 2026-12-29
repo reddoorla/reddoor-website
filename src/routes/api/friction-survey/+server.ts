@@ -18,9 +18,9 @@ import {
 } from "$lib/friction-score/score";
 import { ROLES, SCALE, STAGES, STATEMENTS } from "$lib/friction-score/survey";
 import { LOW_ANSWER_MAX, LOW_ANSWER_TELLS } from "$lib/server/friction-survey-notes";
-import { oneLine, sendLead } from "$lib/server/lead";
+import { oneLine, passedIngest, sendLead } from "$lib/server/lead";
 import { leadSource } from "$lib/server/lead-source";
-import { alertLead } from "$lib/server/lead-alert";
+import { alertLead, heldBack } from "$lib/server/lead-alert";
 import * as env from "$app/env/private";
 import type { RequestHandler } from "./$types";
 
@@ -165,10 +165,13 @@ export const POST: RequestHandler = async ({ request, fetch, url, getClientAddre
   const source = sourceUrl || `${url.origin}${url.pathname}`;
   const testMode = body.testMode === true;
 
-  const alert = (problem: string) =>
+  const alert = (problem: string, held = false) =>
     testMode
       ? Promise.resolve(false)
-      : alertLead({ form: "friction survey", problem, email, name: firstName, message }, fetch);
+      : alertLead(
+          { form: "friction survey", problem, email, name: firstName, message, held },
+          fetch,
+        );
 
   if (!env.FORMS_INGEST_URL || !env.FORMS_INGEST_TOKEN) {
     console.error("[friction-survey] FORMS_INGEST_URL / FORMS_INGEST_TOKEN not set");
@@ -219,7 +222,7 @@ export const POST: RequestHandler = async ({ request, fetch, url, getClientAddre
   if (!ingest.ok) {
     console.error(`[friction-survey] ingest failed (${ingest.status}): ${ingest.error}`);
     await alert(
-      "The submissions store did not confirm this survey, so it may not be there. It is not in the CRM.",
+      "The submissions store did not confirm this survey, so it may not be there. It did not go to the CRM.",
     );
     return json(
       { error: "Something went wrong. Please try again or email info@reddoorla.com." },
@@ -228,7 +231,7 @@ export const POST: RequestHandler = async ({ request, fetch, url, getClientAddre
   }
 
   // The server copy of the browser's Lead. sendLead sends nothing unless the
-  // page is a funnel path, consent was accepted, a token and _fbp are present,
+  // page is a funnel path, consent was accepted, ingest passed it, _fbp is present,
   // and the per-IP slot is free.
   const leadSent: Promise<boolean> = testMode
     ? Promise.resolve(false)
@@ -239,7 +242,7 @@ export const POST: RequestHandler = async ({ request, fetch, url, getClientAddre
         url,
         userAgent,
         clientIp,
-        turnstileToken,
+        passed: passedIngest(ingest),
         email,
         phone: "",
         cookies,
@@ -250,10 +253,17 @@ export const POST: RequestHandler = async ({ request, fetch, url, getClientAddre
       });
 
   // The CRM, on top of ingest and never fatal: the visitor still sees their
-  // scorecard if it fails. Probes never touch it.
+  // scorecard if it fails. Probes never touch it, and neither does a survey
+  // ingest did not pass.
   if (!testMode) {
     if (!env.CRM_FUNNEL_ACTIVE_TOKEN) {
       console.warn("[friction-survey] CRM_FUNNEL_ACTIVE_TOKEN not set — skipping CRM sync");
+    } else if (!passedIngest(ingest)) {
+      console.warn(
+        `[friction-survey] not passed by ingest (spam=${ingest.spam}, turnstile=${ingest.turnstile}): no CRM sync`,
+      );
+      const { problem, held } = heldBack("survey", ingest);
+      await alert(problem, held);
     } else {
       const token = env.CRM_FUNNEL_ACTIVE_TOKEN;
       const contact = await upsertCrmContact({

@@ -717,7 +717,8 @@ for (const counted of [true, false]) {
       const { dialog } = await reachSurveyForm(page);
       await fillSurveyForm(page);
       await expect(
-        dialog.getByRole("heading", { name: "Your Brand Friction Scorecard" }),
+        // Exact: the form's own heading, up before the post is answered, starts the same.
+        dialog.getByRole("heading", { name: "Your Brand Friction Scorecard", exact: true }),
       ).toBeVisible();
       expect(await leadCalls(page)).toHaveLength(counted ? 1 : 0);
     },
