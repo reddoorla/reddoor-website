@@ -91,11 +91,9 @@ test.describe("menu overlay fits its links", { tag: "@smoke" }, () => {
 
     test(`home menu at ${label}`, async ({ page }) => {
       await open(page, "/");
-      // By keyboard: with reduced motion the opening animation's mask covers
-      // the button (#417). Below the desktop breakpoint the site nav's button
-      // is in the page too; the opening animation's comes after it.
-      await page.getByRole("button", { name: "Open menu" }).last().focus();
-      await page.keyboard.press("Enter");
+      // Below the desktop breakpoint the site nav's button is in the page too;
+      // the opening animation's comes after it.
+      await page.getByRole("button", { name: "Open menu" }).last().click();
       await expectEveryLinkInView(page);
     });
 

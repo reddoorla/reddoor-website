@@ -3,6 +3,8 @@
 declare global {
   namespace App {
     interface Locals {
+      /** Set by a load that fails for now: the CDN must not keep the answer (#405). */
+      uncached?: boolean;
       prismic: {
         client: PrismicClient;
         previewData: { ref: string } | null;

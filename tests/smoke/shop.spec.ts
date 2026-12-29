@@ -60,19 +60,55 @@ test.describe("shop", { tag: "@smoke" }, () => {
     await expect(
       page.locator("footer").getByRole("link", { name: "Shop", exact: true }),
     ).toHaveAttribute("href", "/shop");
-    // The header's link and the menu overlay's, outside the footer.
-    const inNav = page.locator('a[href="/shop"]:not(footer *)');
-    await expect(inNav.first()).toBeAttached();
-    // The home page draws its own menu over the opening animation. Opened by
-    // keyboard: with reduced motion the animation's mask layer covers the
-    // button, so a click cannot reach it (#417; switch to .click() once fixed).
+    await expect(
+      page
+        .getByRole("navigation", { name: "Main", exact: true })
+        .getByRole("link", { name: "Shop", exact: true }),
+    ).toHaveAttribute("href", "/shop");
+    // The home page draws its own menu over the opening animation, whose mask
+    // layer covers the window with reduced motion. The button is above it (#417).
     await page.goto("/");
     await hydrated(page);
-    await page.getByRole("button", { name: "Open menu" }).focus();
-    await page.keyboard.press("Enter");
+    await page.getByRole("button", { name: "Open menu" }).click();
     await expect(
       page.getByRole("dialog", { name: "Menu" }).getByRole("link", { name: "Shop", exact: true }),
     ).toBeVisible();
+  });
+
+  // #404: the shop's header was drawn inside <main>, so the skip link landed on
+  // the nav it is there to pass.
+  for (const path of ["/shop", CARDS, "/shop/cart", "/shop/checkout"]) {
+    test(`${path}: the skip link lands past the shop's header, a banner`, async ({ page }) => {
+      await page.goto(path);
+      await hydrated(page);
+      const banner = page.getByRole("banner");
+      await expect(banner).toHaveCount(1);
+      await expect(banner.getByRole("navigation", { name: "Main", exact: true })).toBeVisible();
+      await expect(page.locator("#main-content [data-shop-header]")).toHaveCount(0);
+      await page.keyboard.press("Tab");
+      await page.keyboard.press("Enter");
+      await expect(page.locator("#main-content")).toBeFocused();
+      await page.keyboard.press("Tab");
+      expect(
+        await page.evaluate(() => !!document.activeElement?.closest("[data-shop-header]")),
+      ).toBe(false);
+    });
+  }
+
+  test("the header follows the visitor from the shop to a product and out again", async ({
+    page,
+  }) => {
+    await page.goto("/shop");
+    await hydrated(page);
+    const header = page.locator("[data-shop-header]");
+    await expect(header).toHaveAttribute("data-shop-header", "overlay");
+    await page.locator('[data-product-tile="reddoor-playing-cards"] a').first().click();
+    await expect(page).toHaveURL(new RegExp(`${CARDS}$`));
+    await expect(header).toHaveCount(1);
+    await expect(header).toHaveAttribute("data-shop-header", "bar");
+    await header.getByRole("link", { name: "About" }).first().click();
+    await expect(page).toHaveURL(/\/about$/);
+    await expect(header).toHaveCount(0);
   });
 
   // The way back from a product to the shop (P1-135 follow-up): the header's

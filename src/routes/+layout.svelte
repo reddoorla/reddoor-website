@@ -26,8 +26,7 @@
   import rotatingReddoor from "$lib/assets/icons/logos/drawnReddoors.webp";
   import scriptReddoor from "$lib/assets/icons/logos/staticReddoor.png";
   import doorLogo from "$lib/assets/icons/logos/reddoor_logo.png";
-  import type { Snippet } from "svelte";
-  import { onMount } from "svelte";
+  import { onMount, untrack, type Component, type Snippet } from "svelte";
 
   // Hydration marker for the smoke suite (same pattern as /dev/a11y-fixtures):
   // onMount runs client-side after the initial effect flush, so tests can wait
@@ -94,12 +93,37 @@
   const isIndustryPage = $derived(page.data.docType === "industry");
 
   const siteChrome = $derived(page.data.siteChrome !== false);
-  // The shop pages draw Nicole's header, with its cart, in place of these
-  // two bars (src/routes/shop); the footer stays the site's. A page that draws
+  // The shop pages have Nicole's header, with its cart, in place of these
+  // two bars (`shopHeader` below); the footer stays the site's. A page that draws
   // its own header the same way (src/routes/friction-score) says `siteNav: false`.
   const siteNav = $derived(
     siteChrome && page.data.shopChrome !== true && page.data.siteNav !== false,
   );
+
+  // The shop's header sits above <main>, so it is a banner and the skip link
+  // passes it (#404). It is outside the pages' cross-fade, so it changes only
+  // once the old page has faded out: sooner would push that page about.
+  const nextShopHeader = $derived(
+    page.data.shopHeader
+      ? {
+          Header: page.data.shopHeader as Component<{ variant: "overlay" | "bar"; cart: boolean }>,
+          variant: (page.data.shopHeaderVariant ?? "bar") as "overlay" | "bar",
+          cart: page.data.shopHeaderCart !== false,
+        }
+      : null,
+  );
+  let shopHeader = $state.raw(untrack(() => nextShopHeader));
+  const shopHeaderLeaving = $derived(shopHeader?.variant !== nextShopHeader?.variant);
+  let headerPath = untrack(() => page.url.pathname);
+  $effect.pre(() => {
+    // The same bar on the next page stays put; only its cart may change. With no
+    // new page (a reload of this one's data that failed) nothing will fade out.
+    const samePage = page.url.pathname === headerPath;
+    headerPath = page.url.pathname;
+    if (samePage || nextShopHeader?.variant === untrack(() => shopHeader?.variant)) {
+      shopHeader = nextShopHeader;
+    }
+  });
 
   const NAV_HEIGHT = 48;
   let heroBottom = $state<number | null>(Number.POSITIVE_INFINITY);
@@ -216,6 +240,8 @@
   // its own there as it scrolls, and that is not a link the visitor followed.
   afterNavigate(({ type, to }) => {
     disableScrollHandling();
+    // Back and Forward leave a page without a click on one of the menu's links.
+    isOverlayVisible = false;
     if (to?.url.hash) return;
     const settle = () => {
       // The hash again: an in-page link may have been followed meanwhile.
@@ -349,6 +375,19 @@
 {/snippet}
 
 <FunnelConsent bind:this={funnelConsent} />
+{#if shopHeader}
+  {#key shopHeader.variant}
+    <div
+      class="relative z-20 transition-opacity duration-500 motion-reduce:transition-none {shopHeaderLeaving
+        ? 'opacity-0'
+        : ''}"
+      in:fade={calm({ delay: 200, duration: 700 })}
+    >
+      <shopHeader.Header variant={shopHeader.variant} cart={shopHeader.cart} />
+    </div>
+  {/key}
+{/if}
+
 <!-- `<main>` sits OUTSIDE the {#key} on purpose. Keyed, it was torn down and
      rebuilt on every navigation, and because `out:fade` runs 500ms while
      `in:fade` waits 700ms, the outgoing copy overlapped the incoming one — two
@@ -375,6 +414,7 @@
       data-page-transition
       out:fade={calm({ duration: 500 })}
       in:fade={calm({ delay: 700, duration: 700 })}
+      onoutroend={() => (shopHeader = nextShopHeader)}
     >
       {#if siteChrome && onIndustryHero && !isInHero.value}
         <div
@@ -407,7 +447,11 @@
               {/if}
             </a>
 
-            <div class="flex flex-row items-center">
+            <svelte:element
+              this={hasMenu ? "nav" : "div"}
+              aria-label={hasMenu ? "Main" : undefined}
+              class="flex flex-row items-center"
+            >
               <div class="hidden lg:flex flex-row items-center gap-10">
                 {#each NAV_LINKS as item (item.href)}
                   <a
@@ -439,7 +483,7 @@
                   {/if}
                 </button>
               {/if}
-            </div>
+            </svelte:element>
           </ContentWidth>
         </div>
       {/if}
@@ -459,7 +503,11 @@
               Reddoor Creative
             </a>
 
-            <div class="flex flex-row">
+            <svelte:element
+              this={hasMenu ? "nav" : "div"}
+              aria-label={hasMenu ? "Main" : undefined}
+              class="flex flex-row"
+            >
               <div class="hidden lg:flex flex-row justify-between items-center gap-10">
                 {#each NAV_LINKS as item (item.href)}
                   <a
@@ -493,7 +541,7 @@
                   {/if}
                 </button>
               {/if}
-            </div>
+            </svelte:element>
           </ContentWidth>
         </div>
       {/if}
@@ -508,7 +556,11 @@
               Reddoor Creative
             </a>
 
-            <div class="flex flex-row">
+            <svelte:element
+              this={hasMenu ? "nav" : "div"}
+              aria-label={hasMenu ? "Main" : undefined}
+              class="flex flex-row"
+            >
               <div class="hidden lg:flex flex-row justify-between items-center gap-10">
                 {#each NAV_LINKS as item, i (item.href)}
                   <!-- The site nav highlights its final link ("Meet With Us") as the CTA.
@@ -546,7 +598,7 @@
                   {/if}
                 </button>
               {/if}
-            </div>
+            </svelte:element>
           </ContentWidth>
         </div>
       {/if}

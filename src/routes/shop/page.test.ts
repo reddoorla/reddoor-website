@@ -1,11 +1,8 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { render } from "svelte/server";
 import { ssr } from "$lib/report/ssr-test-harness";
 
-// The shop's own page, with nothing for sale and with something (#455). Its
-// header reads the cart, which is not what is under test.
-vi.mock("$lib/components/shop/ShopHeader.svelte", () => ({ default: () => {} }));
-
+// The shop's own page, with nothing for sale and with something (#455).
 const Page = await ssr<{ data: { products: unknown[] } }>("src/routes/shop/+page.svelte");
 const page = (products: unknown[]) => render(Page, { props: { data: { products } } }).body;
 const EMPTY = "Nothing for sale right now. Check back soon.";

@@ -234,8 +234,9 @@
     <div class="fixed top-0 left-0 w-screen h-dvh overflow-hidden z-20">
       <ContentWidth class="h-32 flex justify-between items-center">
         <img src={drawnLogo} class="brightness-0 invert h-20" alt="reddoor" />
+        <!-- Above the mask layer below, which grows to cover the window (#417). -->
         <button
-          class="opacity-100 hover:opacity-60 transition"
+          class="relative z-30 opacity-100 hover:opacity-60 transition"
           onclick={() => (isOverlayVisible = true)}
           in:fade={{ delay: 400 }}
           out:fade

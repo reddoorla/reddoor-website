@@ -2,7 +2,6 @@
   import arrow from "$lib/assets/icons/shop/arrow-circle-gallery.svg";
   import ProductTile from "$lib/components/shop/ProductTile.svelte";
   import QuantityStepper from "$lib/components/shop/QuantityStepper.svelte";
-  import ShopHeader from "$lib/components/shop/ShopHeader.svelte";
   import { cartActions, shopCart } from "$lib/shop/cart.svelte";
   import { formatMoney } from "$lib/shop/money";
   import type { PageData } from "./$types";
@@ -28,8 +27,6 @@
   const step = (by: number) =>
     (index = (index + by + product.images.length) % product.images.length);
 </script>
-
-<ShopHeader variant="bar" />
 
 <!-- The page's order is the order a phone shows it in: the back link and
      title, the photo, then the description and the buttons, so Tab follows
