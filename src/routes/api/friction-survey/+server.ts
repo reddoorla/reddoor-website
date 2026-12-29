@@ -222,7 +222,7 @@ export const POST: RequestHandler = async ({ request, fetch, url, getClientAddre
   if (!ingest.ok) {
     console.error(`[friction-survey] ingest failed (${ingest.status}): ${ingest.error}`);
     await alert(
-      "The submissions store did not confirm this survey, so it may not be there. It is not in the CRM.",
+      "The submissions store did not confirm this survey, so it may not be there. It did not go to the CRM.",
     );
     return json(
       { error: "Something went wrong. Please try again or email info@reddoorla.com." },
