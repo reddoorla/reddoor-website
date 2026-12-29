@@ -27,7 +27,7 @@
   // means the file is not fetched before it is needed, and the embed is only mounted
   // after the file has failed, so a normal load downloads one of the two,
   // never both. A caller with its own Vimeo markup passes it as `fallback`.
-  import { onMount, type Snippet } from "svelte";
+  import { onMount, untrack, type Snippet } from "svelte";
   import VimeoEmbed from "$lib/components/VimeoEmbed.svelte";
 
   interface Props {
@@ -218,6 +218,25 @@
       io.disconnect();
       reduce?.removeEventListener?.("change", onChange);
     };
+  });
+
+  // New urls on a mounted video (an editor changes the file in a preview): a
+  // media element reads its <source> children once, so it is told to load.
+  // `selfHosted` turning true again after a failure mounts a fresh element,
+  // which loads by itself.
+  let sources: string | null = null;
+  $effect(() => {
+    const next = JSON.stringify([mp4, mobileMp4]);
+    const changed = sources !== null && sources !== next;
+    sources = next;
+    if (!changed) return;
+    untrack(() => {
+      failed = false;
+      playing = false;
+      clipRatio = null;
+      video?.load();
+      if (background && inView && motionOk && !userPaused) play();
+    });
   });
 
   function toggle(event: MouseEvent) {

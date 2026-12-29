@@ -59,6 +59,11 @@
   }
 }
 
+/* The menu overlay's shortest tier: below this height its links no longer fit
+   a centred box, so they sit under the header and the overlay scrolls. Both
+   menus read it (the site's and the opening animation's). */
+@custom-variant menu-short (@media (height < 383px));
+
 :root {
   --transition-fast-slow: cubic-bezier(0.5, 0, 0, 1);
 }

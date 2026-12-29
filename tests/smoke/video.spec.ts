@@ -371,3 +371,28 @@ test(
     await expect(hero.locator("video")).toHaveCount(0);
   },
 );
+
+test(
+  "a mounted video whose file changes plays the new file (a Prismic preview edit)",
+  { tag: "@smoke" },
+  async ({ page }) => {
+    await allowMotion(page);
+    await gotoFixture(page);
+    const src = (id: string) =>
+      kase(page, id)
+        .locator(SELF_HOSTED)
+        .evaluate((v: HTMLVideoElement) => v.currentSrc);
+    await kase(page, "swap-player").scrollIntoViewIfNeeded();
+    await expect.poll(() => src("swap-background")).toMatch(/swap-old/);
+    await expect.poll(() => src("swap-player")).toMatch(/swap-old/);
+    // Its file is dead, so Vimeo has taken over.
+    await kase(page, "swap-dead").scrollIntoViewIfNeeded();
+    await expect(kase(page, "swap-dead").locator("video")).toHaveCount(0);
+
+    await page.locator("[data-swap]").click();
+    await expect.poll(() => src("swap-background")).toMatch(/swap-new/);
+    await expect.poll(() => isPaused(page, "swap-background")).toBe(false);
+    await expect.poll(() => src("swap-player")).toMatch(/swap-new/);
+    await expect.poll(() => src("swap-dead")).toMatch(/swap-fixed/);
+  },
+);

@@ -3151,3 +3151,21 @@ Usage: see ledger, session_013FT5PEN8gHuey82fd5PdkM
 The five last pull requests of the package waited two days, reviewed and green. Auto mode refused the landing command until the operator approved it in the session that ran it.
 
 Usage: see ledger, session_013FT5PEN8gHuey82fd5PdkM and session_013FT5PGT5PugfbkZzupxtPH
+
+## 2026-12-28 — Twenty-odd issues: Lead counting, the report's own words, an empty shop (#521 to #524)
+
+**Our fixes to the report made as many mistakes as they removed (#523).** The report holds back topics we have not checked, by matching words. Review round 1 found a hole: a bolded figure ("a **4.8** rating") passed the match and printed without its stars. The same round widened several patterns, and round 2 found all five of its defects in that widening. "Places workers at a competitive rate" and "a Class A rating" were held back as ratings, and the page would have told the prospect so. Cutting them back was wrong in the other direction, and round 3 found that too, so two of the mechanisms were removed and round 4 was clean. What they would have caught is in #525. A pattern that must catch a wording needs a row beside it for the nearest innocent sentence.
+
+**The visibility check that failed used to vanish (#341).** A section whose check ran and failed now says so on the web page. The printed report still omits it and says why under "How we measured this".
+
+**One Lead per application, and every applicant counted (#521).** A limit meant for abuse had dropped the fourth applicant from one address without a word. Review caught that one in this PR's own first version, along with an Italian landline that lost its zero.
+
+**The slice simulator went to every visitor (#327, #524).** A barrel import kept it in the shared script. Marking the package's components free of side effects moved it to its own page. The build shows it; no test does.
+
+**The home clip does not slow the page (#297).** Once it was self-hosted, the clip was expected to compete with the page's largest paint. Measured on the deploy preview, alternating the clip with the clip held back: median 840ms against 848ms on a throttled phone (4 pairs), 276ms against 296ms on a desktop (5 pairs). Two of the held runs were outliers, at 2.6s and 30.9s. The largest paint is the opening headline, and the clip is asked for seconds later. No delay was added. The missing pause control is still Tim's.
+
+**An industry page's menu had gone.** #439 asked for a short-window test on `/medtech`, which has had no menu since 12-14. The test uses `/boise`.
+
+**Beliefs corrected.** The scrollbar thumb was thought to be clipped by the inquiry card's corners: in Chromium on Linux it is whole at both ends. macOS and Windows were not checked.
+
+Usage: see ledger, session_013FT5PCuARhnh4y2JA4dLyz
