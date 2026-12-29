@@ -51,6 +51,9 @@
   let showCompelling = $state(false);
   let showButtons = $state(false);
   let reducedMotion = $state(false);
+  // The menu button and logo, which come and go with the hero.
+  const fadeOut = $derived({ duration: reducedMotion ? 0 : 400 });
+  const fadeIn = $derived({ ...fadeOut, delay: reducedMotion ? 0 : 400 });
   let scrollFrame = 0;
 
   const isScrolledPastHero = $derived(percentageScrolled >= HERO_EXIT_PCT);
@@ -235,9 +238,10 @@
       <ContentWidth class="h-32 flex justify-between items-center">
         <img src={drawnLogo} class="brightness-0 invert h-20" alt="reddoor" />
         <!-- Above the mask layer below, which grows to cover the window (#417).
-             Past the hero the layout's own nav takes over. -->
-        {#if isInHero.value}
-          <nav aria-label="Main" class="relative z-30" in:fade={{ delay: 400 }} out:fade>
+             Past the hero the layout's own nav takes over; an open menu keeps
+             the button, which is where focus goes when it closes. -->
+        {#if isInHero.value || isOverlayVisible}
+          <nav aria-label="Main" class="relative z-30" in:fade={fadeIn} out:fade={fadeOut}>
             <button
               class="opacity-100 hover:opacity-60 transition"
               onclick={() => (isOverlayVisible = true)}
@@ -314,8 +318,8 @@
               src={printedReddoorLogo}
               alt="reddoor logo"
               class="w-12"
-              in:fade={{ delay: 400 }}
-              out:fade
+              in:fade={fadeIn}
+              out:fade={fadeOut}
             />
           </ContentWidth>
         {/if}
