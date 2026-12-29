@@ -849,14 +849,15 @@ test(
     await expect(page.locator("#inquiry-name")).toHaveValue("Pat Buyer");
     await expect(page.locator("#inquiry-phone")).toHaveValue("(310) 555-0101");
 
-    // Still nothing sent until they actually submit.
-    expect(calls).toEqual([]);
-
     await dialog.getByRole("checkbox", { name: /I agree to receive text messages/ }).check();
+    // The submit is the first request the visitor makes, so waiting on it
+    // proves nothing went up before it; the count then shows it is the only one.
+    const posted = page.waitForResponse("**/api/inquiry");
     await dialog.getByRole("button", { name: "Submit Application" }).click();
+    await posted;
+    expect(calls).toHaveLength(1);
 
     // And the address from the link is what reaches the server, unretyped.
-    await expect.poll(() => calls.length).toBe(1);
     expect(calls[0].email).toBe("pat@example.com");
     expect(calls[0].name).toBe("Pat Buyer");
   },
@@ -899,8 +900,14 @@ test(
     await expect(dialog.getByText("What problems are you experiencing?")).toHaveCount(0);
     // Keyboard users start in the field it asks for, and Escape gets them out.
     await expect(dialog.locator("#inquiry-email")).toBeFocused();
-    // Opening is not submitting: nothing reaches ingest until they press Inquire Now.
-    expect(calls).toEqual([]);
+    // Opening is not submitting. The first request is the one the visitor
+    // makes by pressing Inquire Now, and the count shows it is the only one.
+    await dialog.locator("#inquiry-email").fill("buyer@example.com");
+    const posted = page.waitForResponse("**/api/inquiry");
+    await dialog.getByRole("button", { name: "Inquire Now" }).click();
+    await posted;
+    expect(calls).toHaveLength(1);
+    expect(calls[0].email).toBe("buyer@example.com");
 
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -952,7 +959,13 @@ test(
     await expect(dialog.locator("#inquiry-email")).toBeVisible();
     await expect(dialog.locator("#inquiry-email")).toHaveValue("");
     await expect.poll(() => new URL(page.url()).search).toBe("");
-    expect(calls).toEqual([]);
+
+    // The first request is the visitor's own Inquire Now; the count shows it is the only one.
+    await dialog.locator("#inquiry-email").fill("buyer@example.com");
+    const posted = page.waitForResponse("**/api/inquiry");
+    await dialog.getByRole("button", { name: "Inquire Now" }).click();
+    await posted;
+    expect(calls).toHaveLength(1);
   },
 );
 
