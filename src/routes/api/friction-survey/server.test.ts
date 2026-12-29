@@ -280,9 +280,12 @@ describe("Meta Lead (Conversions API)", () => {
       cookies: { get: (n: string) => (n === "_fbp" ? FBP : undefined) },
     } as never);
     expect(res.status).toBe(200);
-    return fetchMock.mock.calls.filter(([u]) =>
+    const sent = fetchMock.mock.calls.filter(([u]) =>
       String(u).startsWith("https://graph.facebook.com/"),
     );
+    // The browser fires its half only when the server counted one.
+    expect(await res.json()).toEqual({ success: true, ...(sent.length ? { lead: true } : {}) });
+    return sent;
   }
 
   it("sends one Lead carrying the browser's event id", async () => {
