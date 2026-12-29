@@ -1,5 +1,12 @@
 import { describe, it, expect, beforeEach } from "vitest";
-import { takeLeadSlot, resetLeadLimit, limitKey, LEAD_LIMIT, LEAD_WINDOW_MS } from "./leadLimit";
+import {
+  clientLimiter,
+  takeLeadSlot,
+  resetLeadLimit,
+  limitKey,
+  LEAD_LIMIT,
+  LEAD_WINDOW_MS,
+} from "./leadLimit";
 
 const IP = "203.0.113.7";
 const t0 = 1_800_000_000_000;
@@ -15,12 +22,18 @@ describe("limitKey", () => {
     ["::1", "0:0:0:0::/64"],
     ["2001:db8:0:1::1", "2001:db8:0:1::/64"],
     ["fe80::1%eth0", "fe80:0:0:0::/64"],
+    // The same addresses spelled the other ways IPv6 allows (#360).
+    ["::ffff:102:304", "1.2.3.4"],
+    ["0:0:0:0:0:ffff:1.2.3.4", "1.2.3.4"],
+    ["64:ff9b::1.2.3.4", "1.2.3.4"],
+    ["64:ff9b::102:304", "1.2.3.4"],
+    ["2001:db8:1:2::1.2.3.4", "2001:db8:1:2::/64"],
   ])("maps %s to %s", (ip, key) => {
     expect(limitKey(ip)).toBe(key);
   });
 
   it("returns garbage unchanged, and never throws", () => {
-    for (const ip of ["", "not-an-ip", "2001:::1", "gggg::1"]) {
+    for (const ip of ["", "not-an-ip", "2001:::1", "gggg::1", "::ffff:1.2.3.999", "1.2.3.4:"]) {
       expect(() => limitKey(ip)).not.toThrow();
       expect(limitKey(ip)).toBe(ip);
     }
@@ -61,5 +74,18 @@ describe("takeLeadSlot", () => {
     expect(takeLeadSlot(IP, t0 + 5 * 60 * 1000)).toBe(false);
     // At ten minutes plus a millisecond the original three have all expired.
     expect(takeLeadSlot(IP, t0 + LEAD_WINDOW_MS + 1)).toBe(true);
+  });
+});
+
+describe("clientLimiter", () => {
+  it("holds no more clients than it is told to, dropping the one quiet for longest", () => {
+    const { take } = clientLimiter(1, LEAD_WINDOW_MS, 2);
+    expect(take("10.0.0.1", t0)).toBe(true);
+    expect(take("10.0.0.2", t0)).toBe(true);
+    // Seen again, so 10.0.0.2 is now the quietest.
+    expect(take("10.0.0.1", t0)).toBe(false);
+    expect(take("10.0.0.3", t0)).toBe(true);
+    expect(take("10.0.0.1", t0)).toBe(false);
+    expect(take("10.0.0.2", t0)).toBe(true);
   });
 });
