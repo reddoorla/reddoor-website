@@ -209,6 +209,36 @@ export const SESSION_COMPLETE = {
   },
 };
 
+/**
+ * [built] SESSION_COMPLETE with Stripe Tax on at 9%: each line carries its tax
+ * (360 on the cards, 225 on the poster, the shipping untaxed), so the total is
+ * 6500 + 500 + 585. No page shows a tax-on session, and this is not a recorded
+ * one: it is built from the field reference (a line's amount_total is after
+ * tax; amount_subtotal is before it; total_details.amount_tax sums the tax).
+ */
+export const SESSION_TAXED = {
+  ...SESSION_COMPLETE,
+  amount_total: 7585,
+  total_details: { amount_discount: 0, amount_shipping: 500, amount_tax: 585 },
+  line_items: {
+    ...SESSION_COMPLETE.line_items,
+    data: [
+      {
+        ...SESSION_COMPLETE.line_items.data[0],
+        amount_subtotal: 4000,
+        amount_tax: 360,
+        amount_total: 4360,
+      },
+      {
+        ...SESSION_COMPLETE.line_items.data[1],
+        amount_subtotal: 2500,
+        amount_tax: 225,
+        amount_total: 2725,
+      },
+    ],
+  },
+};
+
 /** [shaped] A `checkout.session.completed` event (snapshot payload). */
 export function completedEvent(object: object = { ...SESSION_COMPLETE, line_items: undefined }) {
   return {
