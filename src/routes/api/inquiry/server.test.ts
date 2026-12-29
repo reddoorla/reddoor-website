@@ -999,7 +999,7 @@ describe("a submission ingest did not pass", () => {
   const step = (): Body => ({ email: "ann@example.com", step: "The Diagnosis", ts: OLD_TS() });
   const alertTexts = () =>
     graph.mock.calls
-      .filter(([u]) => String(u).startsWith("https://api.resend.com"))
+      .filter(([u]) => new URL(String(u)).host === "api.resend.com")
       .map(([, init]) => String(JSON.parse(String((init as RequestInit).body)).text));
 
   beforeEach(() => {
