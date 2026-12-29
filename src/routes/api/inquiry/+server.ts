@@ -185,7 +185,7 @@ export const POST: RequestHandler = async ({ request, fetch, url, getClientAddre
 
   const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
   const email = str(body.email);
-  const step = str(body.step);
+  const step = oneLine(str(body.step));
   // This and the referrer are cut, never refused: an ad's URL can be longer, and
   // the visitor cannot fix it.
   const sentFrom = str(body.sourceUrl);

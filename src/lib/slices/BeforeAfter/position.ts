@@ -14,6 +14,17 @@ export function positionFromPointer(clientX: number, left: number, width: number
   return clampPosition(((clientX - left) / width) * 100);
 }
 
+// A press on the handle keeps the grip's offset from its centre, so the divider
+// does not jump to the pointer; a press elsewhere has no offset.
+export function positionFromGrab(
+  clientX: number,
+  grab: number,
+  left: number,
+  width: number,
+): number {
+  return positionFromPointer(clientX - grab, left, width);
+}
+
 export function easeGap(gap: number, elapsedMs: number): number {
   const left: number = gap * Math.exp(-Math.max(0, elapsedMs) / GLIDE_TAU_MS);
   return Math.abs(left) < SETTLED_GAP ? 0 : left;
