@@ -16,8 +16,10 @@ export interface CartState {
   error: string;
   /** What the shop said about a change that went through (another line sold out), or "". */
   notice: string;
-  /** True while a note that failed to save is still unsaved (#409). */
-  noteFailed: boolean;
+  /** The note a failed save left unsaved, or null (#409). */
+  unsavedNote: string | null;
+  /** The shop's message when that note can never be saved as it is, else "". */
+  noteRefusal: string;
   /**
    * Counts carts that expired or were replaced by a new one (review round 8):
    * a note field drawn from the cart starts over from the new cart's note.
@@ -68,7 +70,8 @@ export class CartClient {
     busy: false,
     error: "",
     notice: "",
-    noteFailed: false,
+    unsavedNote: null,
+    noteRefusal: "",
     cartsReplaced: 0,
   };
 
@@ -104,8 +107,8 @@ export class CartClient {
   private pending = 0;
   /** Changes that failed so far; checkout compares it before and after its wait. */
   private failures = 0;
-  /** A note whose save failed: checkout saves it again before leaving (review round 6). */
-  private unsavedNote: string | null = null;
+  /** Why the last change failed, when it can never go through as it is; else "". */
+  private refusal = "";
   /**
    * Counts pages left (review round 8). A change's message belongs to the page
    * it was made on: one whose reply lands after the visitor has left says
@@ -157,6 +160,8 @@ export class CartClient {
       const code = data.error?.code;
       const here = this.jobPage === this.page;
       if (!res.ok) this.failures += 1;
+      const passing = !code || code === "UNAVAILABLE" || code === "RATE_LIMITED";
+      this.refusal = res.ok || passing ? "" : (data.error?.message ?? "");
       if (!res.ok && (code === "BAD_CART_ID" || code === "CART_NOT_FOUND") && !data.cart) {
         this.save(null);
         // A note that failed on the old cart does not follow into a new one.
@@ -199,6 +204,7 @@ export class CartClient {
       return res.ok;
     } catch {
       this.failures += 1;
+      this.refusal = "";
       if (this.jobPage === this.page) this.set({ error: UNREACHABLE });
       await this.refresh(body);
       return false;
@@ -298,10 +304,7 @@ export class CartClient {
           this.setUnsaved(null);
           return null;
         }
-        const ok = await this.send({ action: "note", cartId, note });
-        // A note refused because the cart expired goes with that cart.
-        this.setUnsaved(ok || !this.state.cart ? null : note);
-        return ok;
+        return this.sendNote(cartId, note);
       },
       // Leaving the note field untouched is not a change.
       this.pending > 0 || !unchanged(),
@@ -313,16 +316,35 @@ export class CartClient {
     if (this.state.error || this.state.notice) this.set({ error: "", notice: "" });
   }
 
-  /** Records the note a failed save left unsaved, and publishes whether there is one (#409). */
+  private async sendNote(cartId: string, note: string): Promise<boolean> {
+    const ok = await this.send({ action: "note", cartId, note });
+    // A note refused because the cart expired goes with that cart, and one the
+    // read-back finds in the cart was saved after all.
+    const { cart } = this.state;
+    this.setUnsaved(ok || !cart || cart.note === note ? null : note);
+    return ok;
+  }
+
+  /**
+   * Publishes the note a failed save left unsaved: the field shows it, and
+   * checkout saves it again before leaving (review round 6, #409).
+   */
   private setUnsaved(note: string | null) {
-    this.unsavedNote = note;
-    this.set({ noteFailed: note !== null });
+    this.set({ unsavedNote: note, noteRefusal: note === null ? "" : this.refusal });
   }
 
   /** Leaving the page: its message, and any still to come from its changes, stay behind. */
   leavePage() {
-    this.page += 1;
+    this.abandonPresses();
     this.dismissError();
+  }
+
+  /**
+   * Leaving the site: a Checkout press still waiting for a save does not open
+   * checkout (#415). The message stays, for a visitor who comes back (#416).
+   */
+  abandonPresses() {
+    this.page += 1;
   }
 
   /**
@@ -374,14 +396,12 @@ export class CartClient {
     // A note whose save failed goes again, and is waited for like any change.
     // Which note is read when its turn comes, not at the press: leaving the
     // field for Checkout queues the newer note first, and it must win (round 7).
-    if (this.unsavedNote !== null) {
+    if (this.state.unsavedNote !== null) {
       void this.enqueue(async () => {
-        const note = this.unsavedNote;
+        const note = this.state.unsavedNote;
         const cartId = this.state.cart?.id;
         if (note === null || !cartId) return null;
-        const ok = await this.send({ action: "note", cartId, note });
-        if (ok) this.setUnsaved(null);
-        return ok;
+        return this.sendNote(cartId, note);
       });
     }
     await this.queue;

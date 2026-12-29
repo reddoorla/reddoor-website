@@ -37,7 +37,9 @@
   let note = $state("");
   let editingNote = $state(false);
   $effect(() => {
-    const saved = shopCart.cart?.note ?? "";
+    // The unsaved one first: each page draws a new drawer, and the field has to
+    // show what checkout will send.
+    const saved = shopCart.unsavedNote ?? shopCart.cart?.note ?? "";
     if (!editingNote) note = saved;
   });
   // A cart that expired or was replaced takes its unsaved note with it: the
@@ -151,8 +153,8 @@
           id="cart-note"
           class="scrollbar-designed h-15 w-full resize-none border-[0.5px] border-[#545454] p-2 text-[11px] font-light"
           maxlength="1000"
-          aria-invalid={shopCart.noteFailed}
-          aria-describedby={shopCart.noteFailed ? "cart-note-error" : undefined}
+          aria-invalid={shopCart.unsavedNote !== null}
+          aria-describedby={shopCart.unsavedNote !== null ? "cart-note-error" : undefined}
           bind:value={note}
           onfocus={() => (editingNote = true)}
           onblur={async () => {
@@ -160,9 +162,10 @@
             // replaces the draft mid-save, and a refused save keeps the text.
             if (await cartActions.setNote(note)) editingNote = false;
           }}></textarea>
-        {#if shopCart.noteFailed}
+        {#if shopCart.unsavedNote !== null}
           <p id="cart-note-error" class="text-[11px] leading-[1.5] font-light text-primary">
-            This note isn't saved yet. We'll try again when you check out.
+            {shopCart.noteRefusal ||
+              "This note isn't saved yet. We'll try again when you check out."}
           </p>
         {/if}
       {/if}

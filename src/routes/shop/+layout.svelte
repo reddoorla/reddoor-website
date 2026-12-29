@@ -19,10 +19,15 @@
   // the drawer does not follow it there. Closed before navigating, because the
   // root layout cross-fades the two pages and both read the same cart state.
   // A cart message belongs to the page it was shown on.
-  beforeNavigate(({ type }) => {
-    // Focus goes to the page taking over, not back to the opener (#408).
-    cartActions.closeDrawer({ leaving: true });
-    if (type !== "leave") cartActions.leavePage();
+  beforeNavigate(({ type, from, to, willUnload }) => {
+    // Focus goes to the page taking over, not back to the opener (#408). With no
+    // page taking over here, a visitor who comes back finds it where it was.
+    const pageChanges = !willUnload && from?.url.pathname !== to?.url.pathname;
+    cartActions.closeDrawer({ leaving: pageChanges });
+    // Leaving the site keeps the message for a visitor who comes back; "leave"
+    // is also what a mailto: link reports, which leaves nothing (#416).
+    if (!willUnload) cartActions.leavePage();
+    else if (type !== "leave") cartActions.abandonPresses();
   });
 </script>
 

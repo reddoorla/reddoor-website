@@ -159,7 +159,11 @@ const STOCK_NOTICES: Record<string, (title: string) => string> = {
     `Fewer of ${title} are left, so your cart now holds fewer.`,
 };
 
-const hostOf = (domain: string) => domain.replace(/^https?:\/\//, "").replace(/\/+$/, "");
+const hostOf = (domain: string) =>
+  domain
+    .toLowerCase()
+    .replace(/^https?:\/\//, "")
+    .replace(/\/+$/, "");
 
 /**
  * The checkout URL when it is on the store's host or the configured checkout

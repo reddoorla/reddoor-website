@@ -901,11 +901,11 @@ describe("CartClient, review round 9", () => {
     );
     const client = new CartClient({ fetch, storage });
     await client.load();
-    expect(client.state.noteFailed).toBe(false);
+    expect(client.state.unsavedNote).toBeNull();
     expect(await client.setNote("x")).toBe(false);
-    expect(client.state.noteFailed).toBe(true);
+    expect(client.state.unsavedNote).toBe("x");
     expect(await client.setNote("y")).toBe(true);
-    expect(client.state.noteFailed).toBe(false);
+    expect(client.state.unsavedNote).toBeNull();
   });
 
   it("forgets a failed note with its cart (#409)", async () => {
@@ -919,8 +919,114 @@ describe("CartClient, review round 9", () => {
     const client = new CartClient({ fetch, storage });
     await client.load();
     expect(await client.setNote("x")).toBe(false);
-    expect(client.state.noteFailed).toBe(true);
+    expect(client.state.unsavedNote).toBe("x");
     await client.forget();
-    expect(client.state.noteFailed).toBe(false);
+    expect(client.state.unsavedNote).toBeNull();
+  });
+
+  const DOWN = { status: 502, body: { error: { code: "UNAVAILABLE", message: "Down." } } };
+  const opened = async (...replies: { status?: number; body: unknown }[]) => {
+    const start = cartOf([["a", 1]], url);
+    const { fetch, sent } = api({ body: { cart: start, checkoutOpen: true } }, ...replies);
+    const client = new CartClient({
+      fetch,
+      storage: memoryStorage({ [CART_STORAGE_KEY]: start.id }),
+    });
+    await client.load();
+    return { client, start, sent };
+  };
+
+  it("clears a failed note once checkout has saved it (#409)", async () => {
+    const start = cartOf([["a", 1]], url);
+    const { client } = await opened(
+      DOWN,
+      { body: { cart: start } },
+      { body: { cart: { ...start, note: "x" } } },
+    );
+    await client.setNote("x");
+    const visited: string[] = [];
+    expect(await client.checkout((u) => visited.push(u))).toBe(true);
+    expect(visited).toHaveLength(1);
+    expect(client.state.unsavedNote).toBeNull();
+  });
+
+  it("drops a failed note with a cart that expired, or that the shop replaced (#409)", async () => {
+    const start = cartOf([["a", 1]], url);
+    const expired = await opened(
+      DOWN,
+      { body: { cart: start } },
+      { status: 404, body: { error: { code: "CART_NOT_FOUND", message: "Gone." } } },
+    );
+    await expired.client.setNote("x");
+    await expired.client.setQuantity("a", 2);
+    expect(expired.client.state.unsavedNote).toBeNull();
+
+    const replaced = await opened(
+      DOWN,
+      { body: { cart: start } },
+      { body: { cart: start, replaced: true } },
+    );
+    await replaced.client.setNote("x");
+    await replaced.client.add("v-b", 1);
+    expect(replaced.client.state.unsavedNote).toBeNull();
+  });
+
+  it("does not call a note unsaved that the read-back finds in the cart (#409)", async () => {
+    const start = cartOf([["a", 1]], url);
+    const { client } = await opened(DOWN, { body: { cart: { ...start, note: "x" } } });
+    await client.setNote("x");
+    expect(client.state.unsavedNote).toBeNull();
+  });
+
+  it("gives the shop's reason for a note it will never save as it is, and none for a failure that may pass (#409)", async () => {
+    const start = cartOf([["a", 1]], url);
+    const { client } = await opened(
+      {
+        status: 409,
+        body: { cart: start, error: { code: "CART_TOO_LARGE", message: "Please shorten it." } },
+      },
+      DOWN,
+      { body: { cart: start } },
+    );
+    await client.setNote("x");
+    expect(client.state).toMatchObject({ unsavedNote: "x", noteRefusal: "Please shorten it." });
+    await client.setNote("y");
+    expect(client.state).toMatchObject({ unsavedNote: "y", noteRefusal: "" });
+  });
+
+  it("does not open checkout when the save it waits for says a line sold out (#408)", async () => {
+    const start = cartOf([["a", 1]], url);
+    const gone = { ...start, note: "x", lines: [{ ...start.lines[0], availableForSale: false }] };
+    const { client } = await opened({ body: { cart: gone } });
+    void client.setNote("x");
+    const visited: string[] = [];
+    expect(await client.checkout((u) => visited.push(u))).toBe(false);
+    expect(visited).toEqual([]);
+  });
+
+  it("leaves a notice behind with its page (#410)", async () => {
+    const start = cartOf([["a", 1]], url);
+    const { client } = await opened({ body: { cart: { ...start, notice: "Fewer are left." } } });
+    await client.setQuantity("a", 5);
+    expect(client.state.notice).toBe("Fewer are left.");
+    client.leavePage();
+    expect(client.state.notice).toBe("");
+  });
+
+  it("keeps the message, and drops a waiting Checkout press, when the visitor leaves the site (#415, #416)", async () => {
+    const start = cartOf([["a", 1]], url);
+    const { client } = await opened(DOWN, { body: { cart: start } }, { body: { cart: start } });
+    await client.setQuantity("a", 2);
+    const visited: string[] = [];
+    void client.setNote("x");
+    const press = client.checkout((u) => visited.push(u));
+    client.abandonPresses();
+    expect(await press).toBe(false);
+    expect(visited).toEqual([]);
+
+    const failed = await opened(DOWN, { body: { cart: start } });
+    await failed.client.setQuantity("a", 2);
+    failed.client.abandonPresses();
+    expect(failed.client.state.error).toBe("Down.");
   });
 });

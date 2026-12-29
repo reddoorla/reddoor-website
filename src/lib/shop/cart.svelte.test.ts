@@ -30,3 +30,46 @@ describe("closing the drawer for a navigation (#408)", () => {
     expect(cartActions.returnFocus()).toBe(main);
   });
 });
+
+describe("reopening the drawer while it slides out (#408)", () => {
+  it("lets the next close return focus", async () => {
+    vi.stubGlobal("HTMLElement", class {});
+    vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ cart: null })));
+    shopCart.drawerOpen = true;
+    cartActions.closeDrawer({ leaving: true });
+    await cartActions.add("v", 1);
+    cartActions.closeDrawer();
+    expect(cartActions.returnFocus()).toBe(main);
+  });
+});
+
+describe("what a change says aloud (#410)", () => {
+  const line = (id: string) => ({ id, quantity: 1, productTitle: id });
+  const cart = (n: number, notice?: string) => ({
+    id: "c",
+    lines: [line("a"), line("b")],
+    totalQuantity: n,
+    note: "",
+    ...(notice ? { notice } : {}),
+  });
+
+  beforeEach(() => vi.stubGlobal("HTMLElement", class {}));
+
+  it("speaks the shop's notice with the new count, once, though another change was queued behind it", async () => {
+    const replies = [cart(3), cart(2, "Shirts sold out."), cart(1)];
+    vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ cart: replies.shift() })));
+    await cartActions.add("v", 1);
+    const first = cartActions.remove("a", "Cards").then(() => shopCart.announcement);
+    const second = cartActions.remove("b", "Poster").then(() => shopCart.announcement);
+    expect(await first).toBe("Removed Cards. Shirts sold out. Cart, 2 items.");
+    expect(await second).toBe("Removed Poster. Cart, 1 item.");
+  });
+
+  it("speaks the same notice again when a later change brings it again", async () => {
+    const replies = [cart(2, "Shirts sold out."), cart(1, "Shirts sold out.")];
+    vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ cart: replies.shift() })));
+    await cartActions.remove("a");
+    await cartActions.remove("b");
+    expect(shopCart.announcement).toBe("Shirts sold out. Cart, 1 item.");
+  });
+});

@@ -305,6 +305,15 @@ describe("the Stripe shop's cart", () => {
     expect(keysIn(cart.id)).toEqual(["prod_PlayingCards"]);
   });
 
+  it("changes a line named by its old Price id, from a page open since before (#436)", async () => {
+    const shop = createStripeAdapter({ secretKey: KEY, fetch: fakeStripe().fetch });
+    const legacy = cartIdWith([[PRICE_CARDS, 2]]);
+    const lineId = `stripe-line:${PRICE_CARDS}`;
+    const updated = await shop.updateLines(legacy, [{ lineId, quantity: 3 }]);
+    expect(updated.lines[0].quantity).toBe(3);
+    expect((await shop.removeLines(legacy, [lineId])).lines).toHaveLength(0);
+  });
+
   it("reads the catalogue once per request, however many cart calls it makes", async () => {
     const { fetch, calls } = fakeStripe();
     const shop = createStripeAdapter({ secretKey: KEY, fetch });

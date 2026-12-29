@@ -123,6 +123,11 @@
           {shopCart.error}
         </p>
       {/if}
+      {#if shopCart.notice && !shopCart.drawerOpen}
+        <p data-cart-notice class="text-[11px] leading-[1.5] font-light text-primary">
+          {shopCart.notice}
+        </p>
+      {/if}
     </div>
   </div>
 </section>
