@@ -320,6 +320,12 @@ export class CartClient {
     // The visitor left this page while a save waited: the press was theirs
     // on that page, and the next one does not open checkout (#415).
     if (this.page !== page) return false;
+    // A line that sold out while the cart sat open is not checked out (#408).
+    const gone = this.state.cart?.lines.find((l) => !l.availableForSale);
+    if (gone) {
+      this.set({ error: `${gone.productTitle} is sold out. Please remove it to check out.` });
+      return false;
+    }
     const url = checkoutTarget(this.state.cart, this.state.checkoutOpen);
     if (!url) return false;
     navigate(url);
