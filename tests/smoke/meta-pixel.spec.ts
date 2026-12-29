@@ -719,6 +719,8 @@ for (const counted of [true, false]) {
       await expect(
         dialog.getByRole("heading", { name: "Your Brand Friction Scorecard" }),
       ).toBeVisible();
+      // The Lead can come just after the heading does.
+      if (counted) await expect.poll(async () => (await leadCalls(page)).length).toBe(1);
       expect(await leadCalls(page)).toHaveLength(counted ? 1 : 0);
     },
   );

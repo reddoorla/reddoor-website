@@ -731,9 +731,7 @@ describe("Meta Lead (Conversions API)", () => {
   });
 
   // Central ingest stores a tokenless submission as spam, so a Lead for one was
-  // never a real applicant. The check is only that a token string is present, not
-  // that it verified: a forger can send any string. The operator accepted this
-  // in-site guard; the real fix is reddoorla/reddoor-maintenance#2027.
+  // never a real applicant.
   it("sends no Lead without a Turnstile token, and still answers success", async () => {
     for (const turnstileToken of [undefined, ""]) {
       // The verdict ingest gives a post with no token on a Turnstile-required site.
