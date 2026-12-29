@@ -147,7 +147,8 @@ export async function startStripeCheckout(
     });
     const data = await res.json().catch(() => null);
     if (!res.ok || typeof data?.clientSecret !== "string") {
-      throw new ServerMessage(data?.error?.message || FAILED);
+      if (data?.error?.message) throw new ServerMessage(data.error.message);
+      throw new Error(`/api/shop/checkout answered ${res.status} with no message`);
     }
     const Stripe = await loadStripeJs();
     if (mine !== generation) return;
@@ -203,7 +204,7 @@ export async function startStripeCheckout(
       try {
         const result = await sessionActions.confirm({ expressCheckoutConfirmEvent: event });
         if (result?.type === "error" && mine === generation) {
-          stripeCheckout.error = result.error?.message || FAILED;
+          stripeCheckout.error = result.error?.message || NOT_COMPLETED;
         }
       } catch (err) {
         event.paymentFailed?.({ reason: "fail" });
@@ -276,6 +277,8 @@ export async function sendStripeDetails(details: CheckoutDetails): Promise<void>
   const a = actions;
   const mine = generation;
   if (!a) return;
+  // A message from the last try goes: this is the retry it asked for.
+  stripeCheckout.error = "";
   const shippingAddress = stripeAddress(details.shipping);
   const steps = [
     () => a.updateEmail(details.email.trim()),
@@ -288,7 +291,7 @@ export async function sendStripeDetails(details: CheckoutDetails): Promise<void>
       const result = await step();
       if (mine !== generation) return;
       // Stripe's reference doesn't show what these return; an error is shown if one says so.
-      if (result?.type === "error") stripeCheckout.error = result.error?.message || FAILED;
+      if (result?.type === "error") stripeCheckout.error = result.error?.message || NOT_SAVED;
     }
   } catch (err) {
     if (mine !== generation) return;
@@ -304,7 +307,7 @@ export async function sendStripeDetails(details: CheckoutDetails): Promise<void>
 export async function placeStripeOrder(details: CheckoutDetails): Promise<boolean> {
   if (!actions || stripeCheckout.confirming) return false;
   stripeCheckout.confirming = true;
-  stripeCheckout.error = "";
+
   try {
     const shippingAddress = stripeAddress(details.shipping);
     const result = await actions.confirm({

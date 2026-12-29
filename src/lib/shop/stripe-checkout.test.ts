@@ -198,6 +198,43 @@ describe("the Payment Element", () => {
     errors.mockRestore();
   });
 
+  it("drops the last try's message when the details are handed over again", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    let tries = 0;
+    await started({
+      updateEmail: async () => {
+        if (++tries === 1) throw new Error("dropped");
+        return { type: "success" };
+      },
+    });
+    await sendStripeDetails({ email: "x", shipping: ADDRESS, billing: null });
+    expect(stripeCheckout.error).not.toBe("");
+    await sendStripeDetails({ email: "x", shipping: ADDRESS, billing: null });
+    expect(tries).toBe(2);
+    expect(stripeCheckout.error).toBe("");
+  });
+
+  it("gives a line of its own when Stripe returns an error with no message", async () => {
+    const { expressOn } = await started({
+      updateEmail: async () => ({ type: "error", error: {} }),
+      confirm: async () => ({ type: "error", error: {} }),
+    });
+    await sendStripeDetails({ email: "x", shipping: ADDRESS, billing: null });
+    expect(stripeCheckout.error).toBe(
+      "Your details couldn't be saved. Please go back and press Review Order again.",
+    );
+    const onConfirm = expressOn.mock.calls.find((c) => c[0] === "confirm")?.[1] as Any;
+    await onConfirm({ paymentFailed: vi.fn() });
+    expect(stripeCheckout.error).toBe(NOT_COMPLETED);
+  });
+
+  it("logs the status when a start fails with no message to show", async () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    await started({ fetch: new Response("<h1>Bad gateway</h1>", { status: 502 }) });
+    expect(stripeCheckout.error).toBe("Payment couldn't be started. Please try again.");
+    expect(errors.mock.calls.flat().map(String).join(" ")).toContain("502");
+  });
+
   it("shows our own server's message for a failed start", async () => {
     await started({
       fetch: new Response(JSON.stringify({ error: { message: "Our cart has changed." } }), {

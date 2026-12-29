@@ -174,7 +174,7 @@ describe("orderEmail", () => {
     for (const line of typedByBuyer) expect(line).toMatch(/^ {2}/);
   });
 
-  it("escapes an apostrophe, so no attribute the buyer's text reaches can close early", () => {
+  it("escapes an apostrophe in what the buyer typed", () => {
     const o = orderEmail({ ...order(), shippingAddress: ["Ada O'Brien", "1 Main St"] });
     expect(o.html).toContain("Ada O&#39;Brien");
     expect(o.html).not.toContain("Ada O'Brien");

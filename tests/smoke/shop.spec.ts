@@ -681,11 +681,13 @@ test.describe("shop", { tag: "@smoke" }, () => {
       await page.getByLabel(label).fill(value);
     }
     await page.getByLabel(/^State/).selectOption("CA");
+    await page.clock.install();
     await page.getByRole("button", { name: "Next: Payment" }).click();
     const card = page.getByLabel("Card", { exact: true });
     await card.fill("4242");
     await settled(page, "[data-stripe-payment]");
-    await page.clock.install();
+    // The late scroll of this page's own arrival, out of the way.
+    await page.clock.runFor(2000);
     await page.getByRole("button", { name: "Review Order" }).click();
     await expect(page).toHaveURL(/\/shop\/checkout\/review$/);
     await expect(page.getByRole("region", { name: "Shipping" })).toBeVisible();
@@ -693,6 +695,24 @@ test.describe("shop", { tag: "@smoke" }, () => {
     await page.evaluate(() => scrollTo({ top: 200, behavior: "instant" }));
     await page.clock.runFor(2000);
     expect(await page.evaluate(() => scrollY)).toBe(200);
+
+    // Back to the review from another page is a new page, and starts at its top.
+    await page
+      .getByRole("region", { name: "Shipping" })
+      .getByRole("link", { name: "Edit" })
+      .click();
+    await expect(page).toHaveURL(/\/shop\/checkout$/);
+    await page.clock.runFor(2000);
+    await page.evaluate(() => scrollTo({ top: 300, behavior: "instant" }));
+    await page.goBack();
+    // The address changes before the page does, so wait for the page.
+    await expect(page.getByRole("region", { name: "Shipping" })).toBeAttached();
+    await expect
+      .poll(async () => {
+        await page.clock.runFor(700);
+        return page.evaluate(() => scrollY);
+      })
+      .toBe(0);
   });
 
   test("with no store connected, Checkout opens the checkout pages, not Shopify", async ({
