@@ -178,6 +178,8 @@ test.describe("shop", { tag: "@smoke" }, () => {
 
     const drawer = page.getByRole("dialog", { name: /your cart/i });
     await expect(drawer).toBeVisible();
+    // The header sits outside the page the drawer makes inert, so it says so itself.
+    await expect(page.locator("[data-shop-header]")).toHaveAttribute("inert");
     await expect(drawer.locator("[data-cart-line]")).toHaveCount(1);
     await expect(drawer.locator("[data-quantity]")).toHaveText("2");
     // Items, not lines: one line of two decks reads 2.
@@ -190,6 +192,7 @@ test.describe("shop", { tag: "@smoke" }, () => {
     await expect(indicator(page)).toHaveAttribute("aria-label", "Cart, 3 items");
     await drawer.getByRole("button", { name: "Close cart" }).click();
     await expect(drawer).toBeHidden();
+    await expect(page.locator("[data-shop-header]")).not.toHaveAttribute("inert");
 
     // The count survives a reload.
     await page.reload();

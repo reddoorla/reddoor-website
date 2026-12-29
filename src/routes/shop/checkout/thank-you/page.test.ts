@@ -25,7 +25,8 @@ vi.mock("$lib/components/shop/checkout/CheckoutShell.svelte", async () => ({
 const Page = await ssr<{ data: Record<string, unknown> }>(
   "src/routes/shop/checkout/thank-you/+page.svelte",
 );
-// Drawn by the root layout from the load's `shopHeaderCart` (page.server.test).
+// Drawn by the root layout, with what `shopHeaderFrom` makes of the page data.
+const { shopHeaderFrom } = await import("$lib/shop/shop-header");
 const Header = await ssr<{ variant: string; cart: boolean }>(
   "src/lib/components/shop/ShopHeader.svelte",
 );
@@ -44,7 +45,9 @@ const ORDER = {
 
 const html = (data: Record<string, unknown>) => {
   const all = { order: null, lookedUp: false, lookupFailed: false, ...data };
-  const header = render(Header, { props: { variant: "bar", cart: !all.lookupFailed } }).body;
+  // `shopHeaderCart` as the load sets it (page.server.test).
+  const drawn = shopHeaderFrom({ shopHeader: Header, shopHeaderCart: !all.lookupFailed })!;
+  const header = render(Header, { props: { variant: drawn.variant, cart: drawn.cart } }).body;
   return header + render(Page, { props: { data: all } }).body;
 };
 

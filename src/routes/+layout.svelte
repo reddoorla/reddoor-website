@@ -22,11 +22,12 @@
   import FunnelConsent from "$lib/components/FunnelConsent.svelte";
   import { trapFocus } from "$lib/actions/trapFocus";
   import { isFunnelPath } from "$lib/consent/metaPixel";
+  import { shopHeaderFrom } from "$lib/shop/shop-header";
 
   import rotatingReddoor from "$lib/assets/icons/logos/drawnReddoors.webp";
   import scriptReddoor from "$lib/assets/icons/logos/staticReddoor.png";
   import doorLogo from "$lib/assets/icons/logos/reddoor_logo.png";
-  import { onMount, untrack, type Component, type Snippet } from "svelte";
+  import { onMount, untrack, type Snippet } from "svelte";
 
   // Hydration marker for the smoke suite (same pattern as /dev/a11y-fixtures):
   // onMount runs client-side after the initial effect flush, so tests can wait
@@ -103,15 +104,7 @@
   // The shop's header sits above <main>, so it is a banner and the skip link
   // passes it (#404). It is outside the pages' cross-fade, so it changes only
   // once the old page has faded out: sooner would push that page about.
-  const nextShopHeader = $derived(
-    page.data.shopHeader
-      ? {
-          Header: page.data.shopHeader as Component<{ variant: "overlay" | "bar"; cart: boolean }>,
-          variant: (page.data.shopHeaderVariant ?? "bar") as "overlay" | "bar",
-          cart: page.data.shopHeaderCart !== false,
-        }
-      : null,
-  );
+  const nextShopHeader = $derived(shopHeaderFrom(page.data));
   let shopHeader = $state.raw(untrack(() => nextShopHeader));
   const shopHeaderLeaving = $derived(shopHeader?.variant !== nextShopHeader?.variant);
   let headerPath = untrack(() => page.url.pathname);
@@ -381,7 +374,7 @@
       class="relative z-20 transition-opacity duration-500 motion-reduce:transition-none {shopHeaderLeaving
         ? 'opacity-0'
         : ''}"
-      in:fade={calm({ delay: 200, duration: 700 })}
+      in:fade|global={calm({ delay: 200, duration: 700 })}
     >
       <shopHeader.Header variant={shopHeader.variant} cart={shopHeader.cart} />
     </div>

@@ -234,16 +234,19 @@
     <div class="fixed top-0 left-0 w-screen h-dvh overflow-hidden z-20">
       <ContentWidth class="h-32 flex justify-between items-center">
         <img src={drawnLogo} class="brightness-0 invert h-20" alt="reddoor" />
-        <!-- Above the mask layer below, which grows to cover the window (#417). -->
-        <button
-          class="relative z-30 opacity-100 hover:opacity-60 transition"
-          onclick={() => (isOverlayVisible = true)}
-          in:fade={{ delay: 400 }}
-          out:fade
-          aria-label="Open menu"
-        >
-          <Menu class="size-[1.5em] text-white" strokeWidth={2} />
-        </button>
+        <!-- Above the mask layer below, which grows to cover the window (#417).
+             Past the hero the layout's own nav takes over. -->
+        {#if isInHero.value}
+          <nav aria-label="Main" class="relative z-30" in:fade={{ delay: 400 }} out:fade>
+            <button
+              class="opacity-100 hover:opacity-60 transition"
+              onclick={() => (isOverlayVisible = true)}
+              aria-label="Open menu"
+            >
+              <Menu class="size-[1.5em] text-white" strokeWidth={2} />
+            </button>
+          </nav>
+        {/if}
       </ContentWidth>
       <div class="fixed top-0 left-0 w-lvw h-dvh z-20" style="clip-path: url(#mask-path);">
         {#each slides as slide, index (index)}
