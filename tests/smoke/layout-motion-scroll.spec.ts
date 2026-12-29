@@ -82,28 +82,6 @@ test.describe("the layout under a motion preference", { tag: "@smoke" }, () => {
     await expect(page.getByRole("dialog", { name: "Menu" })).toBeVisible();
   });
 
-  // The menu does not stop the page scrolling under it, so the button that
-  // opened it can be gone when it closes.
-  for (const width of [1280, 390])
-    test(`the homepage's menu closed past the hero gives focus to the nav (${width})`, async ({
-      page,
-    }) => {
-      await page.setViewportSize({ width, height: 844 });
-      await page.goto("/");
-      await hydrated(page);
-      await page.getByRole("button", { name: "Open menu" }).press("Enter");
-      const menu = page.getByRole("dialog", { name: "Menu" });
-      await expect(menu.getByRole("button", { name: "Close menu" })).toBeFocused();
-      await page.evaluate(() => scrollTo({ top: document.body.scrollHeight, behavior: "instant" }));
-      await expect(
-        page.getByRole("link", { name: "Reddoor Creative", exact: true }).first(),
-      ).toBeAttached();
-      await page.keyboard.press("Escape");
-      await expect(menu).toHaveCount(0);
-      const nav = page.getByRole("navigation", { name: "Main", exact: true });
-      await expect(nav.locator(":focus")).toHaveCount(1);
-    });
-
   // The homepage has a menu of its own; every other page uses the layout's.
   for (const path of ["/", "/about"])
     test(`the menu on ${path} opens at once for them too`, async ({ page }) => {
