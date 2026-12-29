@@ -585,24 +585,22 @@ export function collisionQuote(view: ReportView): string | null {
   const quote = view.accuracy?.conflation.engineQuote;
   if (typeof quote !== "string" || quote.trim() === "" || textWithheld(quote)) return null;
   const said = displayQuote(quote);
-  if (/[?]$/.test(said) || !namesSomeone(view, said)) return null;
+  if (said.includes("?") || !namesSomeone(view, said)) return null;
   return quote;
 }
 
-/** Does this text hold one of the other names, or the first word of this
- *  business's own ("Reddoor" of "Reddoor Creative")? */
+/** Does this text hold one of the names, or the first word of this business's
+ *  own ("Reddoor" of "Reddoor Creative")? The first word alone counts only as
+ *  the name writes it: "One Medical" is not named by "one of these". */
 function namesSomeone(view: ReportView, text: string): boolean {
-  const words = (s: string) =>
-    s
-      .toLowerCase()
-      .split(/[^\p{L}\p{N}]+/u)
-      .filter((w) => w !== "");
-  const own = words(view.businessName ?? "").find((w) => !["the", "a", "an"].includes(w));
-  const said = ` ${words(text).join(" ")} `;
-  return [
-    ...(own ? [own] : []),
-    ...(view.accuracy?.conflation.otherNames ?? []).map((n) => words(n.split(" (")[0]!).join(" ")),
-  ].some((n) => n !== "" && said.includes(` ${n} `));
+  const words = (s: string) => s.split(/[^\p{L}\p{N}]+/u).filter((w) => w !== "");
+  const own = view.businessName ?? "";
+  const first = words(own).find((w) => !["the", "a", "an"].includes(w.toLowerCase()));
+  if (first !== undefined && words(text).includes(first)) return true;
+  const said = ` ${words(text).join(" ").toLowerCase()} `;
+  return [own, ...(view.accuracy?.conflation.otherNames ?? [])]
+    .map((n) => words(n.split(" (")[0]!).join(" ").toLowerCase())
+    .some((n) => n !== "" && said.includes(` ${n} `));
 }
 
 function collisionBlockGenerated(view: ReportView): CollisionBlock | null {
@@ -759,7 +757,8 @@ export const HEALTH_FIXES: Record<string, HealthFixSpec> = {
     impact: "medium",
     effort: "low",
     tier: "technical",
-    covers: /heaviest|image weight|compress|resize/i,
+    covers:
+      /heaviest|image weight|\b(?:compress|resiz|shrink)\w*\b[^.]*\b(?:images?|photos?|pictures?|files?)\b/i,
   },
   contact: {
     title: () => "Give every page a way to reach you",
@@ -809,7 +808,7 @@ export const HEALTH_FIXES: Record<string, HealthFixSpec> = {
     impact: "medium",
     effort: "medium",
     tier: "technical",
-    covers: /template|navigation/i,
+    covers: /\btemplate\b/i,
   },
 };
 

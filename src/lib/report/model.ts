@@ -8,7 +8,7 @@ import {
   readNothing,
   type PagesDenominator,
 } from "./pages-read";
-import { statementIdentity } from "./quote";
+import { statementIdentity, withoutEmphasis } from "./quote";
 
 /**
  * The shape the report components consume.
@@ -1001,7 +1001,8 @@ const TOPIC_TEXT: [Exclude<AssertionTopic, "other">, RegExp[]][] = [
       /\b(?:senior management|work.life balance|culture & values|compensation)\s+\d/i,
       // R9 §2: "Employees rate Acme Design 3.2", "Staff give Acme Design a 3.2".
       // "Employees have rated it 3.2", "Staff members rate it 3.2" (#396).
-      /\b(?:employees|staff|workers)\s+(?:members\s+)?(?:have\s+)?(?:rate|rated|give|gave|score|scored)\b/i,
+      // "Employees at Acme rate it 3.2".
+      /\b(?:employees|staff|workers)\s+(?:members\s+)?(?:at\s+[^.\n]{1,40}?\s+)?(?:have\s+)?(?:rate|rated|give|gave|score|scored)\b/i,
     ],
   ],
   [
@@ -1025,7 +1026,7 @@ const TOPIC_TEXT: [Exclude<AssertionTopic, "other">, RegExp[]][] = [
     [
       /\b(?:accredit\w*|bbb|better business bureau)\b/i,
       // "has an F rating with the bureau".
-      /\b[Aa]n?\s+[A-F][+-]?\s+rating\b/,
+      /\b(?:[Aa]n?\s+)?[A-F][+-]?\s+rating\b(?!\s+(?:system|scale))/,
     ],
   ],
   [
@@ -1055,10 +1056,18 @@ const TOPIC_TEXT: [Exclude<AssertionTopic, "other">, RegExp[]][] = [
       // "employs around 40", "team of 25", "team of about 40", "staff of 12", "a
       // 12-person team", "It has about 40 staff". "2,000 staff at hospitals" is not one.
       // One describing word may stand between: "40 full-time employees".
-      new RegExp(`\\b${NUM}\\s+(?:(?:full|part)[- ]time\\s+|[a-z]+\\s+)?employees\\b`, "i"),
+      new RegExp(
+        `\\b${NUM}\\s+(?:(?:full|part)[- ]time\\s+(?:(?:and|or|&)\\s+(?:full|part)[- ]time\\s+)?|[a-z]+\\s+)?employees\\b`,
+        "i",
+      ),
       /\bemploy(?:s|ing|ed)?\s+(?:(?:about|around|over|nearly|roughly)\s+)?\d[\d,]*\+?\b/i,
-      /\bhas (?:about |around |roughly |nearly |over |some )?\d[\d,]*\+?\s+staff\b/i,
-      /\b\d+-person\b/i,
+      // A number word only at the end of its clause: "employs twelve methods" is not one.
+      new RegExp(
+        `\\bemploys?\\s+(?:about |around |roughly |nearly |over )?${NUM}(?=\\s*(?:[.,;)\\n]|$))`,
+        "i",
+      ),
+      new RegExp(`\\bhas (?:about |around |roughly |nearly |over |some )?${NUM}\\s+staff\\b`, "i"),
+      new RegExp(`\\b${NUM}-person\\b`, "i"),
       new RegExp(`\\b(?:team|staff) of (?:about |around |roughly |nearly |over )?${NUM}`, "i"),
       // Money is a figure only with a scale word or a revenue word near it:
       // "$5,000" is a price, and "annual" alone is not a figure.
@@ -1071,7 +1080,9 @@ const TOPIC_TEXT: [Exclude<AssertionTopic, "other">, RegExp[]][] = [
         "i",
       ),
       // "posts annual sales of $800,000".
-      /\b(?:annual|yearly|gross|net|total)\s+sales\s+(?:of|at|are|were|reach\w*|exceed\w*)\b/i,
+      // "$800,000 in annual sales". Not "gross sales at checkout".
+      /\b(?:annual|yearly|gross|net|total)\s+sales\s+(?:of|are|were|reach\w*|exceed\w*)\b/i,
+      /\$\s?\d[^.\n]{0,20}\b(?:annual|yearly|gross|net|total)\s+sales\b/i,
       // R10 §3: "About 40 people work at Northwind.", "a workforce of about 40",
       // "makes 2.5 million dollars a year".
       // Bounded like NUM: an unbounded run of digits and commas is quadratic (R4 fix 1a).
@@ -1095,7 +1106,7 @@ const TOPIC_TEXT: [Exclude<AssertionTopic, "other">, RegExp[]][] = [
       // after "at", with no street suffix (R4 fix 1c).
       /\b(?:[Aa]t|[Ll]ocated at)\s+\d{1,6}\s+[A-Z][a-z]+(?:\s+[A-Z][a-z]+)?\b/,
       // "Its office is 1200 Broadway in Denver".
-      /\b(?:[Oo]ffice|[Ss]tudio|[Ss]hop|[Ss]tore|[Hh]eadquarters|[Aa]ddress)(?:\s+(?:is|are)|:)\s+\d{1,6}\s+[A-Z][a-z]+\b/,
+      /\b(?:[Oo]ffice|[Ss]tudio|[Ss]hop|[Ss]tore|[Hh]eadquarters|[Aa]ddress)(?:\s+(?:is|are)|:)\s+\d{1,6}\s+(?:[NSEW]\.?\s+)?(?!(?:Minutes?|Hours?|Days?|Months?|Years?|Miles?|Blocks?|Feet)\b)[A-Z][a-z]+\b/,
     ],
   ],
 ];
@@ -1126,9 +1137,16 @@ const TOPIC_ORDER: Exclude<AssertionTopic, "other">[] = [
   "street_address",
 ];
 
+/** The two readings of a text: as the assistant wrote it, and as the page prints
+ *  it, with the emphasis gone. A topic in either is there. */
+function readings(text: string): string[] {
+  const plain = withoutEmphasis(text);
+  return plain === text ? [text] : [text, plain];
+}
+
 /** Does a topic's text carry it? */
-function topicHits(patterns: RegExp[], text: string): boolean {
-  return patterns.some((re) => re.test(text));
+function topicHits(patterns: RegExp[], texts: string[]): boolean {
+  return texts.some((text) => patterns.some((re) => re.test(text)));
 }
 
 /**
@@ -1140,8 +1158,8 @@ export function withheldTopic(a: Assertion): Exclude<AssertionTopic, "other"> | 
   if (a.topic !== undefined && a.topic !== "other") return a.topic;
   // R10 §4: a sentence break joins the claim and the quote, so no pattern reads
   // "3.2" and "Employees" as one figure.
-  const text = `${a.claim}\n.\n${a.engineQuote}`;
-  for (const [topic, patterns] of TOPIC_TEXT) if (topicHits(patterns, text)) return topic;
+  const texts = readings(`${a.claim}\n.\n${a.engineQuote}`);
+  for (const [topic, patterns] of TOPIC_TEXT) if (topicHits(patterns, texts)) return topic;
   return null;
 }
 
@@ -1157,8 +1175,9 @@ export function withheldIn(text: string): Exclude<AssertionTopic, "other"> | nul
  *  Their label is the first such word's kind; callers read only whether one is there. */
 export function withheldTopicsIn(text: string): Exclude<AssertionTopic, "other">[] {
   const out: Exclude<AssertionTopic, "other">[] = [];
-  for (const [topic, patterns] of TOPIC_TEXT) if (topicHits(patterns, text)) out.push(topic);
-  const person = PERSON_WORDS.exec(text);
+  const texts = readings(text);
+  for (const [topic, patterns] of TOPIC_TEXT) if (topicHits(patterns, texts)) out.push(topic);
+  const person = PERSON_WORDS.exec(texts.at(-1)!);
   if (person) out.push(OWNERSHIP_WORD.test(person[0]) ? "ownership" : "named_person");
   return out.sort((a, b) => TOPIC_ORDER.indexOf(a) - TOPIC_ORDER.indexOf(b));
 }
@@ -1187,7 +1206,7 @@ export function brandedExcerpt(
   if (topic !== null) {
     return "This answer said something we have not checked, so we have not repeated it here.";
   }
-  return `${probe.snippet}${probe.truncated ? "…" : ""}`;
+  return `${withoutEmphasis(probe.snippet)}${probe.truncated ? "…" : ""}`;
 }
 
 export type HeldBack = {

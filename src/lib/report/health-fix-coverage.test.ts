@@ -41,6 +41,13 @@ describe("fixLinkSentence", () => {
     expect(fixLinkSentence(["constructor"], [fix({})])).toBeNull();
   });
 
+  it("a recommendation that only shares a word with a row is not its fix", () => {
+    const form = fix({ title: "Compress the booking form into one step" });
+    expect(fixLinkSentence(["weight"], [form])).toBeNull();
+    expect(fixLinkSentence(["template"], [fix({ title: "Simplify your navigation" })])).toBeNull();
+    expect(fixLinkSentence(["weight"], [fix({ title: "Compress your images" })])).toEqual(EACH);
+  });
+
   it("a fix written here answers for its own row only, whatever its title says", () => {
     const one = fix({ title: "Make title.example land on your site", rowKey: "host" });
     expect(fixLinkSentence(["titles"], [one])).toBeNull();
@@ -84,6 +91,23 @@ describe("the sentence and the fix list, on one report", () => {
     // It reads the list it is given, not one of its own.
     expect(renderText(siteHealth, { view, fixes: [] })).not.toContain("what to fix");
     expect(renderText(siteHealth, { view, fixes: allFixes(view) })).toContain("what to fix");
+  });
+
+  it("nor does one the operator reworded, then hid", () => {
+    const report = withBrokenLink(["Check every outbound address"]);
+    const overrides: OverrideMap = {
+      "analyze.data.fixes[0].title": {
+        original: "Check every outbound address",
+        text: "Mend the broken links on your blog",
+      },
+      "analyze.data.fixes[0]": {
+        original: "Check every outbound address",
+        text: "",
+        hidden: true,
+      },
+    };
+    const html = renderText(reportPage, { view: toReportView(report, overrides) });
+    expect(html).not.toContain("Repair 1 broken link");
   });
 
   it("a written fix the operator hid does not come back as ours (#382)", () => {

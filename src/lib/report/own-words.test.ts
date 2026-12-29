@@ -3831,6 +3831,7 @@ describe("#397: what the editor offers, and the order of the section's end", () 
   it("offers no source the page does not print, and lets the last printed one go", () => {
     expect(offered(withSources())).toMatchObject([{ original: "listing.example", canHide: true }]);
     expect(offered(withSources({ answersRead: 0 }))).toEqual([]);
+    expect(offered(withSources({ assertions: [] }))).toEqual([]);
   });
 
   it("still lists one hidden already, so it can be put back", () => {
@@ -3856,5 +3857,69 @@ describe("#397: what the editor offers, and the order of the section's end", () 
       expect(line, name).toBeGreaterThan(-1);
       expect(text.indexOf("Who else the assistant read"), name).toBeLessThan(line);
     }
+  });
+});
+
+describe("#523 round 1: a topic is read from the words the page prints", () => {
+  it.each([
+    "It employs **40** people and holds a **4.8** rating",
+    "It has a staff of **twelve**",
+    "Its office is **1200 Broadway** in Denver",
+    "It has an **F** rating with the bureau",
+    "It employs _40_ people",
+  ])("%s is held on every surface", (said) => {
+    expect(withheldTopic(row({ claim: "A fact.", engineQuote: said, topic: "other" }))).not.toBe(
+      null,
+    );
+    expect(brandedExcerpt(brandedProbe("who is Example Studio", said))).not.toContain("40");
+    expect(withheldIn(said)).not.toBeNull();
+    const report = collisionReport("Example Studio", ["Northwind Bakery"], `Example: ${said}`);
+    expect(collisionQuote(toReportView(report))).toBeNull();
+  });
+
+  it("a branded excerpt prints without the asterisks", () => {
+    expect(
+      brandedExcerpt(brandedProbe("who is Example", "**Example Studio** is a studio in *Boise*.")),
+    ).toBe("Example Studio is a studio in Boise.");
+  });
+
+  it.each([
+    ["It has 40 full-time and part-time employees", "revenue_headcount"],
+    ["It has twelve staff", "revenue_headcount"],
+    ["It employs twelve.", "revenue_headcount"],
+    ["It is a twelve-person team", "revenue_headcount"],
+    ["It posts $800,000 in annual sales", "revenue_headcount"],
+    ["Its address is 1200 W Broadway", "street_address"],
+    ["It holds an A+ rating", "accreditation"],
+    ["Employees at Northwind rate it 3.2", "ratings_reviews"],
+  ])("%s is held as %s", (claim, topic) => {
+    expect(withheldTopic(row({ claim, engineQuote: claim, topic: "other" }))).toBe(topic);
+  });
+
+  it.each([
+    "The office is 15 Minutes from downtown",
+    "It helped clients grow gross sales at checkout",
+    "It built an A rating system for homes",
+    "It employs twelve methods to test a brand",
+  ])("%s still prints", (claim) => {
+    expect(withheldTopic(row({ claim, engineQuote: claim, topic: "other" }))).toBeNull();
+  });
+});
+
+describe("#523 round 1: a collision quote must name somebody", () => {
+  const quote = (business: string, said: string) =>
+    collisionQuote(toReportView(collisionReport(business, ["Northwind Bakery"], said)));
+
+  it.each([
+    ["One Medical", "so you can tell me if one of these is the one you mean"],
+    ["Best Roofing", "let me know which is the best match"],
+    ["Example Studio", "Could you tell me which Example you mean? A city would help."],
+  ])("%s: %s is left out", (business, said) => {
+    expect(quote(business, said)).toBeNull();
+  });
+
+  it("the whole name counts in any case", () => {
+    const said = "there are several firms called one medical";
+    expect(quote("One Medical", said)).toBe(said);
   });
 });

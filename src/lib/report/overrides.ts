@@ -300,8 +300,9 @@ export function applyOverrides(raw: AuditReport, map: OverrideMap): AuditReport 
   // Row keys only: the reader's page data must not hold the hidden words.
   const hiddenFixes = hidden.lists.get("analyze.data.fixes");
   if (hiddenFixes) {
-    const titles = [...hiddenFixes].map((i) =>
-      String(getAt(raw, ["analyze", "data", "fixes", i, "title"])),
+    // As stored, and as reworded before it was hidden: `out` has the new words.
+    const titles = [...hiddenFixes].flatMap((i) =>
+      [raw, out].map((from) => String(getAt(from, ["analyze", "data", "fixes", i, "title"]))),
     );
     const rows = Object.keys(HEALTH_FIXES).filter((k) =>
       titles.some((t) => HEALTH_FIXES[k]!.covers.test(t)),

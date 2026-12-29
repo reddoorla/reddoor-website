@@ -363,6 +363,9 @@ describe("displayQuote", () => {
     expect(displayQuote("“The firm, “Acme”, is old.”")).toBe("The firm, “Acme”, is old.");
     // Cut mid-quote: the mark has no partner.
     expect(displayQuote('"Northwind is a design firm')).toBe("Northwind is a design firm");
+    // Inches, not a quote mark with no partner.
+    expect(displayQuote('The sign is 12"')).toBe('The sign is 12"');
+    expect(displayQuote("2**3 is 8")).toBe("2**3 is 8");
     // Marks only in the middle are not beside the page's.
     expect(displayQuote('the "Red Door" firm')).toBe('the "Red Door" firm');
   });

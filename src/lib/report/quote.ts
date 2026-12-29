@@ -4,6 +4,21 @@
  * and they already import each other.
  */
 
+/** The words without their Markdown emphasis. What the page prints, so it is also
+ *  what a pattern must read: "a **4.8** rating" is a rating. */
+export function withoutEmphasis(text: string): string {
+  return (
+    text
+      .replace(/(\*\*|__)(?=\S)([\s\S]+?)(?<=\S)\1/g, "$2")
+      // A quote cut inside the emphasis has one end of the pair: "Rating:** 4.2".
+      // Between two word characters it is not emphasis: "2**3".
+      .replace(/(?<!\w)\*\*(?=\S)|(?<=\S)\*\*(?!\w)/g, "")
+      .replace(/(?<![\w*])\*(?=\S)([^*\n]+?)(?<=\S)\*(?![\w*])/g, "$1")
+      .replace(/(?<!\w)_(?=\S)([^_\n]+?)(?<=\S)_(?!\w)/g, "$1")
+      .replace(/`+([^`\n]+)`+/g, "$1")
+  );
+}
+
 /**
  * The assistant's words as a reader sees them. The model's quote can carry
  * markdown emphasis, which a reader would see as stray asterisks: "**Example
@@ -12,16 +27,7 @@
  * still survives being checked against the answer.
  */
 export function displayQuote(text: string): string {
-  return nested(
-    text
-      .replace(/(\*\*|__)(?=\S)([\s\S]+?)(?<=\S)\1/g, "$2")
-      // A quote cut inside the emphasis has one end of the pair: "Rating:** 4.2".
-      .replace(/\*\*(?=\S)|(?<=\S)\*\*/g, "")
-      .replace(/(?<![\w*])\*(?=\S)([^*\n]+?)(?<=\S)\*(?![\w*])/g, "$1")
-      .replace(/(?<!\w)_(?=\S)([^_\n]+?)(?<=\S)_(?!\w)/g, "$1")
-      .replace(/`+([^`\n]+)`+/g, "$1")
-      .trim(),
-  );
+  return nested(withoutEmphasis(text).trim());
 }
 
 /**
@@ -29,7 +35,7 @@ export function displayQuote(text: string): string {
  * so one that starts or ends with a mark printed doubled: `""Northwind
  * Creative" isn't a single…"`. A pair around the whole quote goes; otherwise
  * inner pairs become single marks, and a mark with no partner at either end
- * goes. A quote with marks only in its middle is left as it is.
+ * goes, unless it follows a figure, where it means inches. A quote with marks only in its middle is left as it is.
  */
 function nested(text: string): string {
   if (!/^["“”]|["“”]$/.test(text)) return text;
@@ -51,7 +57,7 @@ function nested(text: string): string {
   }
   return chars
     .join("")
-    .replace(/^["“”]|["“”]$/g, "")
+    .replace(/^["“”]|(?<!\d)["“”]$/g, "")
     .trim();
 }
 

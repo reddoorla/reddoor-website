@@ -338,7 +338,12 @@ function accuracyTargets(raw: AuditReport, map: OverrideMap, noun: string): Hide
  */
 export function hideTargets(raw: AuditReport, map: OverrideMap): HideTarget[] {
   const out: HideTarget[] = [];
-  const sourcesPrint = Number(at(raw, "accuracy.data.answersRead")) > 0;
+  // The sources print under the statements, so only on a check that has some.
+  const statements = at(raw, "accuracy.data.assertions");
+  const sourcesPrint =
+    Number(at(raw, "accuracy.data.answersRead")) > 0 &&
+    Array.isArray(statements) &&
+    statements.length > 0;
   for (const { path, field, noun } of HIDEABLE) {
     const list = at(raw, path);
     if (!Array.isArray(list)) continue;
