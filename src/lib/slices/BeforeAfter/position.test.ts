@@ -4,6 +4,7 @@ import {
   clampPosition,
   easeGap,
   gapAfterDrag,
+  positionFromGrab,
   positionFromKey,
   positionFromPointer,
   valueText,
@@ -26,6 +27,16 @@ describe("before/after position", () => {
     expect(positionFromPointer(50, 100, 800)).toBe(0);
     expect(positionFromPointer(1000, 100, 800)).toBe(100);
     expect(positionFromPointer(300, 100, 0)).toBe(START_POSITION);
+  });
+
+  it("keeps the divider under a handle grip taken off its centre", () => {
+    // A 300px box at left 100; the handle sits at its centre, x = 250.
+    const centre = 250;
+    expect(positionFromGrab(centre, 0, 100, 300)).toBeCloseTo(50, 10);
+    // A press 20px right of the centre with that offset leaves the divider at 50.
+    expect(positionFromGrab(centre + 20, 20, 100, 300)).toBeCloseTo(50, 10);
+    // A 50px drag then moves it 50px (about 16.7 of the 300px box).
+    expect(positionFromGrab(centre + 20 + 50, 20, 100, 300)).toBeCloseTo(50 + (50 / 300) * 100, 10);
   });
 
   it("moves with the arrow, page, home and end keys", () => {

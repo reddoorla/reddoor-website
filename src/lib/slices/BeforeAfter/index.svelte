@@ -10,8 +10,8 @@
     START_POSITION,
     easeGap,
     gapAfterDrag,
+    positionFromGrab,
     positionFromKey,
-    positionFromPointer,
     valueText,
   } from "./position";
 
@@ -31,6 +31,8 @@
   let glideTime: number = 0;
   let dragging: boolean = $state(false);
   let activePointer: number | null = null;
+  // Where a press on the handle landed from its centre; 0 otherwise.
+  let grabOffset: number = 0;
   let pressStart: { x: number; y: number } | null = null;
   let dragStartPosition: number = START_POSITION;
   let box: HTMLDivElement | undefined = $state();
@@ -50,7 +52,7 @@
   function pointerPosition(clientX: number): number {
     if (!box) return position;
     const rect: DOMRect = box.getBoundingClientRect();
-    return positionFromPointer(clientX, rect.left, rect.width);
+    return positionFromGrab(clientX, grabOffset, rect.left, rect.width);
   }
 
   function stopGlide(): void {
@@ -102,6 +104,7 @@
 
   function reset(): void {
     activePointer = null;
+    grabOffset = 0;
     pressStart = null;
     dragging = false;
   }
@@ -110,6 +113,13 @@
     if (activePointer !== null) return;
     if (event.pointerType === "mouse" && event.button !== 0) return;
     activePointer = event.pointerId;
+    // Only a handle at rest is gripped where it is pressed. One still gliding may
+    // only be passing under the pointer, as at a double click: the press is for
+    // the point pressed, and an offset would stop the divider short of it.
+    if (gap === 0 && handle?.contains(event.target as Node)) {
+      const centre: DOMRect = handle.getBoundingClientRect();
+      grabOffset = event.clientX - (centre.left + centre.width / 2);
+    }
     if (event.pointerType === "mouse") {
       event.preventDefault();
       beginDrag(event);

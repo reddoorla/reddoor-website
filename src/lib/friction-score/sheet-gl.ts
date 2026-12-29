@@ -76,7 +76,8 @@ export function collapseRuns(runs: Run[]): Run[] {
   for (const r of runs) {
     let text = "";
     for (const ch of r.text) {
-      if (/\s/.test(ch)) {
+      // CSS's white space only: a no-break or ideographic space stays as it is.
+      if (/[ \t\n\r\f]/.test(ch)) {
         if (!lastSpace) text += " ";
         lastSpace = true;
       } else {
@@ -95,11 +96,59 @@ export function collapseRuns(runs: Run[]): Run[] {
   return out;
 }
 
+// Where Chrome and Safari break a line inside a word, for the characters a
+// name, title or company is likely to hold: the Unicode line-breaking classes
+// (UAX 14), cut down to those. Checked against the lines Chromium draws for about
+// 80 such names at every width (docs/workJournal.md, 2026-12-29).
+
+// Never starts a line: closing punctuation, repeat marks, dashes, a slash, a percent
+// or degree sign, any space, a combining mark. Small and long kana may (CSS's
+// `line-break: auto` in a page that is not in Japanese).
+const NO_BREAK_BEFORE =
+  /^[\u200B、。，．・：；？！）」』】〉》…‥〜々〻ゝゞヽヾ゛゜ﾞﾟ％"',.:;!?)\]}\-\u2010\u2013/|%°\p{Zs}\p{M}]$/u;
+// Never ends one: opening brackets, a straight quote, a no-break space.
+const NO_BREAK_AFTER = /^[（「『【〈《"'([{\u00A0\u202F]$/u;
+// Held to the character after it: currency, plus and number signs.
+const PREFIX = /^[$¥€£+№]$/u;
+const OPEN_QUOTE = /^[“‘«]$/u;
+const CLOSE_QUOTE = /^[”’»]$/u;
+const CJK =
+  /^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\u30FC\u3000-\u303F\uFF00-\uFFEF]$/u;
+
+/**
+ * Where a word (its characters, in order) may break: `brk[i]` is true when a
+ * line may break before chars[i]. After a hyphen that is not the word's first
+ * character, and before a digit only when a letter or digit comes before the
+ * hyphen ("ISO-13485", not a minus sign); after U+2010, U+2013, an ellipsis, a
+ * middle dot and a typographic space; either side of U+2014; between two characters when
+ * either is CJK. A curly quote opens a break only between CJK characters.
+ */
+function breaksIn(chars: string[]): boolean[] {
+  const cjk = (i: number) => i >= 0 && i < chars.length && CJK.test(chars[i]);
+  return chars.map((b, i) => {
+    if (i === 0) return false;
+    const a = chars[i - 1];
+    if (NO_BREAK_BEFORE.test(b) || NO_BREAK_AFTER.test(a) || PREFIX.test(a)) return false;
+    if (CLOSE_QUOTE.test(b) || OPEN_QUOTE.test(a)) return false;
+    if (OPEN_QUOTE.test(b)) return cjk(i - 1) && cjk(i + 1);
+    if (CLOSE_QUOTE.test(a)) return cjk(i - 2) && cjk(i);
+    return (
+      (a === "-" && i > 1 && (/\D/.test(b) || /[a-z0-9]/i.test(chars[i - 2]))) ||
+      (a === "?" && i > 1) ||
+      /^[\u200B\u2010\u2013…‥・\p{Zs}]$/u.test(a) ||
+      (a === "\u2014") !== (b === "\u2014") ||
+      (cjk(i - 1) && a !== "％") ||
+      cjk(i)
+    );
+  });
+}
+
 /**
  * Greedy line breaking, as a browser does for `white-space: normal`: break at
- * spaces; a word wider than the line is broken between letters only when
- * `anywhere` (CSS `overflow-wrap: anywhere`), otherwise it overflows. With
- * `wrap` false, one line. A space that ends a line is dropped.
+ * spaces and at the breaks inside a word (breaksIn). A word wider than the
+ * line is broken between letters only when `anywhere` (CSS
+ * `overflow-wrap: anywhere`), otherwise it overflows. With `wrap` false, one
+ * line. A space that ends a line is dropped; an ideographic one hangs past it.
  */
 export function wrapRuns(
   runs: Run[],
@@ -109,21 +158,50 @@ export function wrapRuns(
 ): Run[][] {
   if (!wrap) return [runs];
   type Piece = Run & { width: number };
-  // Words and spaces, each a list of styled pieces.
+  // Words and spaces, each a list of styled pieces. A word is cut where a
+  // line may break inside it, found on the word's whole text, so a break can
+  // fall at a change of run.
   const tokens: { space: boolean; pieces: Piece[] }[] = [];
+  let word: { ch: string; run: Run }[] = [];
+  const flush = () => {
+    const chars = word.map((c) => c.ch);
+    const brk = breaksIn(chars);
+    let start = 0;
+    for (let i = 1; i <= chars.length; i++) {
+      if (i < chars.length && !brk[i]) continue;
+      // One piece per run the part covers.
+      const parts: { run: Run; text: string }[] = [];
+      for (const { ch, run } of word.slice(start, i)) {
+        const last = parts[parts.length - 1];
+        if (last && last.run === run) last.text += ch;
+        else parts.push({ run, text: ch });
+      }
+      tokens.push({
+        space: false,
+        pieces: parts.map(({ run, text }) => ({ ...run, text, width: measure(text, run.font) })),
+      });
+      start = i;
+    }
+    word = [];
+  };
   for (const r of runs) {
-    for (const part of r.text.split(/( )/)) {
-      if (!part) continue;
-      const space = part === " ";
-      const piece = { ...r, text: part, width: measure(part, r.font) };
-      const last = tokens[tokens.length - 1];
-      if (last && last.space === space && !space) last.pieces.push(piece);
-      else tokens.push({ space, pieces: [piece] });
+    for (const ch of r.text) {
+      if (ch !== " ") word.push({ ch, run: r });
+      else {
+        flush();
+        tokens.push({ space: true, pieces: [{ ...r, text: " ", width: measure(" ", r.font) }] });
+      }
     }
   }
+  flush();
   const lines: Piece[][] = [[]];
   let x = 0;
   const widthOf = (ps: Piece[]) => ps.reduce((s, p) => s + p.width, 0);
+  /** What a token needs to fit: an ideographic space at its end hangs past the line. */
+  const hang = (ps: Piece[]) => {
+    const last = ps[ps.length - 1];
+    return last?.text.endsWith("\u3000") ? measure("\u3000", last.font) : 0;
+  };
   for (const t of tokens) {
     const line = lines[lines.length - 1];
     const w = widthOf(t.pieces);
@@ -134,8 +212,9 @@ export function wrapRuns(
       }
       continue;
     }
-    if (x + w <= maxWidth + 0.01 || !line.length) {
-      if (line.length || w <= maxWidth + 0.01 || !anywhere) {
+    const fits = x + w - hang(t.pieces) <= maxWidth + 0.01;
+    if (fits || !line.length) {
+      if (fits || !anywhere) {
         line.push(...t.pieces);
         x += w;
         continue;
@@ -824,6 +903,33 @@ export function localScale(h: Mat3, w: number, hgt: number): number {
   return most;
 }
 
+/** The media query for one device-pixel ratio. The WebKit clause is for
+    Safari before 16, which does not parse `resolution`; a browser that
+    parses one clause of a list still matches on it. */
+export function dprQueryText(dpr: number): string {
+  return `(resolution: ${dpr}dppx), (-webkit-device-pixel-ratio: ${dpr})`;
+}
+
+const familyName = (f: string) => f.replace(/["']/g, "").trim().toLowerCase();
+
+/** The names a computed `font-family` lists, quotes and case dropped. */
+export function familyNames(list: string): string[] {
+  return list
+    .split(",")
+    .map(familyName)
+    .filter((f) => f);
+}
+
+/** Whether a font load (its `fontfaces`) brings a family in `used`. An event
+    that lists no faces counts, so the sheet redraws as it always did. */
+export function usesFont(
+  used: string[],
+  faces: readonly { family: string }[] | undefined,
+): boolean {
+  if (!faces) return true;
+  return faces.some((f) => used.includes(familyName(f.family)));
+}
+
 export interface SheetGL {
   /** Draw again from the HTML (after its props change). */
   redraw(): void;
@@ -855,19 +961,26 @@ export function mountSheetGL(
   canvas.setAttribute("aria-hidden", "true");
   canvas.dataset.sheetGl = "";
   canvas.style.cssText = "position:absolute;pointer-events:none;margin:0;";
-  const gl = canvas.getContext("webgl2", {
-    antialias: false,
-    premultipliedAlpha: true,
-    alpha: true,
-  });
-  if (!gl) return null;
+  // The context is made on the first draw with forced colours off, so a page
+  // that loads with them on makes none (and no program or texture) until then.
+  let gl: WebGL2RenderingContext | null = null;
+  const context = () =>
+    (gl ??= canvas.getContext("webgl2", {
+      antialias: false,
+      premultipliedAlpha: true,
+      alpha: true,
+    }));
+  if (!forced.matches && !context()) return null;
 
   // The shadows on the desk do not depend on the props or the size.
-  const grounds = groundTexture();
+  let grounds: ReturnType<typeof groundTexture> | null = null;
   let prog: WebGLProgram | null = null;
   let textures: (WebGLTexture | null)[] = [];
   let pending = 0;
   let dead = false;
+  // The width the last draw read. A zoom's resolution change draws before the
+  // ResizeObserver runs, which then finds its width drawn already.
+  let lastWidth = 0;
   // Whenever the HTML shows again, the canvas (which paints over it) hides,
   // so a failed redraw never leaves its last picture over the paper.
   const showHtml = () => {
@@ -899,7 +1012,9 @@ export function mountSheetGL(
     const place = placement(sheet);
     const sw = num(getComputedStyle(sheet).width);
     const sh = num(getComputedStyle(sheet).height);
+    lastWidth = sw;
     if (forced.matches || !card || !place || !sw) return void showHtml();
+    if (!context()) return void showHtml();
     const dpr = window.devicePixelRatio || 1;
 
     // The canvas covers the turned sheet and its shadows, on whole device
@@ -921,7 +1036,7 @@ export function mountSheetGL(
       for (const v of [0, 1]) reach(u * sw, v * sh + SAG * sw * drop(u) + v * SHADOW.dy * sw);
     }
     // The shadows on the desk: a flat rectangle, so its corners bound it.
-    const gr = grounds.rect;
+    const gr = (grounds ??= groundTexture()).rect;
     for (const [gx, gy] of [
       [gr.x, gr.y],
       [gr.x + gr.w, gr.y],
@@ -957,7 +1072,7 @@ export function mountSheetGL(
     for (let n = 0; n < 8 && gl!.getError() !== gl!.NO_ERROR; n++);
     if (!prog) setup();
     for (const t of textures) gl!.deleteTexture(t);
-    textures = [texture(gl!, 0, base), texture(gl!, 1, ink), texture(gl!, 2, grounds)];
+    textures = [texture(gl!, 0, base), texture(gl!, 1, ink), texture(gl!, 2, grounds!)];
     if (canvas.parentElement !== place.host) place.host.insertBefore(canvas, place.before);
     Object.assign(canvas.style, {
       left: `${left}px`,
@@ -1033,11 +1148,9 @@ export function mountSheetGL(
 
   // Draw again when the sheet's size or the device's resolution changes.
   let frame = 0;
-  let lastWidth = 0;
   const ro = new ResizeObserver(() => {
     const w = num(getComputedStyle(sheet).width);
     if (w === lastWidth) return;
-    lastWidth = w;
     cancelAnimationFrame(frame);
     frame = requestAnimationFrame(redraw);
   });
@@ -1045,17 +1158,24 @@ export function mountSheetGL(
   let dprQuery: MediaQueryList | null = null;
   const onDpr = () => {
     watchDpr();
-    redraw();
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(redraw);
   };
   const watchDpr = () => {
     dprQuery?.removeEventListener("change", onDpr);
-    dprQuery = matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`);
+    dprQuery = matchMedia(dprQueryText(window.devicePixelRatio));
     dprQuery.addEventListener("change", onDpr);
   };
   watchDpr();
   // Fonts that arrive after a draw (the page's font CSS loads async) change
   // the HTML's text but not the sheet's width: draw again with them.
-  const onFonts = () => {
+  // A font the sheet does not use (a modal's, a consent banner's) changes
+  // nothing it draws.
+  const onFonts = (e: Event) => {
+    const families = new Set<string>(familyNames(getComputedStyle(sheet).fontFamily));
+    for (const el of sheet.querySelectorAll("*"))
+      for (const f of familyNames(getComputedStyle(el).fontFamily)) families.add(f);
+    if (!usesFont([...families], (e as FontFaceSetLoadEvent).fontfaces)) return;
     cancelAnimationFrame(frame);
     frame = requestAnimationFrame(redraw);
   };
@@ -1090,8 +1210,8 @@ export function mountSheetGL(
       forced.removeEventListener("change", onForced);
       canvas.removeEventListener("webglcontextlost", lost);
       canvas.removeEventListener("webglcontextrestored", redraw);
-      for (const t of textures) gl.deleteTexture(t);
-      gl.getExtension("WEBGL_lose_context")?.loseContext();
+      for (const t of textures) gl?.deleteTexture(t);
+      gl?.getExtension("WEBGL_lose_context")?.loseContext();
       canvas.remove();
     },
   };
