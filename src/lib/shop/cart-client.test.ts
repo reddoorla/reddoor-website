@@ -823,3 +823,52 @@ describe("CartClient, review round 8", () => {
     expect(client.state.error).toBe("Down.");
   });
 });
+
+describe("CartClient, review round 9", () => {
+  const url = "https://reddoor.myshopify.com/cart/c/abc";
+
+  it("does not open checkout for a page the visitor has left while its save waited (#415)", async () => {
+    const start = cartOf([["a", 1]], url);
+    const storage = memoryStorage({ [CART_STORAGE_KEY]: start.id });
+    let release!: () => void;
+    const held = new Promise<void>((r) => (release = r));
+    let calls = 0;
+    const replies = [
+      { body: { cart: start, checkoutOpen: true } },
+      { body: { cart: { ...start, note: "x" }, checkoutOpen: true } },
+    ];
+    const fetch = (async () => {
+      calls += 1;
+      if (calls === 2) await held;
+      const r = replies.shift()!;
+      return new Response(JSON.stringify(r.body), { status: 200 });
+    }) as unknown as typeof globalThis.fetch;
+    const client = new CartClient({ fetch, storage });
+    await client.load();
+    const saving = client.setNote("x");
+    const visited: string[] = [];
+    const press = client.checkout((u) => visited.push(u));
+    // The visitor goes to another page while the note saves.
+    client.leavePage();
+    release();
+    await saving;
+    expect(await press).toBe(false);
+    expect(visited).toEqual([]);
+  });
+
+  it("does not open checkout while a line is sold out, and says which (#408)", async () => {
+    const base = cartOf([["a", 1]], url);
+    const gone = {
+      ...base,
+      lines: [{ ...base.lines[0], availableForSale: false, productTitle: "Yeti Mug" }],
+    };
+    const storage = memoryStorage({ [CART_STORAGE_KEY]: gone.id });
+    const { fetch } = api({ body: { cart: gone, checkoutOpen: true } });
+    const client = new CartClient({ fetch, storage });
+    await client.load();
+    const visited: string[] = [];
+    expect(await client.checkout((u) => visited.push(u))).toBe(false);
+    expect(visited).toEqual([]);
+    expect(client.state.error).toBe("Yeti Mug is sold out. Please remove it to check out.");
+  });
+});

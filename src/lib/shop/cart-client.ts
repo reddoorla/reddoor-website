@@ -315,7 +315,11 @@ export class CartClient {
    * or as the design walk-through without it.
    */
   async checkout(navigate: (url: string) => void): Promise<boolean> {
+    const page = this.page;
     if (!(await this.settleBeforeLeaving())) return false;
+    // The visitor left this page while a save waited: the press was theirs
+    // on that page, and the next one does not open checkout (#415).
+    if (this.page !== page) return false;
     const url = checkoutTarget(this.state.cart, this.state.checkoutOpen);
     if (!url) return false;
     navigate(url);
