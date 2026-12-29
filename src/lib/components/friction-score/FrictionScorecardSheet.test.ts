@@ -84,7 +84,7 @@ const LENGTH = /^\s*([\d.+-]+)\s*([a-z%]*)\s*$/;
     steeply (tan of the skew) it moves the line through the origin's x, taking
     translate, translateX, translateY, skewY and matrix, in px, %, cqw and
     rad, deg, turn. Any other function throws. */
-export function readTransform(list: string): { down: number; slope: number } {
+export function readTransform(list: string): { down: number; slope: number; bent: boolean } {
   let m: Affine = [1, 0, 0, 1, 0, 0];
   let rest = list.trim();
   while (rest) {
@@ -117,8 +117,10 @@ export function readTransform(list: string): { down: number; slope: number } {
         t = [1, Math.tan(ang(0)), 0, 1, 0, 0];
         break;
       case "matrix": {
-        const [a, b, c, d] = args.slice(0, 4).map(Number);
-        t = [a, b, c, d, lengthCqw(args[4], "px", "x"), lengthCqw(args[5], "px", "y")];
+        // Unitless numbers only: a browser drops the whole declaration otherwise.
+        const n = args.map(Number);
+        if (n.length !== 6 || n.some(Number.isNaN)) throw new Error(`not a matrix: ${call[2]}`);
+        t = [n[0], n[1], n[2], n[3], lengthCqw(args[4], "px", "x"), lengthCqw(args[5], "px", "y")];
         break;
       }
       default:
@@ -126,7 +128,11 @@ export function readTransform(list: string): { down: number; slope: number } {
     }
     m = then(m, t);
   }
-  return { down: m[5], slope: m[1] };
+  // Only a drop and a slope: a strip that also slides sideways, narrows or
+  // flattens is not the certificate bent.
+  const near = (x: number, to: number) => Math.abs(x - to) < 1e-9;
+  const bent = near(m[0], 1) && near(m[2], 0) && near(m[3], 1) && near(m[4], 0);
+  return { down: m[5], slope: m[1], bent };
 }
 
 /** Each strip's placement, read off its rendered style: its clip (% of the
@@ -137,7 +143,8 @@ const strips: Strip[] = [...out.matchAll(/<div class="strip[^"]*"([^>]*)>/g)].ma
   const origin = /transform-origin:\s*([\d.-]+)%/.exec(attrs);
   const t = /(?:^|[\s;"])transform:\s*([^;"]+)/.exec(attrs);
   if (!clip || !origin || !t) throw new Error(`a strip without a placement: ${attrs}`);
-  const { down, slope } = readTransform(t[1]);
+  const { down, slope, bent } = readTransform(t[1]);
+  if (!bent) throw new Error(`a strip that is not only bent: ${attrs}`);
   return {
     inert: /\binert\b/.test(attrs),
     clipRight: Number(clip[1]),
@@ -222,7 +229,7 @@ describe("reading a strip's transform", () => {
   const bow = [
     "translateY(3cqw) skewY(0.1rad)",
     "translateY(30px) skewY(5.729577951deg)",
-    `matrix(1, ${tan}, 0, 1, 0, 30px)`,
+    `matrix(1, ${tan}, 0, 1, 0, 30)`,
     `translateY(3cqw) skewY(${0.1 / (2 * Math.PI)}turn)`,
   ];
 
@@ -239,6 +246,17 @@ describe("reading a strip's transform", () => {
     expect(readTransform("skewY(0.1rad) translateX(2cqw)").down).toBeCloseTo(2 * tan, 9);
     // Before it, the skew sees the shift as a sideways move and nothing falls.
     expect(readTransform("translateX(2cqw) skewY(0.1rad)").down).toBeCloseTo(0, 9);
+  });
+
+  it("tells a strip that slides, narrows or flattens from one that is only bent", () => {
+    expect(readTransform("translateY(3cqw) skewY(0.1rad)").bent).toBe(true);
+    expect(readTransform("translateX(10cqw) skewY(0.1rad)").bent).toBe(false);
+    expect(readTransform("matrix(0.2, 0.1, 0, 1, 0, 30)").bent).toBe(false);
+    expect(readTransform("matrix(1, 0.1, 0, 0, 0, 30)").bent).toBe(false);
+  });
+
+  it("refuses a matrix() with a unit, as a browser does", () => {
+    expect(() => readTransform("matrix(1, 0, 0, 1, 0, 30px)")).toThrow(/not a matrix/);
   });
 
   it("refuses a function it does not read, rather than reading it as no bow", () => {

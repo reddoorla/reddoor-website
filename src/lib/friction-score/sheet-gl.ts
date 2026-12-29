@@ -76,7 +76,8 @@ export function collapseRuns(runs: Run[]): Run[] {
   for (const r of runs) {
     let text = "";
     for (const ch of r.text) {
-      if (/\s/.test(ch)) {
+      // CSS's white space only: a no-break or ideographic space stays as it is.
+      if (/[ \t\n\r\f]/.test(ch)) {
         if (!lastSpace) text += " ";
         lastSpace = true;
       } else {
@@ -95,33 +96,34 @@ export function collapseRuns(runs: Run[]): Run[] {
   return out;
 }
 
-// Where HTML's line breaking, inside a word, may or may not break (UAX 14, as
-// browsers apply it to these characters). Closing punctuation and small kana
-// never start a line; opening brackets never end one.
+// Where Chrome and Safari break a line inside a word, for the characters a
+// name, title or company is likely to hold. Closing punctuation, small kana and
+// the repeat marks (佐々木) never start a line; opening brackets never end one;
+// a straight quote or a no-break space does neither.
 const NO_BREAK_BEFORE =
-  /^[、。，．・：；？！）」』】〉》”’ー…‥,.:;!?)\]}ぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮヵヶ]$/u;
-const NO_BREAK_AFTER = /^[（「『【〈《“‘([{]$/u;
+  /^[、。，．・：；？！）」』】〉》”’ー…‥〜々〻ゝゞヽヾ"',.:;!?)\]}\u00A0ぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮヵヶ]$/u;
+const NO_BREAK_AFTER = /^[（「『【〈《“‘"'([{\u00A0]$/u;
 const CJK =
   /^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\u30FC\u3000-\u303F\uFF00-\uFFEF]$/u;
 
 /**
  * Where a word (its characters, in order) may break: `brk[i]` is true when a
  * line may break before chars[i]. After a hyphen that is not the word's first
- * character and is followed by a non-digit (so "2020-2021" stays whole); after
- * U+2010 and U+2013; either side of U+2014; between two characters when either
- * is CJK.
+ * character, and before a digit only when a letter or digit comes before the
+ * hyphen ("ISO-13485", not a minus sign); after U+2010 and U+2013; either side
+ * of U+2014; between two characters when either is CJK. Never before a
+ * combining mark or a variation selector.
  */
 function breaksIn(chars: string[]): boolean[] {
   return chars.map((b, i) => {
     if (i === 0) return false;
     const a = chars[i - 1];
-    if (NO_BREAK_BEFORE.test(b) || NO_BREAK_AFTER.test(a)) return false;
+    if (/^\p{M}$/u.test(b) || NO_BREAK_BEFORE.test(b) || NO_BREAK_AFTER.test(a)) return false;
     return (
-      (a === "-" && i > 1 && /\D/.test(b)) ||
+      (a === "-" && i > 1 && (/\D/.test(b) || /[a-z0-9]/i.test(chars[i - 2]))) ||
       a === "\u2010" ||
       a === "\u2013" ||
-      a === "\u2014" ||
-      b === "\u2014" ||
+      (a === "\u2014") !== (b === "\u2014") ||
       CJK.test(a) ||
       CJK.test(b)
     );
@@ -957,6 +959,9 @@ export function mountSheetGL(
   let textures: (WebGLTexture | null)[] = [];
   let pending = 0;
   let dead = false;
+  // The width the last draw read. A zoom's resolution change draws before the
+  // ResizeObserver runs, which then finds its width drawn already.
+  let lastWidth = 0;
   // Whenever the HTML shows again, the canvas (which paints over it) hides,
   // so a failed redraw never leaves its last picture over the paper.
   const showHtml = () => {
@@ -988,6 +993,7 @@ export function mountSheetGL(
     const place = placement(sheet);
     const sw = num(getComputedStyle(sheet).width);
     const sh = num(getComputedStyle(sheet).height);
+    lastWidth = sw;
     if (forced.matches || !card || !place || !sw) return void showHtml();
     if (!context()) return void showHtml();
     const dpr = window.devicePixelRatio || 1;
@@ -1123,18 +1129,14 @@ export function mountSheetGL(
 
   // Draw again when the sheet's size or the device's resolution changes.
   let frame = 0;
-  let lastWidth = 0;
   const ro = new ResizeObserver(() => {
     const w = num(getComputedStyle(sheet).width);
     if (w === lastWidth) return;
-    lastWidth = w;
     cancelAnimationFrame(frame);
     frame = requestAnimationFrame(redraw);
   });
   ro.observe(sheet);
   let dprQuery: MediaQueryList | null = null;
-  // Zooming also resizes the sheet, so this shares the frame with the
-  // ResizeObserver: one zoom, one draw.
   const onDpr = () => {
     watchDpr();
     cancelAnimationFrame(frame);

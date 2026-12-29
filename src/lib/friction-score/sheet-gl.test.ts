@@ -90,11 +90,13 @@ describe("wrapRuns (greedy line breaking)", () => {
     expect(lines[1][0].font).toBe("b");
   });
 
-  it("breaks after a hyphen that a letter follows, and not inside a number", () => {
+  it("breaks after a hyphen inside a word or a code, and not after a leading one", () => {
     expect(
       texts(wrapRuns([run("Director, Quality-Assurance-and-Regulatory")], 20, measure)),
     ).toEqual(["Director, Quality-", "Assurance-and-", "Regulatory"]);
-    expect(texts(wrapRuns([run("2020-2021")], 6, measure))).toEqual(["2020-2021"]);
+    expect(texts(wrapRuns([run("ISO-13485")], 6, measure))).toEqual(["ISO-", "13485"]);
+    // A minus sign stays with its number.
+    expect(texts(wrapRuns([run("(-5)")], 2, measure))).toEqual(["(-5)"]);
     // A hyphen that opens the word is not a break point.
     expect(texts(wrapRuns([run("-Foo")], 3, measure))).toEqual(["-Foo"]);
   });
@@ -131,6 +133,17 @@ describe("wrapRuns (greedy line breaking)", () => {
     ]);
     expect(texts(wrapRuns([run("日本「語")], 3, measure))).toEqual(["日本", "「語"]);
     expect(texts(wrapRuns([run("日本語。")], 3, measure))).toEqual(["日本", "語。"]);
+  });
+
+  it("keeps a repeat mark, a combining mark and a variation selector with their character", () => {
+    expect(texts(wrapRuns([run("佐々木")], 1, measure))).toEqual(["佐々", "木"]);
+    expect(texts(wrapRuns([run("か\u3099く")], 1, measure))).toEqual(["か\u3099", "く"]);
+    expect(texts(wrapRuns([run("葛\u{E0100}城")], 1, measure))).toEqual(["葛\u{E0100}", "城"]);
+  });
+
+  it("does not break at a no-break space", () => {
+    const [r] = collapseRuns([run("Dr.\u00A0Smith")]);
+    expect(texts(wrapRuns([r], 4, measure))).toEqual(["Dr.\u00A0Smith"]);
   });
 });
 

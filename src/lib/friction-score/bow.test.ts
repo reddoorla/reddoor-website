@@ -29,6 +29,15 @@ describe("the mesh WebGL bends", () => {
     expect(new Set(vs)).toEqual(new Set([0, 1]));
   });
 
+  it("covers all of it once: the triangles' areas sum to the certificate's", () => {
+    let area = 0;
+    for (let t = 0; t < vertices.length; t += 3) {
+      const [[ax, ay], [bx, by], [cx, cy]] = vertices.slice(t, t + 3);
+      area += Math.abs((bx - ax) * (cy - ay) - (cx - ax) * (by - ay)) / 2;
+    }
+    expect(area).toBeCloseTo(1, 6);
+  });
+
   it("follows the parabola to within a hundredth of a pixel at 1000px wide", () => {
     // Measured in sheet widths, so it holds at any size: the worst chord error
     // is at a column's middle, SAG / columns² (about 2.6e-6 of the width).
