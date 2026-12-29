@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { TAG_APPLICATION_COMPLETED } from "$lib/ghl/constants";
 import { HELD_ALERT_LIMIT, resetAlertLimit } from "$lib/server/lead-alert";
 import { resetLeadLimit } from "$lib/server/leadLimit";
 
@@ -1035,21 +1036,27 @@ describe("a submission ingest did not pass", () => {
     [
       "spam, no token",
       { spam: true, turnstile: false },
-      /^This inquiry did not pass the Turnstile/,
+      /^The Turnstile check could not be confirmed for this application/,
     ],
     [
       "not spam, no token",
       { spam: false, turnstile: false },
-      /^This inquiry did not pass the Turn/,
+      /^The Turnstile check could not be confirmed for this application/,
     ],
-    ["spam, token passed", { spam: true, turnstile: true }, /^The spam filter caught this inquiry/],
-    ["no verdict", {}, /^The submissions store took this inquiry without checking it/],
+    [
+      "spam, token passed",
+      { spam: true, turnstile: true },
+      /^The spam filter caught this application/,
+    ],
+    ["no verdict", {}, /^The submissions store took this application without checking it/],
   ])("tells Reddoor once, and says why (%s)", async (_, verdict, says) => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     submitToIngest.mockResolvedValueOnce({ ok: true, id: "sub_1", ...verdict });
     await call(application());
     expect(alertTexts()).toHaveLength(1);
     expect(alertTexts()[0]).toMatch(says);
+    // Step one may have put them in the CRM as not finished: the email says so.
+    expect(alertTexts()[0]).toContain(`the tag "${TAG_APPLICATION_COMPLETED}"`);
     expect(warn).toHaveBeenCalledWith(expect.stringContaining("not passed by ingest"));
   });
 
@@ -1057,6 +1064,7 @@ describe("a submission ingest did not pass", () => {
     submitToIngest.mockResolvedValueOnce({ ok: true, id: "sub_1", spam: true, turnstile: false });
     await call(step());
     expect(alertTexts()).toHaveLength(1);
+    expect(alertTexts()[0]).toContain("add them to the CRM by hand");
     expect(crm.inquiry).not.toHaveBeenCalled();
   });
 
@@ -1066,10 +1074,14 @@ describe("a submission ingest did not pass", () => {
       await call(step());
     }
     expect(alertTexts()).toHaveLength(HELD_ALERT_LIMIT);
+    // No verdict is a store outage, not something a post can cause: never on their budget.
+    submitToIngest.mockResolvedValueOnce({ ok: true, id: "" });
+    await call(step());
+    expect(alertTexts()).toHaveLength(HELD_ALERT_LIMIT + 1);
     submitToIngest.mockResolvedValueOnce({ ok: false, status: 503, error: "down" });
     vi.spyOn(console, "error").mockImplementation(() => {});
     await call(application());
-    expect(alertTexts()).toHaveLength(HELD_ALERT_LIMIT + 1);
+    expect(alertTexts()).toHaveLength(HELD_ALERT_LIMIT + 2);
     expect(alertTexts().at(-1)).toMatch(/did not confirm this inquiry/);
   });
 

@@ -44,21 +44,26 @@ export interface LeadAlert {
  * cause.
  */
 export function heldBack(
-  what: "inquiry" | "survey",
+  what: "inquiry" | "application" | "survey",
   verdict: { spam?: boolean; turnstile?: boolean },
 ): { problem: string; held: boolean } {
-  const byHand = "If it reads like a real person, add them to the CRM by hand.";
+  // An application's step one may have reached the CRM, which then chases a
+  // person who "didn't finish" (docs/inquiry-funnel.md) until it is told.
+  const byHand =
+    what === "application"
+      ? 'If it reads like a real person, look them up in the CRM: step one may have added them as not finished. Add what they sent and the tag "application completed" by hand.'
+      : "If it reads like a real person, add them to the CRM by hand.";
   if (verdict.spam === undefined || verdict.turnstile === undefined) {
     return {
-      problem: `The submissions store took this ${what} without checking it, so it may not be listed there yet. It is not in the CRM. ${byHand}`,
+      problem: `The submissions store took this ${what} without checking it, so it may not be listed there yet. It did not go to the CRM. ${byHand}`,
       held: false,
     };
   }
   const why = verdict.turnstile
     ? `The spam filter caught this ${what}, though the visitor passed the Turnstile check.`
-    : `This ${what} did not pass the Turnstile check.`;
+    : `The Turnstile check could not be confirmed for this ${what}.`;
   return {
-    problem: `${why} It is in the submissions store (look under spam too), not in the CRM. ${byHand}`,
+    problem: `${why} It is in the submissions store (look under spam too) and did not go to the CRM. ${byHand}`,
     held: true,
   };
 }

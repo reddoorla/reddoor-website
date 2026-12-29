@@ -408,7 +408,7 @@ export const POST: RequestHandler = async ({ request, fetch, url, getClientAddre
       console.warn(
         `[inquiry] not passed by ingest (spam=${result.spam}, turnstile=${result.turnstile}): no CRM sync`,
       );
-      const { problem, held } = heldBack("inquiry", result);
+      const { problem, held } = heldBack(isApplication ? "application" : "inquiry", result);
       await alert(problem, held);
     } else {
       const sync = isApplication

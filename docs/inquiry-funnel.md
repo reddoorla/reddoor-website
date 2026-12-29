@@ -177,7 +177,8 @@ moment ingest accepts. The CRM sync runs after, is awaited so failures are
 logged with a real status, and is **never fatal**: a CRM outage must not tell a
 visitor their application failed when it is sitting in the dashboard `[4]`. It
 runs only when ingest passed the submission: not spam, with a Turnstile token
-that verified. Anything held back stays in the store, and Reddoor gets an email.
+that verified. Anything held back stays in the store, and Reddoor gets an email (at most 10 an
+hour from one server instance).
 
 **`/api/book` — the CRM call _is_ the outcome.** If the appointment does not
 exist in their calendar, nothing was booked, and a success message is a lie the

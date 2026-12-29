@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { resetAlertLimit } from "$lib/server/lead-alert";
+import { HELD_ALERT_LIMIT, resetAlertLimit } from "$lib/server/lead-alert";
 import { LOW_ANSWER_TELLS } from "$lib/server/friction-survey-notes";
 
 // The handler run directly, as /api/inquiry's test does: submitToIngest and
@@ -453,8 +453,16 @@ describe("a survey ingest did not pass", () => {
   });
 
   it.each([
-    ["spam, no token", { spam: true, turnstile: false }, /^This survey did not pass the Turnstile/],
-    ["not spam, no token", { spam: false, turnstile: false }, /^This survey did not pass the Turn/],
+    [
+      "spam, no token",
+      { spam: true, turnstile: false },
+      /^The Turnstile check could not be confirmed for this survey/,
+    ],
+    [
+      "not spam, no token",
+      { spam: false, turnstile: false },
+      /^The Turnstile check could not be confirmed for this survey/,
+    ],
     ["spam, token passed", { spam: true, turnstile: true }, /^The spam filter caught this survey/],
     ["no verdict", {}, /^The submissions store took this survey without checking it/],
   ])("emails Reddoor once, and says why (%s)", async (_, verdict, says) => {
@@ -464,6 +472,18 @@ describe("a survey ingest did not pass", () => {
     expect(mailTexts(f)).toHaveLength(1);
     expect(mailTexts(f)[0]).toMatch(says);
     expect(warn).toHaveBeenCalledWith(expect.stringContaining("[friction-survey] not passed"));
+  });
+
+  it("still emails for a survey stored nowhere after forged ones used up their own emails", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    let sent = 0;
+    for (let i = 0; i < HELD_ALERT_LIMIT + 1; i++) {
+      submitToIngest.mockResolvedValueOnce({ ok: true, id: "sub_1", spam: true, turnstile: false });
+      sent += mailTexts((await submit()).f).length;
+    }
+    expect(sent).toBe(HELD_ALERT_LIMIT);
+    submitToIngest.mockResolvedValueOnce({ ok: false, status: 503, error: "down" });
+    expect(mailTexts((await submit()).f)).toHaveLength(1);
   });
 
   it("syncs a passed survey to the CRM and sends its Lead", async () => {
