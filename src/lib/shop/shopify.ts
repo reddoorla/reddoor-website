@@ -228,7 +228,7 @@ export function createShopifyAdapter(config: ShopifyConfig): CommerceAdapter {
       throw new CartError(userError.message, userError.code ?? "INVALID");
     }
     if (!payload.cart) throw new CartError("Your cart could not be found.", "CART_NOT_FOUND");
-    const cart = mapCart(payload.cart, checkoutHosts);
+    let cart = mapCart(payload.cart, checkoutHosts);
     const rawLines: Json[] = (payload.cart.lines?.edges ?? []).map((e: Json) => e.node);
     const changed = new Set(touched(rawLines));
     const notices: string[] = [];
@@ -242,6 +242,21 @@ export function createShopifyAdapter(config: ShopifyConfig): CommerceAdapter {
       // change stands, and the visitor is told what Shopify did (round 7).
       const title = rawLines.find((l) => l.id === warning.target)?.merchandise?.product?.title;
       notices.push(STOCK_NOTICES[warning.code](title ?? "An item"));
+    }
+    // Shopify keeps a line it zeroed, at quantity 0, until it is removed: take
+    // it out now, so the cart Shopify holds is the one the visitor sees (#410).
+    // The change's own notice stays; a failed clean-up is not the visitor's.
+    const zeroed = rawLines.filter((l) => l.quantity === 0).map((l) => l.id);
+    if (zeroed.length) {
+      try {
+        const removed = (
+          await request(Q.cartLinesRemove, { cartId: payload.cart.id, lineIds: zeroed })
+        ).cartLinesRemove;
+        if (removed?.cart && !removed.userErrors?.length)
+          cart = mapCart(removed.cart, checkoutHosts);
+      } catch {
+        // The cart without the line is what the visitor sees either way.
+      }
     }
     return notices.length ? { ...cart, notice: notices.join(" ") } : cart;
   }

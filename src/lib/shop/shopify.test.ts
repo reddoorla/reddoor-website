@@ -255,6 +255,23 @@ describe("the Shopify Storefront adapter", () => {
     expect(cart.notice).toMatch(/sold out/i);
   });
 
+  it("takes the zero-quantity line out of the cart Shopify holds, and keeps the notice (#410)", async () => {
+    const { shop, calls } = adapter(rec.cartLinesAddSoldOut, rec.cartLinesRemove);
+    const cart = await shop.addLines(rec.CART_ID, [{ variantId: rec.VARIANT_CARDS, quantity: 1 }]);
+    expect(calls).toHaveLength(2);
+    expect(calls[1].query).toMatch(/cartLinesRemove/);
+    expect(calls[1].variables).toEqual({ cartId: rec.CART_ID, lineIds: [rec.LINE_SOLD_OUT] });
+    expect(cart.lines.map((l) => l.id)).toEqual([rec.LINE_CARDS]);
+    expect(cart.notice).toMatch(/sold out/i);
+  });
+
+  it("keeps the change when the clean-up call fails (#410)", async () => {
+    const { shop } = adapter(rec.cartLinesAddSoldOut, new Response("unavailable", { status: 502 }));
+    const cart = await shop.addLines(rec.CART_ID, [{ variantId: rec.VARIANT_CARDS, quantity: 1 }]);
+    expect(cart.lines.map((l) => l.id)).toEqual([rec.LINE_CARDS]);
+    expect(cart.notice).toMatch(/sold out/i);
+  });
+
   it("carries no notice when Shopify warns about nothing", async () => {
     const { shop } = adapter(rec.cartLinesAdd);
     const cart = await shop.addLines(rec.CART_ID, [{ variantId: rec.VARIANT_POSTER, quantity: 2 }]);
