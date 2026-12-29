@@ -795,6 +795,20 @@ test(
 // chase is that step one ALREADY succeeded — so the link must not land them on
 // the email field, and must not file their email a second time.
 
+// A bare "no calls yet" can run while a wrong POST is still on its way. So the
+// page sends a marker of its own and this waits for that: a post the page made
+// earlier has reached the stub by then and is in the list this returns.
+async function postsSoFar(
+  page: import("@playwright/test").Page,
+  calls: Record<string, unknown>[],
+): Promise<Record<string, unknown>[]> {
+  await page.evaluate(() =>
+    fetch("/api/inquiry", { method: "POST", body: JSON.stringify({ marker: true }) }),
+  );
+  expect(calls.at(-1)).toEqual({ marker: true });
+  return calls.slice(0, -1);
+}
+
 const CHASE = `${PATH}?email=pat%40example.com&full_name=Pat%20Buyer&phone=(310)%20555-0101`;
 
 test("a chase link opens straight into the questions", { tag: "@smoke" }, async ({ page }) => {
@@ -808,7 +822,7 @@ test("a chase link opens straight into the questions", { tag: "@smoke" }, async 
 
   // And nothing was submitted on arrival — their email is already on record,
   // and re-posting it would file a second lead for the same person.
-  expect(calls).toEqual([]);
+  expect(await postsSoFar(page, calls)).toEqual([]);
 });
 
 test("the address does not linger in the URL", { tag: "@smoke" }, async ({ page }) => {
@@ -981,7 +995,7 @@ test(
     await expect(page.getByRole("dialog")).toHaveCount(1);
     await expect(page.locator("#inquiry-email")).toHaveCount(0);
     await expect(page.getByText("What problems are you experiencing?")).toBeVisible();
-    expect(calls).toEqual([]);
+    expect(await postsSoFar(page, calls)).toEqual([]);
   },
 );
 
