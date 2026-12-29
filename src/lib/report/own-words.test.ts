@@ -13,6 +13,7 @@ import {
   withheldTopic,
   type Assertion,
   type HeldBack,
+  type ReportView,
   withheldIn,
   withheldTopicsIn,
   contradictedRows,
@@ -102,6 +103,8 @@ const lede = await ssr<{ view: ReturnType<typeof toReportView> }>(
 const printSheet = await ssr<{ data: { report: AuditReport; overrides: OverrideMap } }>(
   "src/routes/audit/[token]/print/+page.svelte",
 );
+
+const reportPage = await ssr<{ view: ReportView }>("src/lib/report/Report.svelte");
 
 /** What a reader sees on each surface: markup gone, entities as text. */
 const seen = (html: string): string =>
@@ -3390,14 +3393,19 @@ describe("R9 §3: an old-row report says so, and keeps its sources", () => {
   it("the editor resolves the headline to one leaf, with no ambiguous text", () => {
     const report = reportWith(oldRows());
     const view = toReportView(report);
-    const html = renderText(printSheet, { data: { report, overrides: {} } });
-    const leaves = leafTexts(html);
-    expect(leaves.filter((t) => t === HEADLINE_RERUN)).toHaveLength(1);
-    const { resolved } = resolveTargets(
-      leaves.map((text, id) => ({ id, text })),
-      editableTargets(view, report),
-    );
-    expect(resolved.filter((r) => r.target.key === "composed:headlineFinding")).toHaveLength(1);
+    // The screen page is the one the editor runs on.
+    for (const html of [
+      renderText(reportPage, { view }),
+      renderText(printSheet, { data: { report, overrides: {} } }),
+    ]) {
+      const leaves = leafTexts(html);
+      expect(leaves.filter((t) => t === HEADLINE_RERUN)).toHaveLength(1);
+      const { resolved } = resolveTargets(
+        leaves.map((text, id) => ({ id, text })),
+        editableTargets(view, report),
+      );
+      expect(resolved.filter((r) => r.target.key === "composed:headlineFinding")).toHaveLength(1);
+    }
   });
 
   it("every source the editor offers outside the client's own site is printed, and a hide removes it from both surfaces", () => {
@@ -3685,5 +3693,239 @@ describe("review round 10 §4: the join and the headcount pins", () => {
     "Northwind are 12 people.",
   ])("withholds the headcount wording %s", (claim) => {
     expect(withheldTopic(row({ claim, engineQuote: claim }))).toBe("revenue_headcount");
+  });
+});
+
+describe("#396: the withheld wordings the lists missed", () => {
+  it.each([
+    ["Customers have complained that deadlines slipped", "complaints"],
+    ["Employees have rated it 3.2", "ratings_reviews"],
+    ["Staff members rate it 3.2", "ratings_reviews"],
+    ["It has 40 full-time employees", "revenue_headcount"],
+    ["It has a staff of twelve", "revenue_headcount"],
+    ["It has twelve people", "revenue_headcount"],
+    ["Example Studio LLP is a design firm", "legal_entity"],
+    ["Example Studio, PLLC, is a design firm", "legal_entity"],
+    ["Example Studio, P.C., is a design firm", "legal_entity"],
+    ["Its office is 1200 Broadway in Denver", "street_address"],
+    ["It posts annual sales of $800,000", "revenue_headcount"],
+    ["It has an F rating with the bureau", "accreditation"],
+  ])("%s is held as %s", (claim, topic) => {
+    expect(withheldTopic(row({ claim, engineQuote: claim, topic: "other" }))).toBe(topic);
+  });
+
+  it.each([
+    "It has served clients in twelve states",
+    "The team of designers works from Denver",
+    "It helps shops that run annual sales events",
+    "The studio is open to walk-ins",
+    "It has a rating system for its own suppliers",
+  ])("%s still prints", (claim) => {
+    expect(withheldTopic(row({ claim, engineQuote: claim, topic: "other" }))).toBeNull();
+  });
+
+  it.each([
+    "Dana Reyes bought the studio in 2019.",
+    "The studio is a division of Northwind Group.",
+    "The studio belongs to Northwind Group.",
+    "The studio was opened by Dana Reyes.",
+  ])("an excerpt reading %s is held", (snippet) => {
+    expect(withheldIn(snippet)).not.toBeNull();
+  });
+});
+
+describe("#399: the collision quote is a statement that names somebody", () => {
+  const shown = (quote: string) =>
+    collisionQuote(toReportView(collisionReport("Example Studio", ["Northwind Bakery"], quote)));
+
+  it.each([
+    "so you can tell me if one of these is the one you mean",
+    "Which Example Studio do you mean?",
+  ])("%s is left out on both surfaces", (quote) => {
+    expect(shown(quote)).toBeNull();
+    const report = collisionReport("Example Studio", ["Northwind Bakery"], quote);
+    for (const [name, text] of surfaces(report)) {
+      expect(text, name).not.toContain(quote);
+      expect(text, name).toContain("is not sure which Example Studio you are");
+    }
+  });
+
+  it.each([
+    "there are several companies that go by **Example**",
+    "it could also be Northwind Bakery (a bakery in Lakeside)",
+  ])("%s prints", (quote) => {
+    expect(shown(quote)).toBe(quote);
+  });
+});
+
+describe("#382: a hidden source is gone from the statements that cite it", () => {
+  const source = (domain: string, owner: string) => ({ domain, owner, because: "" });
+  const contradiction = (sourceDomains: string[]) =>
+    row({
+      claim: "Example Studio is in Denver.",
+      engineQuote: "Example Studio is in Denver",
+      verdict: "contradicted",
+      siteQuote: "We are in Boise.",
+      sourceDomains,
+    });
+  const hide = (domain: string): OverrideMap => ({
+    "accuracy.data.sources[0]": { original: domain, text: "", hidden: true },
+  });
+  const cited = (sourceDomains: string[]) => {
+    const report = reportWith([contradiction(sourceDomains)], {
+      sources: [source("listing.example", "platform"), source("other.example", "theirs")],
+    }) as unknown as typeof allPass;
+    const probe = brandedProbe("who is Example Studio", "It is a studio.");
+    report.probes = {
+      ...allPass.probes,
+      data: {
+        ...allPass.probes.data,
+        answers: [
+          ...allPass.probes.data.answers.filter((a) => a.kind === "category"),
+          { ...probe, citedDomains: ["www.listing.example", "other.example"] },
+        ] as never,
+      },
+    };
+    return report as unknown as AuditReport;
+  };
+
+  it("one of two sources: the other stays", () => {
+    const report = cited(["listing.example", "other.example"]);
+    const overrides = hide("listing.example");
+    const view = toReportView(report, overrides);
+    const page = seen(renderText(reportPage, { view }));
+    const print = seen(renderText(printSheet, { data: { report, overrides } }));
+    for (const text of [page, print]) {
+      expect(text).not.toContain("listing.example");
+      expect(text).toContain("Also read for that answer: other.example");
+    }
+    // Control: unhidden, both surfaces name it.
+    for (const [name, text] of surfaces(report)) expect(text, name).toContain("listing.example");
+  });
+
+  it("the only source: nothing says the answer had none", () => {
+    const report = cited(["listing.example"]);
+    const overrides = hide("listing.example");
+    const page = seen(renderText(reportPage, { view: toReportView(report, overrides) }));
+    const print = seen(renderText(printSheet, { data: { report, overrides } }));
+    for (const text of [page, print]) {
+      expect(text).toContain("Example Studio is in Denver");
+      expect(text).not.toContain("listing.example");
+      expect(text).not.toContain("We recorded no other sources");
+    }
+  });
+});
+
+describe("#397: what the editor offers, and the order of the section's end", () => {
+  const withSources = (over: Partial<Data> = {}) =>
+    reportWith([row({ engineQuote: "it designs packaging" })], {
+      sources: [
+        { domain: "example-studio.test", owner: "yours", because: "" },
+        { domain: "listing.example", owner: "platform", because: "" },
+      ],
+      ...over,
+    });
+  const offered = (report: AuditReport, map: OverrideMap = {}) =>
+    hideTargets(report, map).filter((t) => t.noun === "Source");
+
+  it("offers no source the page does not print, and lets the last printed one go", () => {
+    expect(offered(withSources())).toMatchObject([{ original: "listing.example", canHide: true }]);
+    expect(offered(withSources({ answersRead: 0 }))).toEqual([]);
+    expect(offered(withSources({ assertions: [] }))).toEqual([]);
+  });
+
+  it("still lists one hidden already, so it can be put back", () => {
+    const map: OverrideMap = {
+      "accuracy.data.sources[0]": { original: "example-studio.test", text: "", hidden: true },
+    };
+    expect(offered(withSources(), map)[0]).toMatchObject({ hidden: true });
+  });
+
+  it("names a hidden collision block that has no quote", () => {
+    const report = collisionReport("Example Studio", ["Northwind Bakery"], "");
+    const map: OverrideMap = {
+      "accuracy.data.conflation": { original: "", text: "", hidden: true },
+    };
+    const [change] = changeList(map, [], hideTargets(report, map));
+    expect(change!.before).toMatch(/name collision/i);
+  });
+
+  it("the pages-read line comes after who else the assistant read", () => {
+    const report = withSources({ pagesRead: 2, pagesTotal: 5, siteFullyRead: false });
+    for (const [name, text] of surfaces(report)) {
+      const line = text.indexOf("for this check.");
+      expect(line, name).toBeGreaterThan(-1);
+      expect(text.indexOf("Who else the assistant read"), name).toBeLessThan(line);
+    }
+  });
+});
+
+describe("#523 round 1: a topic is read from the words the page prints", () => {
+  it.each([
+    "It employs **40** people and holds a **4.8** rating",
+    "It has a staff of **twelve**",
+    "Its office is **1200 Broadway** in Denver",
+    "It has an **F** rating with the bureau",
+    "It employs _40_ people",
+  ])("%s is held on every surface", (said) => {
+    expect(withheldTopic(row({ claim: "A fact.", engineQuote: said, topic: "other" }))).not.toBe(
+      null,
+    );
+    expect(brandedExcerpt(brandedProbe("who is Example Studio", said))).not.toContain("40");
+    expect(withheldIn(said)).not.toBeNull();
+    const report = collisionReport("Example Studio", ["Northwind Bakery"], `Example: ${said}`);
+    expect(collisionQuote(toReportView(report))).toBeNull();
+  });
+
+  it("a branded excerpt prints without the asterisks", () => {
+    expect(
+      brandedExcerpt(brandedProbe("who is Example", "**Example Studio** is a studio in *Boise*.")),
+    ).toBe("Example Studio is a studio in Boise.");
+  });
+
+  it.each([
+    ["It has 40 full-time and part-time employees", "revenue_headcount"],
+    ["It has twelve staff", "revenue_headcount"],
+    ["It employs twelve.", "revenue_headcount"],
+    ["It is a twelve-person team", "revenue_headcount"],
+    ["It posts $800,000 in annual sales", "revenue_headcount"],
+    ["It puts annual sales at $800,000", "revenue_headcount"],
+    ["It puts yearly sales at about $800,000", "revenue_headcount"],
+    ["Its address is 1200 W Broadway", "street_address"],
+    ["It holds an A+ rating", "accreditation"],
+  ])("%s is held as %s", (claim, topic) => {
+    expect(withheldTopic(row({ claim, engineQuote: claim, topic: "other" }))).toBe(topic);
+  });
+
+  it.each([
+    "The office is 15 Minutes from downtown",
+    "It helped clients grow gross sales at checkout",
+    "It built an A rating system for homes",
+    "It employs twelve methods to test a brand",
+    "The agency places workers at a competitive rate",
+    "Staff at both clinics give every patient a written plan",
+    "Staff at Smile Dental give every patient 2 options",
+    "Its roofs carry a Class A rating",
+    "A rating from Energy Star matters",
+  ])("%s still prints", (claim) => {
+    expect(withheldTopic(row({ claim, engineQuote: claim, topic: "other" }))).toBeNull();
+  });
+});
+
+describe("#523 round 1: a collision quote must name somebody", () => {
+  const quote = (business: string, said: string) =>
+    collisionQuote(toReportView(collisionReport(business, ["Northwind Bakery"], said)));
+
+  it.each([
+    ["One Medical", "so you can tell me if one of these is the one you mean"],
+    ["Best Roofing", "let me know which is the best match"],
+    ["Example Studio", "Could you tell me which Example you mean? A city would help."],
+  ])("%s: %s is left out", (business, said) => {
+    expect(quote(business, said)).toBeNull();
+  });
+
+  it("the whole name counts in any case", () => {
+    const said = "there are several firms called one medical";
+    expect(quote("One Medical", said)).toBe(said);
   });
 });

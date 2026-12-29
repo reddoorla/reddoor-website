@@ -15,7 +15,7 @@
   import SearchResults from "./SearchResults.svelte";
   import BrandedAnswers from "./BrandedAnswers.svelte";
   import WhatPasses from "./WhatPasses.svelte";
-  import { failedChecksSentence, openingSummary, type ReportView } from "./model";
+  import { failedChecksSentence, openingSummary, stageFailed, type ReportView } from "./model";
   import { aiSectionHeading } from "./ai-heading";
   import { scheduleHref } from "./schedule-link";
   import {
@@ -333,6 +333,10 @@
             </div>
           </div>
         </RailRow>
+      {:else if stageFailed(view, "probes")}
+        <RailRow label="Where you stand" labelAs="h3" fill labelAbove class="mt-16 md:mt-24">
+          <Standing {view} />
+        </RailRow>
       {/if}
     </section>
 
@@ -369,7 +373,7 @@
       <!-- Findings, not a score: a count of broken links is a fact the reader
          can check in thirty seconds. -->
       <RailRow label="Does it work" labelAs="h3" fill labelAbove class="mt-16 md:mt-24">
-        <SiteHealth {view} />
+        <SiteHealth {view} {fixes} />
       </RailRow>
 
       <!-- After "Does it work" and before the goal, because it is the same kind
@@ -383,7 +387,7 @@
 
       <!-- Framed in the reader's terms rather than ours: "nobody can book
          without calling you" is a sentence about their business. -->
-      {#if view.goalFit}
+      {#if view.goalFit || stageFailed(view, "goalFit")}
         <RailRow
           label="Does your site do its job"
           labelAs="h3"

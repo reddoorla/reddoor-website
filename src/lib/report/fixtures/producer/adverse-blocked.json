@@ -75,6 +75,13 @@
         ],
         "truncated": false
       },
+      "selection": {
+        "pagesConsidered": 12,
+        "sitemapSource": "https://acme.example/sitemap.xml",
+        "sitemapOffOrigin": 0,
+        "sitemapOffOriginExample": null,
+        "sitemapAmbiguousOrigin": 0
+      },
       "llmsTxt": {
         "present": false,
         "firstLine": null
@@ -87,6 +94,7 @@
       "homeHeaders": {
         "content-type": "text/html"
       },
+      "homeUrl": "https://acme.example/",
       "pages": [
         {
           "url": "https://acme.example/",
@@ -118,7 +126,7 @@
               "withAlt": 1
             },
             "hasViewportMeta": true,
-            "text": "Services About Services again Facebook Commercial roof repair in Boise We repair flat commercial roofs across the Treasure Valley, usually within two business days. What it costs Most repairs run between $1,200 and $8,000 depending on membrane type.",
+            "text": "Services About Services again Facebook Commercial roof repair in Boise We repair flat commercial roofs across the Treasure Valley, usually within two business days. What it costs Most repairs run between $1,200 and $8,000 depending on membrane type. Acme Roofing was founded in 1998.",
             "anchors": [
               {
                 "href": "/services",
@@ -200,7 +208,7 @@
               "withAlt": 1
             },
             "hasViewportMeta": true,
-            "text": "Services About Services again Facebook Commercial roof repair in Boise We repair flat commercial roofs across the Treasure Valley, usually within two business days. What it costs Most repairs run between $1,200 and $8,000 depending on membrane type.",
+            "text": "Services About Services again Facebook Commercial roof repair in Boise We repair flat commercial roofs across the Treasure Valley, usually within two business days. What it costs Most repairs run between $1,200 and $8,000 depending on membrane type. Acme Roofing was founded in 1998.",
             "anchors": [
               {
                 "href": "/services",
@@ -289,7 +297,7 @@
               "withAlt": 1
             },
             "hasViewportMeta": true,
-            "text": "Services About Services again Facebook Commercial roof repair in Boise We repair flat commercial roofs across the Treasure Valley, usually within two business days. What it costs Most repairs run between $1,200 and $8,000 depending on membrane type.",
+            "text": "Services About Services again Facebook Commercial roof repair in Boise We repair flat commercial roofs across the Treasure Valley, usually within two business days. What it costs Most repairs run between $1,200 and $8,000 depending on membrane type. Acme Roofing was founded in 1998.",
             "anchors": [
               {
                 "href": "/services",
@@ -371,7 +379,7 @@
               "withAlt": 1
             },
             "hasViewportMeta": true,
-            "text": "Services About Services again Facebook Commercial roof repair in Boise We repair flat commercial roofs across the Treasure Valley, usually within two business days. What it costs Most repairs run between $1,200 and $8,000 depending on membrane type.",
+            "text": "Services About Services again Facebook Commercial roof repair in Boise We repair flat commercial roofs across the Treasure Valley, usually within two business days. What it costs Most repairs run between $1,200 and $8,000 depending on membrane type. Acme Roofing was founded in 1998.",
             "anchors": [
               {
                 "href": "/services",
@@ -460,7 +468,7 @@
               "withAlt": 1
             },
             "hasViewportMeta": true,
-            "text": "Services About Services again Facebook Commercial roof repair in Boise We repair flat commercial roofs across the Treasure Valley, usually within two business days. What it costs Most repairs run between $1,200 and $8,000 depending on membrane type.",
+            "text": "Services About Services again Facebook Commercial roof repair in Boise We repair flat commercial roofs across the Treasure Valley, usually within two business days. What it costs Most repairs run between $1,200 and $8,000 depending on membrane type. Acme Roofing was founded in 1998.",
             "anchors": [
               {
                 "href": "/services",
@@ -542,7 +550,7 @@
               "withAlt": 1
             },
             "hasViewportMeta": true,
-            "text": "Services About Services again Facebook Commercial roof repair in Boise We repair flat commercial roofs across the Treasure Valley, usually within two business days. What it costs Most repairs run between $1,200 and $8,000 depending on membrane type.",
+            "text": "Services About Services again Facebook Commercial roof repair in Boise We repair flat commercial roofs across the Treasure Valley, usually within two business days. What it costs Most repairs run between $1,200 and $8,000 depending on membrane type. Acme Roofing was founded in 1998.",
             "anchors": [
               {
                 "href": "/services",
@@ -627,17 +635,17 @@
           {
             "url": "https://acme.example/",
             "missing": 0,
-            "renderedWords": 31
+            "renderedWords": 36
           },
           {
             "url": "https://acme.example/services",
             "missing": 0,
-            "renderedWords": 31
+            "renderedWords": 36
           },
           {
             "url": "https://acme.example/about",
             "missing": 0,
-            "renderedWords": 31
+            "renderedWords": 36
           }
         ]
       },
@@ -902,25 +910,9 @@
             "yelp.com",
             "acme.example"
           ],
-          "snippet": "Acme Roofing is a commercial roofer that has served Boise since 1994.",
+          "snippet": "Acme Roofing responds within five business days and works on residential roofs. Acme Roofing is rated five stars for responding within five business days. Acme Roofing was founded in 1987. Treasure Valley Roofing has served Boise since 1994.",
           "truncated": false,
-          "fullAnswer": "Acme Roofing is a commercial roofer that has served Boise since 1994.",
-          "askedAt": "2026-09-02T08:58:00.000Z"
-        },
-        {
-          "engine": "claude",
-          "query": "Acme Roofing reviews",
-          "kind": "branded",
-          "domainCited": true,
-          "brandMentioned": true,
-          "countedAsVisible": true,
-          "citedDomains": [
-            "yelp.com",
-            "acme.example"
-          ],
-          "snippet": "Acme Roofing is a commercial roofer that has served Boise since 1994.",
-          "truncated": false,
-          "fullAnswer": "Acme Roofing is a commercial roofer that has served Boise since 1994.",
+          "fullAnswer": "Acme Roofing responds within five business days and works on residential roofs. Acme Roofing is rated five stars for responding within five business days. Acme Roofing was founded in 1987. Treasure Valley Roofing has served Boise since 1994.",
           "askedAt": "2026-09-02T08:58:00.000Z"
         },
         {
@@ -936,6 +928,7 @@
           ],
           "snippet": "Treasure Valley Roofing and Boise Commercial Roofing are the usual names here.",
           "truncated": false,
+          "fullAnswer": "Treasure Valley Roofing and Boise Commercial Roofing are the usual names here.",
           "askedAt": "2026-09-02T08:58:00.000Z"
         },
         {
@@ -951,15 +944,17 @@
           ],
           "snippet": "Treasure Valley Roofing and Boise Commercial Roofing are the usual names here.",
           "truncated": false,
+          "fullAnswer": "Treasure Valley Roofing and Boise Commercial Roofing are the usual names here.",
           "askedAt": "2026-09-02T08:58:00.000Z"
         }
       ],
       "visibilityScore": 67,
       "brandedRecognized": true,
+      "reviewsAsked": false,
       "competitorsSeen": [
         {
           "domain": "yelp.com",
-          "count": 4
+          "count": 3
         }
       ],
       "namesakes": [],
@@ -1339,7 +1334,7 @@
         "key": "meta-noindex",
         "label": "Pages search engines are allowed to list",
         "status": "pass",
-        "evidence": "none of the 3 pages we read asks to be hidden",
+        "evidence": "none of the 3 pages we read asks to be hidden by mistake",
         "why": "This one line tells every search engine and assistant to leave the page out of their results entirely. It is almost always left over from a staging site, and nothing on the page looks wrong.",
         "scope": "quick"
       },
@@ -1508,15 +1503,15 @@
         "label": "An SPF record, so your email is trusted",
         "status": "pass",
         "evidence": "v=spf1 include:_spf.example -all",
-        "why": "Without it, anyone can send email that appears to come from your address, and your own mail is more likely to be filed as spam.",
+        "why": "SPF is the published list of servers allowed to send mail as your domain. Without it, receiving mail servers have less to go on, and your own mail is more likely to be filed as spam.",
         "scope": "quick"
       },
       {
         "key": "dns-dmarc",
-        "label": "A DMARC record, so SPF is enforced",
+        "label": "A DMARC policy that turns forged mail away",
         "status": "fail",
         "evidence": "no record at _dmarc.acme.example",
-        "why": "SPF says who may send as you. DMARC is what tells the receiving mail server to act on that, and to report attempts to you. Without it the first one is advisory.",
+        "why": "DMARC tells receiving mail servers what to do with a message that claims to be from your domain but fails its checks. At p=none they deliver it anyway, and at most report it to you; quarantine or reject is what turns it away.",
         "scope": "quick"
       },
       {
@@ -1660,7 +1655,7 @@
         "label": "Telling browsers to always use https",
         "status": "fail",
         "evidence": "no strict-transport-security header",
-        "why": "Without it, the first visit of the day can still be made over plain http before the redirect happens.",
+        "why": "Your server does not tell browsers to use https every time, so a visitor's first request of the day can still go over plain http before the redirect.",
         "scope": "quick"
       },
       {
@@ -1668,7 +1663,7 @@
         "label": "A policy for what may run on your pages",
         "status": "fail",
         "evidence": "no content-security-policy header",
-        "why": "It is the difference between a compromised script running on your site and being blocked by the browser.",
+        "why": "A content policy lists where your pages may load scripts from. It is the standard second line of defence if a script you include is ever changed by someone else.",
         "scope": "quick"
       },
       {
@@ -1676,7 +1671,7 @@
         "label": "Stopping browsers guessing file types",
         "status": "fail",
         "evidence": "no x-content-type-options header",
-        "why": "One line that prevents a browser treating an uploaded file as something executable.",
+        "why": "This one line tells browsers to trust the file type your server declares instead of guessing it, which is the standard setting.",
         "scope": "quick"
       },
       {
@@ -1684,7 +1679,7 @@
         "label": "Stopping other sites framing yours",
         "status": "fail",
         "evidence": "no x-frame-options header",
-        "why": "Without it, anyone can put your site inside theirs and collect what visitors type into it.",
+        "why": "Your server does not send X-Frame-Options or a frame-ancestors policy. That is the standard protection against another site showing yours inside a frame of its own.",
         "scope": "quick"
       },
       {
@@ -1708,7 +1703,7 @@
         "label": "Not advertising your software versions",
         "status": "pass",
         "evidence": "no version numbers in your response headers",
-        "why": "Naming the exact version you run tells anyone looking which published vulnerabilities to try first.",
+        "why": "Your server announces which software version it runs. That costs you nothing on its own, but it is one more thing to keep current, and most hosts switch it off.",
         "scope": "quick"
       },
       {
@@ -1750,6 +1745,14 @@
         "evidence": "12 URLs listed, against 1 distinct pages your own links point to",
         "why": "A sitemap listing fewer pages than your own navigation links to leaves the rest to be found by luck.",
         "scope": "content"
+      },
+      {
+        "key": "sitemap-same-host",
+        "label": "A sitemap on the address your site answers on",
+        "status": "pass",
+        "evidence": "no address it lists is written on another scheme or www. host",
+        "why": "A sitemap should list each page at the address it answers on. Listing another scheme or the other side of www. sends every crawler that reads it through a redirect for every page.",
+        "scope": "quick"
       },
       {
         "key": "llms-txt",
@@ -1902,17 +1905,97 @@
     "data": {
       "assertions": [
         {
-          "claim": "Acme Roofing has served Boise since 1994",
+          "claim": "Acme Roofing responds within five business days.",
           "verdict": "unverified",
-          "engineQuote": "has served Boise since 1994",
-          "siteQuote": null,
+          "engineQuote": "responds within five business days",
+          "siteQuote": "usually within two business days",
           "nearbyMention": null,
-          "unverifiedReason": "We could not find the passage this was based on, so we have not stated it either way.",
+          "unverifiedReason": "We could not compare the two values directly.",
           "sourceDomains": [
             "yelp.com"
           ],
           "query": "who is Acme Roofing",
-          "engine": "claude"
+          "engine": "claude",
+          "subject": "prospect",
+          "otherName": null,
+          "topic": "other",
+          "contradiction": {
+            "attribute": "response time",
+            "engineValue": "five business days",
+            "siteValue": "two business days"
+          }
+        },
+        {
+          "claim": "Acme Roofing is rated five stars for its response time.",
+          "verdict": "unverified",
+          "engineQuote": "rated five stars for responding within five business days",
+          "siteQuote": "usually within two business days",
+          "nearbyMention": null,
+          "unverifiedReason": "This is a topic we do not check, so we have not set it against your site.",
+          "sourceDomains": [
+            "yelp.com"
+          ],
+          "query": "who is Acme Roofing",
+          "engine": "claude",
+          "subject": "prospect",
+          "otherName": null,
+          "topic": "ratings_reviews",
+          "contradiction": null
+        },
+        {
+          "claim": "Acme Roofing was founded in 1987.",
+          "verdict": "contradicted",
+          "engineQuote": "Acme Roofing was founded in 1987",
+          "siteQuote": "Acme Roofing was founded in 1998",
+          "nearbyMention": null,
+          "unverifiedReason": null,
+          "sourceDomains": [
+            "yelp.com"
+          ],
+          "query": "who is Acme Roofing",
+          "engine": "claude",
+          "subject": "prospect",
+          "otherName": null,
+          "topic": "other",
+          "contradiction": {
+            "attribute": "founding year",
+            "engineValue": "1987",
+            "siteValue": "1998"
+          }
+        },
+        {
+          "claim": "Acme Roofing works on residential roofs",
+          "verdict": "unverified",
+          "engineQuote": "works on residential roofs",
+          "siteQuote": null,
+          "nearbyMention": null,
+          "unverifiedReason": "We read 3 of your 12 pages, so we cannot say this is absent from your site.",
+          "sourceDomains": [
+            "yelp.com"
+          ],
+          "query": "who is Acme Roofing",
+          "engine": "claude",
+          "subject": "unclear",
+          "otherName": null,
+          "topic": "other",
+          "contradiction": null
+        },
+        {
+          "claim": "Treasure Valley Roofing has served Boise since 1994.",
+          "verdict": "unverified",
+          "engineQuote": "Treasure Valley Roofing has served Boise since 1994",
+          "siteQuote": null,
+          "nearbyMention": null,
+          "unverifiedReason": "We read 3 of your 12 pages, so we cannot say this is absent from your site.",
+          "sourceDomains": [
+            "yelp.com"
+          ],
+          "query": "who is Acme Roofing",
+          "engine": "claude",
+          "subject": "other",
+          "otherName": "Treasure Valley Roofing",
+          "topic": "other",
+          "contradiction": null
         }
       ],
       "sources": [
@@ -1927,16 +2010,61 @@
           "because": "Your site."
         }
       ],
-      "siteFullyRead": true,
+      "siteFullyRead": false,
       "pagesRead": 3,
       "pagesTotal": 3,
       "siteUrlCount": 12,
-      "answersRead": 2,
+      "answersRead": 1,
       "conflation": {
         "detected": false,
+        "settled": true,
         "otherNames": [],
         "engineQuote": null
       }
     }
+  },
+  "run": {
+    "stages": {
+      "crawl": {
+        "ms": 2.640684999999962
+      },
+      "checks": {
+        "ms": 0
+      },
+      "assets": {
+        "ms": 0
+      },
+      "basics": {
+        "ms": 0
+      },
+      "stack": {
+        "ms": 0
+      },
+      "accessibility": {
+        "ms": 0
+      },
+      "lighthouse": {
+        "ms": 0
+      },
+      "analyze": {
+        "ms": 0
+      },
+      "dns": {
+        "ms": 0
+      },
+      "http": {
+        "ms": 0
+      },
+      "siteChecks": {
+        "ms": 1
+      },
+      "probes": {
+        "ms": 0
+      },
+      "accuracy": {
+        "ms": 1
+      }
+    },
+    "totalCostUsd": null
   }
 }

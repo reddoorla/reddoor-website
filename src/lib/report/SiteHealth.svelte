@@ -2,8 +2,7 @@
   import ReportDisclosure from "./ReportDisclosure.svelte";
   import { healthRows } from "./health";
   import { fixLinkSentence } from "./health-fix-coverage";
-  import { allFixes } from "./narrative";
-  import { gapClause, type ReportView } from "./model";
+  import { gapClause, type Fix, type ReportView } from "./model";
 
   // Whether the site works — checked the way a stranger would check it.
   //
@@ -21,7 +20,8 @@
   //
   // The rows themselves are computed in health.ts so that list can be shared.
 
-  let { view }: { view: ReportView } = $props();
+  // `fixes` is the list "What to fix" prints.
+  let { view, fixes }: { view: ReportView; fixes: Fix[] } = $props();
 
   const mb = (bytes: number): string => (bytes / 1_000_000).toFixed(1);
   const plural = (n: number, one: string, many: string): string => (n === 1 ? one : many);
@@ -31,7 +31,7 @@
   const fixLink = $derived(
     fixLinkSentence(
       problems.map((r) => r.key),
-      allFixes(view).length > 0,
+      fixes,
     ),
   );
 

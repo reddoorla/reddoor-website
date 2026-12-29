@@ -514,9 +514,17 @@ describe("a sitemap the crawl found", () => {
   });
 
   it("an old-row payload prints the re-run sentence on both surfaces, and no count sentence", () => {
-    expect(read(sourceCheck, "adverse-blocked")).toContain(RERUN);
-    expect(printed("adverse-blocked")).toContain(RERUN);
-    expect(read(sourceCheck, "adverse-blocked")).not.toContain("pages for this check");
+    // Today's row less the field a row stored before 2026-11-23 lacks.
+    const raw = structuredClone(rawFor("adverse-blocked")) as {
+      accuracy: { data: { assertions: { subject?: string }[] } };
+    };
+    for (const row of raw.accuracy.data.assertions) delete row.subject;
+    const screen = words(renderText(sourceCheck, { view: toReportView(raw) }));
+    expect(screen).toContain(RERUN);
+    expect(words(renderText(printSheet, { data: { report: raw, overrides: {} } }))).toContain(
+      RERUN,
+    );
+    expect(screen).not.toContain("pages for this check");
   });
 
   it("prints no sitemap count for a payload whose sitemap was absent", () => {
