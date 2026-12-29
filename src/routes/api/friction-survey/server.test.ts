@@ -397,6 +397,7 @@ const NOT_PASSED: [string, Record<string, unknown>][] = [
   ["not spam, no token", { spam: false, turnstile: false }],
   ["no verdict", {}],
   ["token passed, no spam verdict", { turnstile: true }],
+  ["not spam, no token verdict", { spam: false }],
 ];
 
 describe("a survey ingest did not pass", () => {
@@ -452,25 +453,17 @@ describe("a survey ingest did not pass", () => {
   });
 
   it.each([
-    ["spam, no token", { spam: true, turnstile: false }],
-    ["not spam, no token", { spam: false, turnstile: false }],
-    ["no verdict", {}],
-  ])("emails Reddoor once when the token did not pass (%s)", async (_, verdict) => {
+    ["spam, no token", { spam: true, turnstile: false }, /^This survey did not pass the Turnstile/],
+    ["not spam, no token", { spam: false, turnstile: false }, /^This survey did not pass the Turn/],
+    ["spam, token passed", { spam: true, turnstile: true }, /^The spam filter caught this survey/],
+    ["no verdict", {}, /^The submissions store took this survey without checking it/],
+  ])("emails Reddoor once, and says why (%s)", async (_, verdict, says) => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     submitToIngest.mockResolvedValueOnce({ ok: true, id: "sub_1", ...verdict });
     const { f } = await submit();
     expect(mailTexts(f)).toHaveLength(1);
-    expect(mailTexts(f)[0]).toMatch(/^The spam check did not pass this survey/);
+    expect(mailTexts(f)[0]).toMatch(says);
     expect(warn).toHaveBeenCalledWith(expect.stringContaining("[friction-survey] not passed"));
-  });
-
-  it("sends no email and no Lead for a spam verdict on a passed token", async () => {
-    submitToIngest.mockResolvedValueOnce({ ok: true, id: "sub_1", spam: true, turnstile: true });
-    const { status, f } = await submit();
-    expect(status).toBe(200);
-    expect(mailTexts(f)).toEqual([]);
-    expect(graphCalls(f)).toHaveLength(0);
-    expect(crm.upsert).not.toHaveBeenCalled();
   });
 
   it("syncs a passed survey to the CRM and sends its Lead", async () => {

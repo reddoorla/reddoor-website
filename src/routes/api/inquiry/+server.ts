@@ -7,7 +7,7 @@ import { surveyText } from "$lib/ghl/survey-text";
 import { createClient } from "$lib/prismicio";
 import { oneLine, passedIngest, sendLead } from "$lib/server/lead";
 import { leadSource } from "$lib/server/lead-source";
-import { alertLead } from "$lib/server/lead-alert";
+import { alertLead, heldBack } from "$lib/server/lead-alert";
 import * as env from "$app/env/private";
 import type { Content } from "@prismicio/client";
 import type { RequestHandler } from "./$types";
@@ -295,10 +295,10 @@ export const POST: RequestHandler = async ({ request, fetch, url, getClientAddre
       ].join("\n")
     : opened;
 
-  const alert = (problem: string) =>
+  const alert = (problem: string, held = false) =>
     body.testMode === true
       ? Promise.resolve(false)
-      : alertLead({ form: "inquiry", problem, email, name, phone, message }, fetch);
+      : alertLead({ form: "inquiry", problem, email, name, phone, message, held }, fetch);
 
   if (!env.FORMS_INGEST_URL || !env.FORMS_INGEST_TOKEN) {
     console.error("[inquiry] FORMS_INGEST_URL / FORMS_INGEST_TOKEN not set");
@@ -408,11 +408,8 @@ export const POST: RequestHandler = async ({ request, fetch, url, getClientAddre
       console.warn(
         `[inquiry] not passed by ingest (spam=${result.spam}, turnstile=${result.turnstile}): no CRM sync`,
       );
-      if (result.turnstile !== true) {
-        await alert(
-          "The spam check did not pass this inquiry, so it is in the submissions store only (look under spam too), not in the CRM. If it reads like a real person, add them by hand.",
-        );
-      }
+      const { problem, held } = heldBack("inquiry", result);
+      await alert(problem, held);
     } else {
       const sync = isApplication
         ? await syncApplicationToCrm({

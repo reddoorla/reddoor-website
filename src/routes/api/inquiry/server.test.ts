@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { resetAlertLimit } from "$lib/server/lead-alert";
+import { HELD_ALERT_LIMIT, resetAlertLimit } from "$lib/server/lead-alert";
 import { resetLeadLimit } from "$lib/server/leadLimit";
 
 // The e2e suite stubs /api/inquiry wholesale, so the handler's own logic —
@@ -978,6 +978,7 @@ const NOT_PASSED: [string, Record<string, unknown>][] = [
   ["not spam, no token", { spam: false, turnstile: false }],
   ["no verdict", {}],
   ["token passed, no spam verdict", { turnstile: true }],
+  ["not spam, no token verdict", { spam: false }],
 ];
 
 describe("a submission ingest did not pass", () => {
@@ -1031,15 +1032,24 @@ describe("a submission ingest did not pass", () => {
   });
 
   it.each([
-    ["spam, no token", { spam: true, turnstile: false }],
-    ["not spam, no token", { spam: false, turnstile: false }],
-    ["no verdict", {}],
-  ])("alerts Reddoor once when the token did not pass (%s)", async (_, verdict) => {
+    [
+      "spam, no token",
+      { spam: true, turnstile: false },
+      /^This inquiry did not pass the Turnstile/,
+    ],
+    [
+      "not spam, no token",
+      { spam: false, turnstile: false },
+      /^This inquiry did not pass the Turn/,
+    ],
+    ["spam, token passed", { spam: true, turnstile: true }, /^The spam filter caught this inquiry/],
+    ["no verdict", {}, /^The submissions store took this inquiry without checking it/],
+  ])("tells Reddoor once, and says why (%s)", async (_, verdict, says) => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     submitToIngest.mockResolvedValueOnce({ ok: true, id: "sub_1", ...verdict });
     await call(application());
     expect(alertTexts()).toHaveLength(1);
-    expect(alertTexts()[0]).toMatch(/^The spam check did not pass this inquiry/);
+    expect(alertTexts()[0]).toMatch(says);
     expect(warn).toHaveBeenCalledWith(expect.stringContaining("not passed by ingest"));
   });
 
@@ -1050,12 +1060,17 @@ describe("a submission ingest did not pass", () => {
     expect(crm.inquiry).not.toHaveBeenCalled();
   });
 
-  it("sends no alert for a spam verdict on a passed token, and still no CRM call", async () => {
-    submitToIngest.mockResolvedValueOnce({ ok: true, id: "sub_1", spam: true, turnstile: true });
-    const { status } = await call(application());
-    expect(status).toBe(200);
-    expect(alertTexts()).toEqual([]);
-    expect(crm.application).not.toHaveBeenCalled();
+  it("still alerts for an inquiry stored nowhere after forged posts used up their own alerts", async () => {
+    for (let i = 0; i < HELD_ALERT_LIMIT + 1; i++) {
+      submitToIngest.mockResolvedValueOnce({ ok: true, id: "sub_1", spam: true, turnstile: false });
+      await call(step());
+    }
+    expect(alertTexts()).toHaveLength(HELD_ALERT_LIMIT);
+    submitToIngest.mockResolvedValueOnce({ ok: false, status: 503, error: "down" });
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    await call(application());
+    expect(alertTexts()).toHaveLength(HELD_ALERT_LIMIT + 1);
+    expect(alertTexts().at(-1)).toMatch(/did not confirm this inquiry/);
   });
 
   it("syncs the CRM for a passed application, and an alert for none", async () => {
