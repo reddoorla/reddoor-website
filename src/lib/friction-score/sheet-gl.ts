@@ -95,11 +95,45 @@ export function collapseRuns(runs: Run[]): Run[] {
   return out;
 }
 
+// Where HTML's line breaking, inside a word, may or may not break (UAX 14, as
+// browsers apply it to these characters). Closing punctuation and small kana
+// never start a line; opening brackets never end one.
+const NO_BREAK_BEFORE =
+  /^[、。，．・：；？！）」』】〉》”’ー…‥,.:;!?)\]}ぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮヵヶ]$/u;
+const NO_BREAK_AFTER = /^[（「『【〈《“‘([{]$/u;
+const CJK =
+  /^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\u30FC\u3000-\u303F\uFF00-\uFFEF]$/u;
+
+/**
+ * Where a word (its characters, in order) may break: `brk[i]` is true when a
+ * line may break before chars[i]. After a hyphen that is not the word's first
+ * character and is followed by a non-digit (so "2020-2021" stays whole); after
+ * U+2010 and U+2013; either side of U+2014; between two characters when either
+ * is CJK.
+ */
+function breaksIn(chars: string[]): boolean[] {
+  return chars.map((b, i) => {
+    if (i === 0) return false;
+    const a = chars[i - 1];
+    if (NO_BREAK_BEFORE.test(b) || NO_BREAK_AFTER.test(a)) return false;
+    return (
+      (a === "-" && i > 1 && /\D/.test(b)) ||
+      a === "\u2010" ||
+      a === "\u2013" ||
+      a === "\u2014" ||
+      b === "\u2014" ||
+      CJK.test(a) ||
+      CJK.test(b)
+    );
+  });
+}
+
 /**
  * Greedy line breaking, as a browser does for `white-space: normal`: break at
- * spaces; a word wider than the line is broken between letters only when
- * `anywhere` (CSS `overflow-wrap: anywhere`), otherwise it overflows. With
- * `wrap` false, one line. A space that ends a line is dropped.
+ * spaces and at the breaks inside a word (breaksIn). A word wider than the
+ * line is broken between letters only when `anywhere` (CSS
+ * `overflow-wrap: anywhere`), otherwise it overflows. With `wrap` false, one
+ * line. A space that ends a line is dropped.
  */
 export function wrapRuns(
   runs: Run[],
@@ -109,18 +143,42 @@ export function wrapRuns(
 ): Run[][] {
   if (!wrap) return [runs];
   type Piece = Run & { width: number };
-  // Words and spaces, each a list of styled pieces.
+  // Words and spaces, each a list of styled pieces. A word is cut where a
+  // line may break inside it, found on the word's whole text, so a break can
+  // fall at a change of run.
   const tokens: { space: boolean; pieces: Piece[] }[] = [];
+  let word: { ch: string; run: Run }[] = [];
+  const flush = () => {
+    const chars = word.map((c) => c.ch);
+    const brk = breaksIn(chars);
+    let start = 0;
+    for (let i = 1; i <= chars.length; i++) {
+      if (i < chars.length && !brk[i]) continue;
+      // One piece per run the part covers.
+      const parts: { run: Run; text: string }[] = [];
+      for (const { ch, run } of word.slice(start, i)) {
+        const last = parts[parts.length - 1];
+        if (last && last.run === run) last.text += ch;
+        else parts.push({ run, text: ch });
+      }
+      tokens.push({
+        space: false,
+        pieces: parts.map(({ run, text }) => ({ ...run, text, width: measure(text, run.font) })),
+      });
+      start = i;
+    }
+    word = [];
+  };
   for (const r of runs) {
-    for (const part of r.text.split(/( )/)) {
-      if (!part) continue;
-      const space = part === " ";
-      const piece = { ...r, text: part, width: measure(part, r.font) };
-      const last = tokens[tokens.length - 1];
-      if (last && last.space === space && !space) last.pieces.push(piece);
-      else tokens.push({ space, pieces: [piece] });
+    for (const ch of r.text) {
+      if (ch !== " ") word.push({ ch, run: r });
+      else {
+        flush();
+        tokens.push({ space: true, pieces: [{ ...r, text: " ", width: measure(" ", r.font) }] });
+      }
     }
   }
+  flush();
   const lines: Piece[][] = [[]];
   let x = 0;
   const widthOf = (ps: Piece[]) => ps.reduce((s, p) => s + p.width, 0);

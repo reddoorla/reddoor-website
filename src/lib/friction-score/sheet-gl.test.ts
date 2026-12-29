@@ -86,6 +86,49 @@ describe("wrapRuns (greedy line breaking)", () => {
     expect(texts(lines)).toEqual(["Prepared by", "Reddoor", "Creative."]);
     expect(lines[1][0].font).toBe("b");
   });
+
+  it("breaks after a hyphen that a letter follows, and not inside a number", () => {
+    expect(
+      texts(wrapRuns([run("Director, Quality-Assurance-and-Regulatory")], 20, measure)),
+    ).toEqual(["Director, Quality-", "Assurance-and-", "Regulatory"]);
+    expect(texts(wrapRuns([run("2020-2021")], 6, measure))).toEqual(["2020-2021"]);
+    // A hyphen that opens the word is not a break point.
+    expect(texts(wrapRuns([run("-Foo")], 3, measure))).toEqual(["-Foo"]);
+  });
+
+  it("breaks after U+2010 and U+2013, and either side of U+2014", () => {
+    expect(texts(wrapRuns([run("Quality\u2010Assurance")], 9, measure))).toEqual([
+      "Quality\u2010",
+      "Assurance",
+    ]);
+    expect(texts(wrapRuns([run("2020\u20132021")], 6, measure))).toEqual(["2020\u2013", "2021"]);
+    expect(texts(wrapRuns([run("Director\u2014Quality")], 9, measure))).toEqual([
+      "Director\u2014",
+      "Quality",
+    ]);
+    // Before the dash too: at 8, the dash starts the second line.
+    expect(texts(wrapRuns([run("Director\u2014Quality")], 8, measure))).toEqual([
+      "Director",
+      "\u2014Quality",
+    ]);
+  });
+
+  it("breaks at a hyphen at a run boundary, keeping each run's style", () => {
+    const lines = wrapRuns([run("Quality-", "a"), run("Assurance", "b")], 10, measure);
+    expect(texts(lines)).toEqual(["Quality-", "Assurance"]);
+    expect(lines[1][0].font).toBe("b");
+  });
+
+  it("breaks between CJK characters, but never before closing punctuation or after an opening bracket", () => {
+    // One unit a character: the last line is す。, as 。 never starts a line.
+    expect(texts(wrapRuns([run("これは日本語の文章です。")], 5, measure))).toEqual([
+      "これは日本",
+      "語の文章で",
+      "す。",
+    ]);
+    expect(texts(wrapRuns([run("日本「語")], 3, measure))).toEqual(["日本", "「語"]);
+    expect(texts(wrapRuns([run("日本語。")], 3, measure))).toEqual(["日本", "語。"]);
+  });
 });
 
 describe("scaleFont", () => {
