@@ -111,7 +111,12 @@
                   {mediumString(data.relatedProjectOne) || ""}
                 </p>
               </div>
-              <div class="brightness-200 hover:brightness-50 transition bump">
+              <!-- A size of its own (two lines of text). Sized from the row's height,
+                   it narrowed the text after the row was measured, and a line that
+                   wrapped then fell off the card (#500). -->
+              <div
+                class="size-15 shrink-0 self-center brightness-200 hover:brightness-50 transition bump"
+              >
                 <img src={arrowButton} alt="" class="h-full" />
               </div>
             </div>
@@ -147,7 +152,9 @@
                   {mediumString(data.relatedProjectTwo) || ""}
                 </p>
               </div>
-              <div class="brightness-200 hover:brightness-50 transition bump">
+              <div
+                class="size-15 shrink-0 self-center brightness-200 hover:brightness-50 transition bump"
+              >
                 <img src={arrowButton} alt="" class="h-full" />
               </div>
             </div>

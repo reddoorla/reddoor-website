@@ -1,10 +1,16 @@
 import { test, expect, type Page } from "@playwright/test";
 
-// The Related Projects cards on a portfolio page keep their 4/3 shape but grow
-// when a title or service list wraps. Every line of text must sit inside its
-// card, at the phone width and the tablet width where the cards stack or sit
-// side by side.
+// Every line of a Related Projects card sits inside the card, when a title or
+// a service list wraps (the words of #500, written over whatever two projects
+// are live) and when the text is longer than the 4/3 shape holds.
 const PAGE = "/portfolio/uppababy";
+
+const TEXTS = [
+  ["Safety Signage + Playbook", "Brand, Environmental"],
+  ["Safety Signage + Playbook", "Brand, Print, Environmental"],
+  ["Freedom Youth Foundation", "Brand, Print, Digital, Environmental"],
+  ["Safety Signage + Playbook", "Brand, Print, Digital, Environmental, ".repeat(8)],
+];
 
 type Card = { cardBottom: number; lineBottoms: number[] };
 
@@ -30,17 +36,33 @@ function cardsOnPage(page: Page): Promise<Card[]> {
 }
 
 test.describe("Related Projects cards, scaffold", () => {
-  for (const width of [390, 900]) {
+  for (const width of [390, 900, 1280]) {
     test(`every text line sits inside its card at ${width} wide`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
       await page.goto(PAGE, { waitUntil: "load" });
-      await expect(page.getByRole("heading", { name: "Related Projects" })).toBeAttached();
-      const cards = await cardsOnPage(page);
-      expect(cards.length).toBeGreaterThan(0);
-      for (const card of cards) {
-        expect(card.lineBottoms.length).toBeGreaterThan(0);
-        for (const bottom of card.lineBottoms) {
-          expect(bottom).toBeLessThanOrEqual(card.cardBottom + 0.5);
+      await page.locator("html[data-hydrated]").waitFor();
+      await page.evaluate(() => document.fonts.ready);
+      for (const [title, services] of TEXTS) {
+        await page.evaluate(
+          ([title, services]) => {
+            const heading = [...document.querySelectorAll("h2")].find(
+              (h) => h.textContent?.trim() === "Related Projects",
+            );
+            for (const a of heading?.nextElementSibling?.querySelectorAll("a") ?? []) {
+              const [t, s] = a.querySelectorAll("p");
+              t.textContent = title;
+              s.textContent = services;
+            }
+          },
+          [title, services],
+        );
+        const cards = await cardsOnPage(page);
+        expect(cards.length).toBeGreaterThan(0);
+        for (const card of cards) {
+          expect(card.lineBottoms.length).toBeGreaterThan(0);
+          for (const bottom of card.lineBottoms) {
+            expect(bottom, `${title}: ${services}`).toBeLessThanOrEqual(card.cardBottom + 0.5);
+          }
         }
       }
     });
