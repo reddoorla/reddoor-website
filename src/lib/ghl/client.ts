@@ -10,6 +10,7 @@ import {
   TAG_NOT_A_FIT,
 } from "./constants";
 import { eventTags } from "./events";
+import { oneLine } from "$lib/utils/oneLine";
 import { normalizePhone } from "./phone";
 import { BUDGET_GATE, isBudgetOptOut, questionsFor, SMS_CONSENT } from "./questions";
 
@@ -133,10 +134,12 @@ export function attributionLines(sourceUrl: string, referrer: string): string[] 
   } catch {
     /* a malformed sourceUrl just means no params to report */
   }
-  lines.push(`Landing page: ${sourceUrl || "(unknown)"}`);
-  if (referrer) lines.push(`Referrer: ${referrer}`);
+  lines.push(`Landing page: ${oneLine(sourceUrl) || "(unknown)"}`);
+  if (referrer) lines.push(`Referrer: ${oneLine(referrer)}`);
+  // Each key and value is one line of the note: a %0A in either must not start
+  // a new one.
   const utm = [...(params ?? [])].filter(([k]) => /^(utm_|gclid|fbclid|gbraid|wbraid)/.test(k));
-  if (utm.length) lines.push(...utm.map(([k, v]) => `${k}: ${v}`));
+  if (utm.length) lines.push(...utm.map(([k, v]) => `${oneLine(k)}: ${oneLine(v)}`));
   return lines;
 }
 
