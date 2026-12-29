@@ -34,7 +34,9 @@ const esc = (s: string) =>
  * (review rounds 1 and 2).
  */
 export const typed = (s: string) =>
-  s.split(/\r\n|[\n\r\v\f\u0085\u2028\u2029]/).map((l) => `  ${l}`);
+  // The control characters are the point: mail clients break lines at them.
+  // eslint-disable-next-line no-control-regex
+  s.split(/\r\n|[\n\r\v\f\u0085\u2028\u2029\u001c-\u001e]/).map((l) => `  ${l}`);
 
 export interface OrderEmail {
   subject: string;
