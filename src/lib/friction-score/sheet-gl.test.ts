@@ -141,6 +141,29 @@ describe("wrapRuns (greedy line breaking)", () => {
     expect(texts(wrapRuns([run("葛\u{E0100}城")], 1, measure))).toEqual(["葛\u{E0100}", "城"]);
   });
 
+  // Each row is what Chromium draws, one unit a character.
+  it.each([
+    ["a dash or a slash stays with the character before it", "東京-大阪", 2, ["東", "京-", "大阪"]],
+    ["", "営業部/部長", 3, ["営業", "部/部", "長"]],
+    ["a percent sign too, and it holds a letter after it", "売上100％", 3, ["売上", "100％"]],
+    ["", "50％off", 4, ["50％off"]],
+    ["currency, plus and number signs hold what follows", "約¥百万", 2, ["約", "¥百", "万"]],
+    ["", "第№一課", 2, ["第", "№一", "課"]],
+    ["half-width voicing marks", "ﾃﾞｰﾀ", 1, ["ﾃﾞ", "ｰ", "ﾀ"]],
+    ["small and long kana may start a line", "ウィスキー", 4, ["ウィスキ", "ー"]],
+    ["an ideographic space hangs past the line's end", "山田　太郎", 2, ["山田　", "太郎"]],
+    ["curly quotes break only between CJK characters", "部“田”課", 3, ["部", "“田”", "課"]],
+    ["", "a“b”c", 2, ["a“b”c"]],
+    ["", "«Société»x", 5, ["«Société»x"]],
+    ["an ellipsis, a middle dot and a typographic space", "Foo…Bar", 4, ["Foo…", "Bar"]],
+    ["", "Foo・Bar", 4, ["Foo・", "Bar"]],
+    ["", "A\u2003B", 2, ["A\u2003", "B"]],
+    ["a question mark, and a zero-width space", "foo?bar", 4, ["foo?", "bar"]],
+    ["", "foo\u200Bbar", 4, ["foo\u200B", "bar"]],
+  ])("%s: %s at %i", (_why, text, width, lines) => {
+    expect(texts(wrapRuns([run(text)], width, measure))).toEqual(lines);
+  });
+
   it("does not break at a no-break space", () => {
     const [r] = collapseRuns([run("Dr.\u00A0Smith")]);
     expect(texts(wrapRuns([r], 4, measure))).toEqual(["Dr.\u00A0Smith"]);

@@ -97,12 +97,21 @@ export function collapseRuns(runs: Run[]): Run[] {
 }
 
 // Where Chrome and Safari break a line inside a word, for the characters a
-// name, title or company is likely to hold. Closing punctuation, small kana and
-// the repeat marks (佐々木) never start a line; opening brackets never end one;
-// a straight quote or a no-break space does neither.
+// name, title or company is likely to hold: the Unicode line-breaking classes
+// (UAX 14), cut down to those. Checked against the lines Chromium draws for about
+// 80 such names at every width (docs/workJournal.md, 2026-12-29).
+
+// Never starts a line: closing punctuation, repeat marks, dashes, a slash, a percent
+// or degree sign, any space, a combining mark. Small and long kana may (CSS's
+// `line-break: auto` in a page that is not in Japanese).
 const NO_BREAK_BEFORE =
-  /^[、。，．・：；？！）」』】〉》”’ー…‥〜々〻ゝゞヽヾ"',.:;!?)\]}\u00A0ぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮヵヶ]$/u;
-const NO_BREAK_AFTER = /^[（「『【〈《“‘"'([{\u00A0]$/u;
+  /^[\u200B、。，．・：；？！）」』】〉》…‥〜々〻ゝゞヽヾ゛゜ﾞﾟ％"',.:;!?)\]}\-\u2010\u2013/|%°\p{Zs}\p{M}]$/u;
+// Never ends one: opening brackets, a straight quote, a no-break space.
+const NO_BREAK_AFTER = /^[（「『【〈《"'([{\u00A0\u202F]$/u;
+// Held to the character after it: currency, plus and number signs.
+const PREFIX = /^[$¥€£+№]$/u;
+const OPEN_QUOTE = /^[“‘«]$/u;
+const CLOSE_QUOTE = /^[”’»]$/u;
 const CJK =
   /^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\u30FC\u3000-\u303F\uFF00-\uFFEF]$/u;
 
@@ -110,22 +119,26 @@ const CJK =
  * Where a word (its characters, in order) may break: `brk[i]` is true when a
  * line may break before chars[i]. After a hyphen that is not the word's first
  * character, and before a digit only when a letter or digit comes before the
- * hyphen ("ISO-13485", not a minus sign); after U+2010 and U+2013; either side
- * of U+2014; between two characters when either is CJK. Never before a
- * combining mark or a variation selector.
+ * hyphen ("ISO-13485", not a minus sign); after U+2010, U+2013, an ellipsis, a
+ * middle dot and a typographic space; either side of U+2014; between two characters when
+ * either is CJK. A curly quote opens a break only between CJK characters.
  */
 function breaksIn(chars: string[]): boolean[] {
+  const cjk = (i: number) => i >= 0 && i < chars.length && CJK.test(chars[i]);
   return chars.map((b, i) => {
     if (i === 0) return false;
     const a = chars[i - 1];
-    if (/^\p{M}$/u.test(b) || NO_BREAK_BEFORE.test(b) || NO_BREAK_AFTER.test(a)) return false;
+    if (NO_BREAK_BEFORE.test(b) || NO_BREAK_AFTER.test(a) || PREFIX.test(a)) return false;
+    if (CLOSE_QUOTE.test(b) || OPEN_QUOTE.test(a)) return false;
+    if (OPEN_QUOTE.test(b)) return cjk(i - 1) && cjk(i + 1);
+    if (CLOSE_QUOTE.test(a)) return cjk(i - 2) && cjk(i);
     return (
       (a === "-" && i > 1 && (/\D/.test(b) || /[a-z0-9]/i.test(chars[i - 2]))) ||
-      a === "\u2010" ||
-      a === "\u2013" ||
+      (a === "?" && i > 1) ||
+      /^[\u200B\u2010\u2013…‥・\p{Zs}]$/u.test(a) ||
       (a === "\u2014") !== (b === "\u2014") ||
-      CJK.test(a) ||
-      CJK.test(b)
+      (cjk(i - 1) && a !== "％") ||
+      cjk(i)
     );
   });
 }
@@ -135,7 +148,7 @@ function breaksIn(chars: string[]): boolean[] {
  * spaces and at the breaks inside a word (breaksIn). A word wider than the
  * line is broken between letters only when `anywhere` (CSS
  * `overflow-wrap: anywhere`), otherwise it overflows. With `wrap` false, one
- * line. A space that ends a line is dropped.
+ * line. A space that ends a line is dropped; an ideographic one hangs past it.
  */
 export function wrapRuns(
   runs: Run[],
@@ -184,6 +197,11 @@ export function wrapRuns(
   const lines: Piece[][] = [[]];
   let x = 0;
   const widthOf = (ps: Piece[]) => ps.reduce((s, p) => s + p.width, 0);
+  /** What a token needs to fit: an ideographic space at its end hangs past the line. */
+  const hang = (ps: Piece[]) => {
+    const last = ps[ps.length - 1];
+    return last?.text.endsWith("\u3000") ? measure("\u3000", last.font) : 0;
+  };
   for (const t of tokens) {
     const line = lines[lines.length - 1];
     const w = widthOf(t.pieces);
@@ -194,8 +212,9 @@ export function wrapRuns(
       }
       continue;
     }
-    if (x + w <= maxWidth + 0.01 || !line.length) {
-      if (line.length || w <= maxWidth + 0.01 || !anywhere) {
+    const fits = x + w - hang(t.pieces) <= maxWidth + 0.01;
+    if (fits || !line.length) {
+      if (fits || !anywhere) {
         line.push(...t.pieces);
         x += w;
         continue;

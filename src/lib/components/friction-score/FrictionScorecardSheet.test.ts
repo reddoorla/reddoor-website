@@ -118,7 +118,7 @@ export function readTransform(list: string): { down: number; slope: number; bent
         break;
       case "matrix": {
         // Unitless numbers only: a browser drops the whole declaration otherwise.
-        const n = args.map(Number);
+        const n = args.map((a) => (a.trim() ? Number(a) : NaN));
         if (n.length !== 6 || n.some(Number.isNaN)) throw new Error(`not a matrix: ${call[2]}`);
         t = [n[0], n[1], n[2], n[3], lengthCqw(args[4], "px", "x"), lengthCqw(args[5], "px", "y")];
         break;
