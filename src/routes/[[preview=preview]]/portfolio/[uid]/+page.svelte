@@ -83,10 +83,10 @@
     <div class="w-full mt-12 flex flex-col md:flex-row gap-12 md:gap-0">
       <div class="w-1/5"></div>
       {#if data.relatedProjectOne}
-        <div class="w-full md:w-2/5 md:pr-2 aspect-4/3 relative">
+        <div class="grid w-full md:w-2/5 md:pr-2 aspect-4/3 relative">
           <a
             href={"/portfolio/" + (data.relatedProjectOne.uid || "")}
-            class="h-full w-full flex flex-col justify-end relative"
+            class="w-full flex flex-col justify-end relative"
           >
             <img
               src={imgixSrc(data.relatedProjectOne.data.hero.url)}
@@ -119,10 +119,10 @@
         </div>
       {/if}
       {#if data.relatedProjectTwo}
-        <div class="w-full md:w-2/5 md:pl-2 aspect-4/3 relative">
+        <div class="grid w-full md:w-2/5 md:pl-2 aspect-4/3 relative">
           <a
             href={"/portfolio/" + data.relatedProjectTwo.uid}
-            class="h-full w-full flex flex-col justify-end relative"
+            class="w-full flex flex-col justify-end relative"
           >
             <img
               src={imgixSrc(data.relatedProjectTwo.data.hero.url)}
