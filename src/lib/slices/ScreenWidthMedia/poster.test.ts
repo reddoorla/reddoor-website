@@ -1,5 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { render } from "svelte/server";
+import { MAX_IMAGE_W } from "$lib/images";
 import { ssr } from "$lib/report/ssr-test-harness";
 
 // What the slice hands the player. The player itself sets its poster only once
@@ -32,6 +33,6 @@ it("asks for a poster as wide as the still under it can be (#298)", () => {
   void render(ScreenWidthMedia, { props: { slice } }).body;
   const { poster } = player.mock.calls[0]![0] as { poster: string };
   const url = new URL(poster);
-  expect(url.searchParams.get("width") ?? url.searchParams.get("w")).toBe("2560");
+  expect(url.searchParams.get("width") ?? url.searchParams.get("w")).toBe(String(MAX_IMAGE_W));
   expect(url.searchParams.get("fit")).toBe("max");
 });

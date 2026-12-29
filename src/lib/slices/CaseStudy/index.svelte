@@ -66,8 +66,11 @@
 
   // Under a video the first slide is the still it covers: a rotation behind it
   // fetches slides nobody sees, and its controls show through until the video
-  // fades in. A file that fails with nothing to fall back to gives it back.
-  let videoGone = $state(false);
+  // fades in. A file that fails with nothing to fall back to gives it back,
+  // until an editor changes the file or adds a Vimeo id.
+  const videoFiles = $derived(JSON.stringify([video.mp4, video.mobileMp4]));
+  let failedFiles = $state<string | null>(null);
+  const videoGone = $derived(vimeoId === "" && failedFiles === videoFiles);
   const slides = $derived(
     media.mode === "video" && !videoGone ? afterSlides.slice(0, 1) : afterSlides,
   );
@@ -323,7 +326,7 @@
           mode="background"
           hasPoster={media.base !== "none"}
           title={mediaTitle}
-          onfail={(hasFallback) => (videoGone = !hasFallback)}
+          onfail={() => (failedFiles = videoFiles)}
           controlClass="top-4 right-4"
           class="absolute inset-0 h-full w-full object-cover"
         />
