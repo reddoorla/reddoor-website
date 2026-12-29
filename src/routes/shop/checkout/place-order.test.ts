@@ -17,7 +17,7 @@ const { hollow, passThrough } = vi.hoisted(() => ({
   }),
 }));
 
-vi.mock("$app/navigation", () => ({ goto: () => {}, pushState: () => {} }));
+vi.mock("$app/navigation", () => ({ goto: () => {} }));
 vi.mock("$app/state", () => ({ page: { state: { checkoutStep: "review" } } }));
 vi.mock("$lib/shop/cart.svelte", () => ({
   shopCart: { cart: { id: "cart_1", lines: [] }, checkoutOpen: true, loaded: true },
