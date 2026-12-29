@@ -176,6 +176,64 @@ test("nothing inside the page scrolls in its own box", { tag: "@smoke" }, async 
   }
 });
 
+// The sheet is drawn with WebGL below 1.5× (gl-gate.ts) and stays HTML where
+// WebGL2 is missing. Each test first waits for the sheet's script to ask for
+// a WebGL2 context, so it reads the sheet after its decision, not before.
+test.describe("the sheet's WebGL path", () => {
+  test.use({ deviceScaleFactor: 1 });
+
+  test("without WebGL2 the HTML certificate stays", { tag: "@smoke" }, async ({ page }) => {
+    await page.addInitScript(() => {
+      const get = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function (
+        this: HTMLCanvasElement,
+        kind: string,
+        ...rest: unknown[]
+      ) {
+        if (kind !== "webgl2")
+          return (get as (...a: unknown[]) => unknown).call(this, kind, ...rest);
+        const g = globalThis as { __gl2?: number };
+        g.__gl2 = (g.__gl2 ?? 0) + 1;
+        return null;
+      } as typeof get;
+    });
+    await page.goto(PATH);
+    await page.waitForFunction(() => ((globalThis as { __gl2?: number }).__gl2 ?? 0) > 0);
+    await expect(page.locator(".sheet")).not.toHaveAttribute("data-gl");
+    await expect(page.locator("canvas[data-sheet-gl]")).toHaveCount(0);
+  });
+
+  test("with WebGL2 the certificate is drawn on a canvas", { tag: "@smoke" }, async ({ page }) => {
+    await page.goto(PATH);
+    const webgl2 = await page.evaluate(
+      () => document.createElement("canvas").getContext("webgl2") !== null,
+    );
+    test.skip(!webgl2, "this browser has no WebGL2");
+    await expect(page.locator(".sheet")).toHaveAttribute("data-gl", "", { timeout: 15_000 });
+    await expect(page.locator("canvas[data-sheet-gl]")).toBeAttached();
+  });
+});
+
+// Scaffold tier (untagged): a ghost card's words reach the page only through
+// CSS (FrictionScorecard's ghost mode). Each ghost's ::before shows its
+// data-text, and the footer's ::after shows its data-after (#453).
+test("a ghost card's pseudo-element content is its data-text", async ({ page }) => {
+  await page.goto(PATH);
+  const ghosts = await page.locator(".sheet .ghost[data-text]").evaluateAll((els) =>
+    els.map((el) => ({
+      text: el.getAttribute("data-text") ?? "",
+      after: el.getAttribute("data-after"),
+      before: getComputedStyle(el, "::before").content,
+      tail: getComputedStyle(el, "::after").content,
+    })),
+  );
+  expect(ghosts.length).toBeGreaterThan(0);
+  for (const g of ghosts) {
+    expect(g.before, g.text).toBe(JSON.stringify(g.text));
+    if (g.after !== null) expect(g.tail, g.text).toBe(JSON.stringify(g.after));
+  }
+});
+
 // Scaffold tier (untagged): the GL sheet draws only on 1× screens; on denser
 // ones the HTML sheet stays and the GL is never set up (gl-gate.ts, the
 // operator's split of 2026-12-14). It needs WebGL2 in the browser, so it stays
@@ -194,6 +252,12 @@ for (const [dpr, gl] of [
     });
     try {
       const page = await context.newPage();
+      // The bodies of every script the page loads. The GL module's shader
+      // source is in one of them only if the module was requested.
+      const scripts: Promise<string>[] = [];
+      page.on("response", (r) => {
+        if (r.request().resourceType() === "script") scripts.push(r.text().catch(() => ""));
+      });
       await page.addInitScript(() => {
         (globalThis as { __gl2?: number }).__gl2 = 0;
         const get = HTMLCanvasElement.prototype.getContext;
@@ -218,6 +282,9 @@ for (const [dpr, gl] of [
         await expect(page.locator("canvas[data-sheet-gl]")).toHaveCount(0);
         expect(await page.evaluate(() => (globalThis as { __gl2?: number }).__gl2)).toBe(0);
       }
+      // Positive control on the 1× sibling: the module's source does arrive.
+      const requested = (await Promise.all(scripts)).some((b) => b.includes("u_shadowAlpha"));
+      expect(requested, "the GL module was requested").toBe(gl);
     } finally {
       await context.close();
     }

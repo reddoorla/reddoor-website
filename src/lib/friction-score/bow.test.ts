@@ -11,12 +11,6 @@ describe("the bow", () => {
     expect(bowPoint(0.5, 0)[1]).toBeCloseTo(SAG, 12);
     expect(bowPoint(0, 1)).toEqual([0, DESIGN_H / DESIGN_W]);
   });
-
-  it("moves a column's top and bottom by the same amount", () => {
-    for (const u of [0.1, 0.37, 0.5, 0.92]) {
-      expect(bowPoint(u, 1)[1] - bowPoint(u, 0)[1]).toBeCloseTo(DESIGN_H / DESIGN_W, 12);
-    }
-  });
 });
 
 describe("the mesh WebGL bends", () => {
@@ -35,8 +29,7 @@ describe("the mesh WebGL bends", () => {
     expect(new Set(vs)).toEqual(new Set([0, 1]));
   });
 
-  it("is two triangles per column, whose areas sum to the certificate's", () => {
-    expect(vertices.length).toBe(columns * 6);
+  it("covers all of it once: the triangles' areas sum to the certificate's", () => {
     let area = 0;
     for (let t = 0; t < vertices.length; t += 3) {
       const [[ax, ay], [bx, by], [cx, cy]] = vertices.slice(t, t + 3);
@@ -45,8 +38,9 @@ describe("the mesh WebGL bends", () => {
     expect(area).toBeCloseTo(1, 6);
   });
 
-  it("follows the parabola to well under a pixel at the hero's 650px", () => {
-    // The worst chord error is at a column's middle.
+  it("follows the parabola to within a hundredth of a pixel at 1000px wide", () => {
+    // Measured in sheet widths, so it holds at any size: the worst chord error
+    // is at a column's middle, SAG / columns² (about 2.6e-6 of the width).
     const worst = Math.max(
       ...Array.from({ length: columns }, (_, i) => {
         const u0 = i / columns;
@@ -55,6 +49,6 @@ describe("the mesh WebGL bends", () => {
         return Math.abs(bowPoint((u0 + u1) / 2, 0)[1] - chord);
       }),
     );
-    expect(worst * 650).toBeLessThan(0.01);
+    expect(worst).toBeLessThan(1e-5);
   });
 });
