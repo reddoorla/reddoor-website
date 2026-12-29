@@ -52,6 +52,13 @@ describe("mapPackingOrder", () => {
     expect(expanded?.paymentUrl).toBe(live?.paymentUrl);
   });
 
+  it("is a test-mode order when Stripe sends no livemode, never a live one", () => {
+    const { livemode: _, ...unmarked } = SESSION_COMPLETE;
+    const o = mapPackingOrder(unmarked);
+    expect(o?.test).toBe(true);
+    expect(o?.paymentUrl).toBe(`https://dashboard.stripe.com/test/payments/${PAYMENT_INTENT}`);
+  });
+
   it("builds no link from anything that is not a PaymentIntent id, and no note from none", () => {
     for (const payment_intent of [null, undefined, "", "../../settings", "pi_x?a=b", 7]) {
       expect(mapPackingOrder({ ...SESSION_COMPLETE, payment_intent })?.paymentUrl).toBeNull();
@@ -165,6 +172,32 @@ describe("orderEmail", () => {
     const typedByBuyer = shown.filter((l) => /Mallory|mallory|Total: \$0\.00|evil/.test(l));
     expect(typedByBuyer).toHaveLength(9);
     for (const line of typedByBuyer) expect(line).toMatch(/^ {2}/);
+  });
+
+  it("escapes an apostrophe, so no attribute the buyer's text reaches can close early", () => {
+    const o = orderEmail({ ...order(), shippingAddress: ["Ada O'Brien", "1 Main St"] });
+    expect(o.html).toContain("Ada O&#39;Brien");
+    expect(o.html).not.toContain("'");
+  });
+
+  it("puts each address line on its own line in the HTML part", () => {
+    expect(orderEmail(order()).html).toContain(
+      "Ada Lovelace<br>123 Main St<br>Suite 4<br>Los Angeles, CA 90012<br>US",
+    );
+  });
+
+  it("links the payment in the HTML part, not only as text", () => {
+    const url = `https://dashboard.stripe.com/test/payments/${PAYMENT_INTENT}`;
+    expect(orderEmail(order()).html).toContain(`<a href="${url}">Payment in Stripe</a>`);
+  });
+
+  it("indents what the buyer typed after the separators a mail client may break at, too", () => {
+    const forged = orderEmail({ ...order(), note: "a\u001cMallory\u001dMallory\u001eMallory" });
+    // eslint-disable-next-line no-control-regex -- the separators are what is tested
+    const shown = forged.text.split(/\r\n|[\n\r\v\f\u0085\u2028\u2029\u001c-\u001e]/);
+    const mallory = shown.filter((l) => l.includes("Mallory"));
+    expect(mallory).toHaveLength(3);
+    for (const line of mallory) expect(line).toBe("  Mallory");
   });
 
   it("is the same email every time for the same order", () => {
