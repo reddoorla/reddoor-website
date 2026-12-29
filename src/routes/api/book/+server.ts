@@ -22,6 +22,9 @@ export const prerender = false;
 const MAX_LEN = { email: 254, name: 200, phone: 40, sourceUrl: 2000, campaign: 100, startTime: 40 };
 // Cloudflare documents a token as at most 2048 characters.
 const MAX_TOKEN = 2048;
+/** The call is already booked by the time its end is read, and Netlify stops the
+ *  function at 10s: a slow read must not turn a booking into an error page. */
+const END_READ_TIMEOUT_MS = 1500;
 
 /**
  * Booking differs from /api/inquiry in one important way: there, ingest is the
@@ -307,6 +310,7 @@ export const POST: RequestHandler = async ({ request, fetch, url, getClientAddre
       token: env.CRM_FUNNEL_ACTIVE_TOKEN,
       fetch,
       eventId: appointment.data.appointmentId,
+      timeoutMs: END_READ_TIMEOUT_MS,
     });
     if (read.ok) endTime = read.data.endTime;
     else console.warn(`[book] end read failed (${read.status}): ${read.error}`);

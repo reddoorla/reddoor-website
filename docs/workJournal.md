@@ -3106,3 +3106,48 @@ Usage: not readable (the session's first turn was still running).
 The route had no tests of its own; the smoke spec stubs it wholesale. Checked in a browser at 1280, 900 and 390, on a production build with a stand-in for the CRM. The stand-in first read every `PUT` as a `GET`, because SvelteKit hands `fetch` a `Request`, and so showed a success that never happened.
 
 Usage: see ledger, session_013FT5PFASzLWbUZvrQNjpcn
+
+## 2026-12-26 — Eighteen issues: private links and GA4, the report's untested half, the layout's motion (#511 to #516)
+
+**Private addresses could reach Google Analytics.** The booking pages, calendar downloads and audit links are credentials: whoever has the address can use it. The app shell kept GA4 off audit reports and the shop's thank-you page only (#246), and only at first load: a client-side navigation carried a running GA4 onto any of them (#247). Crossing between the two kinds of page is now a full page load, both ways. The shop's thank-you page is skipped only when it carries a `session_id`; without one it is a design preview. Whether anything was recorded before today is not known: it needs someone with GA4 access.
+
+**The unit suite could not render a component that nests another**, so most of the audit report had never been tested and comments said it could not be. `vitest.config.js` loads the Svelte plugin alone and it can. The first link test found a live fault: a report with nothing to fix offered "jump to what to fix", a link to a section that page does not have.
+
+**The layout ignored reduced motion, and undid early scrolls.** Its transitions are Svelte's, which run as JS animations no CSS can reach. The return to the top also ran on the first load, 600ms in, so a visitor who had scrolled or followed an in-page link was thrown back; and once more at hydration, which review caught. That was the flake in `offer-hero.spec.ts` (#296): 50 of 50 now.
+
+**Removing the fade crashed another page.** With no fade, `/twenty-for-twenty` mounts while the old scroll position is still in force. Its setup effect read and wrote the same state, and re-ran until Svelte replaced the page with "Error 500". Review found that the page landed mid-deck; the crash showed only in the screenshots, because the new test checked the address and the scroll position, and an error page has both right. It depends on the card: 4,000px down did not crash and 2,500px did. Afterwards all 63 prerendered pages were opened the same way with no error.
+
+**The built-site server would have broken every nightly run.** `playwright.config.ts` starts it whenever `CI` is set, and `nightly.yml` never built the site. It does now.
+
+**A green dev server hid a broken build.** Passing `url.search` to the header function in `hooks.server.ts` passed types, lint, unit tests and every browser spec, and failed `pnpm build`: SvelteKit throws when a prerendered page reads the query. The hook now skips it while building.
+
+**What the tests turned out not to test**
+
+- The edit-mode key test passed with the page's own cleanup deleted, because the dev server's redirect drops the key first. Netlify's puts it back.
+- axe does not report the giant "404" when it is text: another element lies over it, so it answers "incomplete". #248 wanted the unit test deleted on the strength of that scan. It stays.
+- The floating button's browser test passed twice with the button left showing beside the closing band. It read the page before the layout's scroll reset and before the observer had run.
+- A dev server left running from one worktree answered for another: the suite reuses whatever holds the port. Six false failures. The built server never reuses; the dev server and the edit stub still do.
+
+**Abandoned: checking environment names with regular expressions (#265).** The patterns alarmed on the word "env" in a string and missed a spread, a cast and a destructure with a comment in it. The gate now walks Svelte's own parse tree, and refuses any use whose name it cannot read. That also showed the shop's Stripe names had never been checked, because the shop passes the whole namespace to two functions.
+
+**Left as it is:** after a booking the site now waits at most 1.5 seconds on the CRM for the call's length (#287). The other booking steps keep 6 seconds each, so a CRM slow at every step can still pass Netlify's limit.
+
+Usage: see ledger, session_013FT5PEN8gHuey82fd5PdkM
+
+## 2026-12-28 — The Meta tracker: an answer that can be taken back, and a notice that names everything (#517)
+
+**A cookie answer was for good.** Someone who accepted on a MedTech page had no way to change their mind (#333). The footer of those pages now has "Cookie settings". Forgetting the answer was the small part. A tracker already running has to be told to stop, Meta's two cookies have to go, and an application opened before the change of mind must not send its Lead. Review found three ways something still went to Meta afterwards: an application already on its way, a tracker script still loading, and a second open tab.
+
+**A follow-up link carried the recipient's details into the page view.** Those links open with a name, email and phone in the address, the tracker reports the whole address, and the page view was recorded before the page removed them. This is older than the change and was found in its review. Whether Meta's script ever sent one was not measured. The page view now waits for a clean address.
+
+**A forwarded link sent the wrong person's details (#356).** Whoever opened it was reported to Meta with the first recipient's email and phone. Each detail the link filled in and the visitor left alone is now left out of Meta's copy. The CRM still gets everything.
+
+**Both notices were short of the truth (#361).** They named the hashed contact details and left out the IP address, browser and cookie details. The operator chose the wording for the application form on 12-26 and for the friction survey on 12-28. The survey's names no phone, because it asks for none.
+
+**A mutation that passed.** Of the first 13, one stayed green: a page view still waiting to be posted when the answer is taken back. It has a test now.
+
+**Not fixed, noted in the code:** when the Back button restores a whole page, Meta's script sends its own page view, on pages outside the funnel too, for a visitor whose consent stands. That was read in the script, not measured.
+
+The five last pull requests of the package waited two days, reviewed and green. Auto mode refused the landing command until the operator approved it in the session that ran it.
+
+Usage: see ledger, session_013FT5PEN8gHuey82fd5PdkM and session_013FT5PGT5PugfbkZzupxtPH

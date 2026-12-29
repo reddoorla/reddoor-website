@@ -90,9 +90,10 @@ export async function fetchAppointment(opts: {
   token: string;
   fetch: CrmFetch;
   eventId: string;
+  timeoutMs?: number;
 }): Promise<CrmResult<Appointment>> {
   return crmCall(
-    { token: opts.token, fetch: opts.fetch },
+    { token: opts.token, fetch: opts.fetch, timeoutMs: opts.timeoutMs },
     `/calendars/events/appointments/${encodeURIComponent(opts.eventId)}`,
     { method: "GET" },
     pickAppointment,

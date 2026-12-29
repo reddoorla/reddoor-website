@@ -1,11 +1,16 @@
 import { defineConfig } from "vitest/config";
 import { fileURLToPath } from "node:url";
+import { svelte } from "@sveltejs/vite-plugin-svelte";
 
 // Dedicated unit-test config, separate from vite.config.js so the SvelteKit /
 // Tailwind plugins don't load for plain function tests. Covers the pure utils in
 // src/lib/utils and the pure planning logic in scripts/ (no DOM needed → node
 // environment).
+//
+// The Svelte plugin alone is loaded, so a test can server-render a component
+// and everything it nests (src/lib/report/ssr-test-harness.ts).
 export default defineConfig({
+  plugins: [svelte({ configFile: false })],
   resolve: {
     alias: {
       // SvelteKit normally supplies this; without its plugin loaded, a server

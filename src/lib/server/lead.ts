@@ -1,5 +1,5 @@
 import type { Cookies } from "@sveltejs/kit";
-import { isFunnelPath } from "$lib/consent/metaPixel";
+import { isFunnelPath, type ContactField } from "$lib/consent/metaPixel";
 import { metaCookies, sendMetaEvent } from "$lib/server/metaCapi";
 import { takeLeadSlot } from "$lib/server/leadLimit";
 import * as env from "$app/env/private";
@@ -26,6 +26,12 @@ export function readLeadEventId(tag: unknown): string | undefined {
   const { eventId, consent } = tag as Record<string, unknown>;
   if (consent !== "accepted") return undefined;
   return typeof eventId === "string" && LEAD_EVENT_ID.test(eventId) ? eventId : undefined;
+}
+
+/** Details a link filled in and the visitor left alone (`untouchedPrefill`). */
+function isPrefilled(tag: unknown, field: ContactField): boolean {
+  const prefilled = (tag as { prefilled?: unknown } | null)?.prefilled;
+  return Array.isArray(prefilled) && prefilled.includes(field);
 }
 
 export type LeadInput = {
@@ -82,8 +88,9 @@ export async function sendLead(lead: LeadInput): Promise<void> {
       ip: lead.clientIp,
       userAgent: lead.userAgent,
       ...cookies,
-      email: lead.email,
-      phone: lead.phone,
+      // Possibly somebody else's: the Lead still counts, without them.
+      email: isPrefilled(lead.tag, "email") ? "" : lead.email,
+      phone: isPrefilled(lead.tag, "phone") ? "" : lead.phone,
     },
     {
       fetch: lead.fetch,

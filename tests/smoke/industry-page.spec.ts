@@ -27,37 +27,13 @@ const VIEWPORTS = [
   { name: "desktop", width: 1440, height: 1024 },
 ];
 
-// Playwright's `reducedMotion: "reduce"` sets the CSS media feature but does
-// NOT show up in `window.matchMedia(...).matches`, which is what the animateIn
-// action reads. Without this stub animateIn runs its 2400ms opacity fade and
-// axe measures text mid-transition: `text-primary` reads as #e04d52 rather than
-// #D71920 and fails contrast, purely as an artifact of when the audit ran.
-// Stubbing matchMedia makes animateIn a no-op so the audit sees the settled
-// page — which is the state the contrast requirement is actually about.
-async function stubReducedMotion(page: import("@playwright/test").Page) {
-  await page.addInitScript(() => {
-    const real = window.matchMedia.bind(window);
-    window.matchMedia = (query: string) =>
-      /prefers-reduced-motion/.test(query)
-        ? ({
-            matches: true,
-            media: query,
-            onchange: null,
-            addEventListener() {},
-            removeEventListener() {},
-            addListener() {},
-            removeListener() {},
-            dispatchEvent: () => false,
-          } as unknown as MediaQueryList)
-        : real(query);
-  });
-}
-
+// These audits rely on the suite's reduced motion, which makes the animateIn
+// action a no-op. Without it, animateIn runs a 2400ms opacity fade and axe
+// measures text mid-transition: `text-primary` reads as #e04d52, not #D71920.
 for (const PATH of PATHS) {
   for (const vp of VIEWPORTS) {
     test(`${PATH} has no axe violations (${vp.name})`, { tag: "@smoke" }, async ({ page }) => {
       await page.setViewportSize({ width: vp.width, height: vp.height });
-      await stubReducedMotion(page);
       await page.goto(PATH, { waitUntil: "networkidle" });
 
       await settleAnimations(page);
@@ -572,10 +548,6 @@ test(
     // The suite runs reduced-motion, under which this sequence correctly does not
     // exist at all: both the draw and the fill bail out and the step renders
     // finished. Opt this one test back into motion, or it asserts nothing.
-    //
-    // (Playwright's `reducedMotion` DOES reach window.matchMedia on 1.62 —
-    // verified here. The note above stubReducedMotion says otherwise and is out
-    // of date; that stub is now belt-and-braces rather than load-bearing.)
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto(PINNED_PATH, { waitUntil: "domcontentloaded" });

@@ -11,6 +11,11 @@ import {
   trackFunnelPageView,
   trackLead,
   type Consent,
+  CONSENT_DATE_KEY,
+  withdrawConsent,
+  stopMetaPixel,
+  stillAgreed,
+  untouchedPrefill,
 } from "./metaPixel";
 
 describe("isFunnelPath", () => {
@@ -258,7 +263,7 @@ describe("the Lead event (a submitted application)", () => {
     const { doc } = fakeDocument();
     const eventId = "4f1c2a9e-7b1d-4c55-9a0e-1f2e3d4c5b6a";
 
-    trackLead(win, doc, eventId);
+    trackLead(win, doc, eventId, "accepted");
     const leads = win.fbq!.queue.filter((c) => c[0] === "track");
     expect(leads).toEqual([["track", "Lead", {}, { eventID: eventId }]]);
   });
@@ -273,7 +278,163 @@ describe("the Lead event (a submitted application)", () => {
       cookie: "",
     };
     expect(() =>
-      trackLead({}, broken as unknown as Document, "4f1c2a9e-7b1d-4c55-9a0e-1f2e3d4c5b6a"),
+      trackLead(
+        {},
+        broken as unknown as Document,
+        "4f1c2a9e-7b1d-4c55-9a0e-1f2e3d4c5b6a",
+        "accepted",
+      ),
     ).not.toThrow();
+  });
+});
+
+describe("taking the answer back", () => {
+  const ID = "4f1c2a9e-7b1d-4c55-9a0e-1f2e3d4c5b6a";
+
+  it("forgets the answer, stops the pixel and deletes Meta's cookies on every parent domain", () => {
+    const store = new Map([
+      [CONSENT_KEY, "true"],
+      [CONSENT_DATE_KEY, "2026-12-26"],
+      ["other", "kept"],
+    ]);
+    const win: Parameters<typeof ensureMetaPixel>[0] = {};
+    trackLead(win, fakeDocument().doc, ID, "accepted");
+    const cookies: string[] = [];
+    const doc = {
+      location: { hostname: "www.reddoorla.com" },
+      set cookie(v: string) {
+        cookies.push(v);
+      },
+    } as unknown as Document;
+
+    withdrawConsent(() => ({ removeItem: (k) => void store.delete(k) }), win, doc);
+
+    expect([...store.keys()]).toEqual(["other"]);
+    // Meta's script has not run yet and replays this in order: nothing to send,
+    // and told so before anything else.
+    expect(win.fbq!.queue.map((c) => c[0])).toEqual(["consent", "set", "init"]);
+    expect(win.fbq!.queue[0]).toEqual(["consent", "revoke"]);
+    for (const name of ["_fbp", "_fbc"]) {
+      expect(cookies).toContain(`${name}=; path=/; max-age=0`);
+      expect(cookies).toContain(`${name}=; path=/; max-age=0; domain=.reddoorla.com`);
+    }
+  });
+
+  it("does not throw when storage is blocked and no pixel ever loaded", () => {
+    const blocked = () => {
+      throw new Error("blocked");
+    };
+    const doc = { location: { hostname: "localhost" }, cookie: "" } as unknown as Document;
+    expect(() => withdrawConsent(blocked, {}, doc)).not.toThrow();
+  });
+
+  const nowhere = () =>
+    ({ location: { hostname: "localhost" }, cookie: "" }) as unknown as Document;
+
+  it("tells a script that has already run, straight away", () => {
+    const win: Parameters<typeof ensureMetaPixel>[0] = {};
+    const callMethod = vi.fn();
+    ensureMetaPixel(win, fakeDocument().doc).callMethod = callMethod;
+    stopMetaPixel(win, nowhere());
+    stopMetaPixel(win, nowhere());
+    expect(callMethod.mock.calls).toEqual([["consent", "revoke"]]);
+  });
+
+  it("only an accepted page view grants again; a Lead still on its way does not", () => {
+    const win: Parameters<typeof ensureMetaPixel>[0] = {};
+    const { doc } = fakeDocument();
+    ensureMetaPixel(win, doc);
+    stopMetaPixel(win, nowhere());
+    trackLead(win, doc, ID, "accepted");
+    trackLead(win, doc, ID, null);
+    trackFunnelPageView(win, doc, "rejected", vi.fn());
+    const calls = () => win.fbq!.queue.map((c) => c.slice(0, 2).join(" "));
+    expect(calls()).not.toContain("consent grant");
+    expect(calls().filter((c) => c.startsWith("track"))).toEqual([]);
+
+    trackFunnelPageView(win, doc, "accepted", vi.fn());
+    trackLead(win, doc, ID, "accepted");
+    // Before the script has run, a revoke left in the queue would hold up all of
+    // it for good, a grant behind it included.
+    expect(calls().map((c) => c.split(" ")[0])).toEqual(["set", "init", "track", "track"]);
+
+    const callMethod = vi.fn();
+    win.fbq!.callMethod = callMethod;
+    stopMetaPixel(win, nowhere());
+    trackFunnelPageView(win, doc, "accepted", vi.fn());
+    expect(callMethod.mock.calls.map((c) => c.slice(0, 2).join(" "))).toEqual([
+      "consent revoke",
+      "consent grant",
+      "track PageView",
+    ]);
+  });
+
+  it("deletes the cookies again when Meta's late settings may have written them", async () => {
+    vi.useFakeTimers();
+    try {
+      const win: Parameters<typeof ensureMetaPixel>[0] = {};
+      const { doc, appended } = fakeDocument();
+      ensureMetaPixel(win, doc);
+      const gone = nowhere();
+      stopMetaPixel(win, gone);
+      appended[0].fire("load");
+      await vi.advanceTimersByTimeAsync(1_000);
+      gone.cookie = "_fbc=late";
+      await vi.advanceTimersByTimeAsync(1_500);
+      expect(gone.cookie).toContain("_fbc=; path=/; max-age=0");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("sends no Lead without an accepted answer, and loads nothing", () => {
+    const win: Parameters<typeof ensureMetaPixel>[0] = {};
+    trackLead(win, fakeDocument().doc, ID, null);
+    expect(win.fbq).toBeUndefined();
+  });
+
+  it("does not post a page view still waiting for Meta's cookie", async () => {
+    vi.useFakeTimers();
+    try {
+      const win: Parameters<typeof ensureMetaPixel>[0] = {};
+      const { doc, appended } = fakeDocument();
+      const send = vi.fn();
+      trackFunnelPageView(win, doc, "accepted", send);
+      appended[0].fire("load");
+      await vi.advanceTimersByTimeAsync(300);
+      const gone = { location: { hostname: "localhost" }, cookie: "" } as unknown as Document;
+      withdrawConsent(() => ({ removeItem: () => {} }), win, gone);
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(send).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("drops a Lead tag decided before the answer was taken back", () => {
+    const tag = { eventId: ID };
+    expect(stillAgreed(tag, "accepted")).toBe(tag);
+    expect(stillAgreed(tag, null)).toBeNull();
+    expect(stillAgreed(tag, "rejected")).toBeNull();
+  });
+});
+
+describe("untouchedPrefill", () => {
+  const link = { email: "Alex@Example.com", phone: "+1 (555) 123-4567" };
+
+  it.each([
+    ["both left alone", link, { ...link }, ["email", "phone"]],
+    [
+      "only reformatted",
+      link,
+      { email: " alex@example.com", phone: "555.123.4567" },
+      ["email", "phone"],
+    ],
+    ["phone replaced", link, { email: link.email, phone: "555 987 6543" }, ["email"]],
+    ["both replaced", link, { email: "sam@example.com", phone: "555 987 6543" }, []],
+    ["the link had no phone", { email: link.email, phone: "" }, link, ["email"]],
+    ["no link", {}, link, []],
+  ])("%s", (_, filled, now, expected) => {
+    expect(untouchedPrefill(filled, now)).toEqual(expected);
   });
 });
