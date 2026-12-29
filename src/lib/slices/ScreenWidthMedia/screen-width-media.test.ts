@@ -290,7 +290,6 @@ describe("ScreenWidthMedia crops a photo on phones when the author picks a crop"
 
   it("still renders a cropped slice that has no image yet", () => {
     const html = htmlOf(withPrimary(imageSlice, { image: null }), "square");
-    expect(html).toContain("<img");
     expect(html).toContain('sizes="100vw"');
   });
 

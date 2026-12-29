@@ -81,6 +81,11 @@
   const slices = [cropped, pinnedTall, tallNext, pinnedShort, shortOnPhone];
 </script>
 
+<svelte:head>
+  <title>screen width fixture — Reddoor</title>
+  <meta name="robots" content="noindex" />
+</svelte:head>
+
 {#each slices as s, i (s.id)}
   <div data-fixture-slice={s.id.split("$")[1]}>
     <ScreenWidthMedia slice={s} {slices} index={i} />

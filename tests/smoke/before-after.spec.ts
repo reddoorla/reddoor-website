@@ -190,6 +190,29 @@ test.describe("Before/after slider glide", { tag: "@nightly" }, () => {
     expect(await shown(page)).toBe(stepped);
   });
 
+  test("a second press as the handle glides in still takes the divider to the pointer", async ({
+    page,
+  }) => {
+    const { box } = await pausedSurface(page, "no-preference");
+    const r = await box.evaluate((el) => {
+      el.scrollIntoView({ block: "end", behavior: "instant" });
+      return el.getBoundingClientRect().toJSON() as DOMRect;
+    });
+    const grip = (await slider(page).boundingBox())!;
+    await page.mouse.click(r.left + r.width * 0.9, grip.y + grip.height / 2);
+    const target = await reported(page);
+    // The handle is under the pointer before the divider has arrived.
+    for (let frame = 0; frame < 60 && target - (await shown(page)) > 2; frame++) {
+      await page.clock.runFor(16);
+    }
+    expect(target - (await shown(page))).toBeLessThan(2);
+    expect(target - (await shown(page))).toBeGreaterThan(0.2);
+    await page.mouse.down();
+    await page.mouse.up();
+    await page.clock.runFor(LONGER_THAN_A_GLIDE);
+    expect(await shown(page)).toBeCloseTo(90, 0);
+  });
+
   test("a click moves it at once under reduced motion", async ({ page }) => {
     const { box, at } = await pausedSurface(page, "reduce");
     await box.click(at(80));
@@ -299,6 +322,17 @@ test.describe("Before/after slider, scaffold", () => {
     await touch("touchStart", r.left + r.width * 0.3, y);
     await touch("touchEnd", r.left + r.width * 0.3, y);
     await expect(slider(page)).toHaveAttribute("aria-valuenow", "30");
+  });
+
+  test("a tap on the handle, off its centre, leaves the divider where it is", async ({ page }) => {
+    const { touch } = await touchSurface(page);
+    const h = await slider(page).evaluate((el) => el.getBoundingClientRect().toJSON() as DOMRect);
+    const x = h.left + h.width * 0.8;
+    const y = h.top + h.height / 2;
+    await touch("touchStart", x, y);
+    await touch("touchEnd", x, y);
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => r(0))));
+    expect(await reported(page)).toBe(50);
   });
 
   test("a vertical swipe that starts on the handle scrolls the page", async ({ page }) => {

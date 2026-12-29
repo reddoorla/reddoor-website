@@ -68,6 +68,31 @@ test.describe("ScreenWidthImage, scaffold", () => {
       );
       expect(Math.abs(spacer.height - photo.height)).toBeLessThanOrEqual(1);
     });
+
+    test(`the next photo scrolls over a pinned one that stands still at ${width} wide`, async ({
+      page,
+    }) => {
+      await openFixture(page, width);
+      // From the scroll position where the pinned photo has stopped, half its
+      // own height further on.
+      const [held, moved, by] = await page.evaluate(async () => {
+        const photo = document.querySelector<HTMLElement>(
+          '[data-fixture-slice="pinned-tall"] [data-pinned]',
+        )!;
+        const next = document.querySelector('[data-fixture-slice="tall-next"] img')!;
+        const tops = () => [photo, next].map((el) => el.getBoundingClientRect().top);
+        const stop = Number.parseFloat(getComputedStyle(photo).top);
+        const from = scrollY + tops()[0] - stop;
+        const step = photo.offsetHeight / 2;
+        scrollTo({ top: from, behavior: "instant" });
+        const before = tops();
+        scrollTo({ top: from + step, behavior: "instant" });
+        const after = tops();
+        return [after[0] - before[0], after[1] - before[1], step];
+      });
+      expect(Math.abs(held)).toBeLessThanOrEqual(1);
+      expect(Math.abs(moved + by)).toBeLessThanOrEqual(1);
+    });
   }
 
   test("a pinned photo whose next photo is too short on a phone scrolls normally there", async ({

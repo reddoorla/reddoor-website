@@ -59,26 +59,6 @@
         "value": "",
         "type": "Text"
       },
-      "before_background": {
-        "__TYPE__": "FieldContent",
-        "value": null,
-        "type": "Color"
-      },
-      "after_background": {
-        "__TYPE__": "FieldContent",
-        "value": null,
-        "type": "Color"
-      },
-      "before_label_color": {
-        "__TYPE__": "FieldContent",
-        "value": null,
-        "type": "Color"
-      },
-      "after_label_color": {
-        "__TYPE__": "FieldContent",
-        "value": null,
-        "type": "Color"
-      },
       "handle_height": {
         "__TYPE__": "FieldContent",
         "value": "low",

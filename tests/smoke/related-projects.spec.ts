@@ -9,10 +9,15 @@ const TEXTS = [
   ["Safety Signage + Playbook", "Brand, Environmental"],
   ["Safety Signage + Playbook", "Brand, Print, Environmental"],
   ["Freedom Youth Foundation", "Brand, Print, Digital, Environmental"],
-  ["Safety Signage + Playbook", "Brand, Print, Digital, Environmental, ".repeat(8)],
+  ["Safety Signage + Playbook", "Brand, Print, Digital, Environmental, ".repeat(30)],
 ];
 
-type Card = { cardBottom: number; lineBottoms: number[] };
+type Card = {
+  top: number;
+  bottom: number;
+  width: number;
+  lines: { top: number; bottom: number }[];
+};
 
 function cardsOnPage(page: Page): Promise<Card[]> {
   return page.evaluate(() => {
@@ -24,13 +29,16 @@ function cardsOnPage(page: Page): Promise<Card[]> {
       el.querySelector("a[href^='/portfolio/']"),
     );
     return cards.map((card) => {
-      const lineBottoms: number[] = [];
+      const lines: { top: number; bottom: number }[] = [];
       for (const p of card.querySelectorAll("p")) {
         const range = document.createRange();
         range.selectNodeContents(p);
-        for (const rect of range.getClientRects()) lineBottoms.push(rect.bottom);
+        for (const rect of range.getClientRects()) {
+          lines.push({ top: rect.top, bottom: rect.bottom });
+        }
       }
-      return { cardBottom: card.getBoundingClientRect().bottom, lineBottoms };
+      const { top, bottom, width } = card.getBoundingClientRect();
+      return { top, bottom, width, lines };
     });
   });
 }
@@ -59,11 +67,16 @@ test.describe("Related Projects cards, scaffold", () => {
         const cards = await cardsOnPage(page);
         expect(cards.length).toBeGreaterThan(0);
         for (const card of cards) {
-          expect(card.lineBottoms.length).toBeGreaterThan(0);
-          for (const bottom of card.lineBottoms) {
-            expect(bottom, `${title}: ${services}`).toBeLessThanOrEqual(card.cardBottom + 0.5);
+          expect(card.lines.length).toBeGreaterThan(0);
+          for (const line of card.lines) {
+            expect(line.top, `${title}: ${services}`).toBeGreaterThanOrEqual(card.top - 0.5);
+            expect(line.bottom, `${title}: ${services}`).toBeLessThanOrEqual(card.bottom + 0.5);
           }
         }
+      }
+      // The last text is longer than the 4/3 shape holds, so the cards grew for it.
+      for (const card of await cardsOnPage(page)) {
+        expect(card.bottom - card.top).toBeGreaterThan((card.width * 3) / 4 + 1);
       }
     });
   }

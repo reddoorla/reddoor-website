@@ -113,8 +113,10 @@
     if (activePointer !== null) return;
     if (event.pointerType === "mouse" && event.button !== 0) return;
     activePointer = event.pointerId;
-    // A handle that is still gliding is drawn at its own centre, which is where the grip is.
-    if (handle?.contains(event.target as Node)) {
+    // Only a handle at rest is gripped where it is pressed. One still gliding may
+    // only be passing under the pointer, as at a double click: the press is for
+    // the point pressed, and an offset would stop the divider short of it.
+    if (gap === 0 && handle?.contains(event.target as Node)) {
       const centre: DOMRect = handle.getBoundingClientRect();
       grabOffset = event.clientX - (centre.left + centre.width / 2);
     }
