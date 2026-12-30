@@ -8,6 +8,7 @@ import {
   RESEND_SENT,
   SESSION_COMPLETE,
   SESSION_ID,
+  SESSION_TAXED,
 } from "$lib/shop/stripe-recorded";
 
 const SECRET = "whsec_recorded_test_secret";
@@ -173,7 +174,12 @@ describe("the order email (POST /api/shop/stripe-webhook, with RESEND_API_KEY se
    * Anything else is refused, so a test cannot reach the network.
    */
   function fakeServices(
-    opts: { resend?: Response | (() => Response); stripe?: Response; session?: object } = {},
+    opts: {
+      resend?: Response | (() => Response);
+      stripe?: Response;
+      session?: object;
+      lines?: object;
+    } = {},
   ) {
     const sent: Sent[] = [];
     const stripeCalls: string[] = [];
@@ -201,7 +207,9 @@ describe("the order email (POST /api/shop/stripe-webhook, with RESEND_API_KEY se
           return new Response(JSON.stringify(session), { status: 200 });
         }
         if (url.pathname === `/v1/checkout/sessions/${SESSION_ID}/line_items`) {
-          return new Response(JSON.stringify(SESSION_COMPLETE.line_items), { status: 200 });
+          return new Response(JSON.stringify(opts.lines ?? SESSION_COMPLETE.line_items), {
+            status: 200,
+          });
         }
       }
       throw new Error(`a test reached the network: ${url}`);
@@ -301,6 +309,33 @@ describe("the order email (POST /api/shop/stripe-webhook, with RESEND_API_KEY se
     // The log still names the order by number and total only.
     expect(lines.some((l) => l.includes("order paid") && l.includes(`#${NUMBER}`))).toBe(true);
     expectNoBuyer(lines);
+  });
+
+  it("sums each label in the email to the order's own figures when tax is on", async () => {
+    configure();
+    functionLog();
+    const services = fakeServices({
+      session: SESSION_TAXED,
+      lines: SESSION_TAXED.line_items,
+    });
+    const { body, signature } = paid("checkout.session.completed", SESSION_TAXED);
+    expect((await deliver(body, signature, services.fetch)).status).toBe(200);
+    const [{ body: email }] = services.sent;
+    expect(email.text.split("\n")).toContain("Tax: $5.85");
+    expect(email.text.split("\n")).toContain("Total: $75.85");
+    expect(email.text).toMatch(/^ *2 × Reddoor Playing Cards +\$40\.00$/m);
+    expect(email.text).toMatch(/^ *1 × Door Poster Print +\$25\.00$/m);
+    const rows = email.html.split("<tr>").map((row) => row.replace(/<[^>]+>/g, " "));
+    // A zero Tax passes any check; these figures hold the label to its own sum.
+    for (const [label, amount] of [
+      ["Subtotal", "$65.00"],
+      ["Shipping", "$5.00"],
+      ["Tax", "$5.85"],
+      ["Total", "$75.85"],
+    ]) {
+      const sum = rows.find((r) => r.trim().startsWith(label)) ?? "";
+      expect(sum.trim().split(/\s+/).slice(0, 2)).toEqual([label, amount]);
+    }
   });
 
   it("gives Stripe's retry of an order the same idempotency key and the same email", async () => {

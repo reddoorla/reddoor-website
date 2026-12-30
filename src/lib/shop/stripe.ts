@@ -284,7 +284,8 @@ export function mapPaidOrder(session: Json): PaidOrder | null {
     lines: ((session.line_items?.data ?? []) as Json[]).map((l) => ({
       description: String(l.description ?? ""),
       quantity: Number(l.quantity ?? 0),
-      total: usd(l.amount_total).amount,
+      // Before tax, as the subtotal is: amount_total adds the line's tax (#461).
+      total: usd(l.amount_subtotal).amount,
     })),
     subtotal: usd(session.amount_subtotal).amount,
     shipping: usd(session.total_details?.amount_shipping ?? session.shipping_cost?.amount_total)

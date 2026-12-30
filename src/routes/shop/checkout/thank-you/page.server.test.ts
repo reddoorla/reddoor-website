@@ -53,6 +53,7 @@ describe("the thank-you page's load", () => {
       order: null,
       lookedUp: true,
       lookupFailed: false,
+      shopHeaderCart: true,
       title: "Order Not Placed | Reddoor Shop",
     });
   });
@@ -75,7 +76,12 @@ describe("the thank-you page's load", () => {
         fetch: vi.fn(async (input: RequestInfo | URL) => answer(String(input))),
         setHeaders: vi.fn(),
       } as unknown as Parameters<typeof load>[0]);
-      expect(data).toMatchObject({ order: null, lookedUp: true, lookupFailed: true });
+      expect(data).toMatchObject({
+        order: null,
+        lookedUp: true,
+        lookupFailed: true,
+        shopHeaderCart: false,
+      });
     }
     // The log names the kind of failure only, never the session.
     expect(error.mock.calls.flat().join(" ")).not.toContain("cs_test_");
@@ -101,7 +107,12 @@ describe("the thank-you page's load", () => {
     expect(signals).toHaveLength(2);
     expect(signals[0]).toBeInstanceOf(AbortSignal);
     expect(signals[1]).toBe(signals[0]);
-    expect(data).toMatchObject({ order: null, lookedUp: true, lookupFailed: true });
+    expect(data).toMatchObject({
+      order: null,
+      lookedUp: true,
+      lookupFailed: true,
+      shopHeaderCart: false,
+    });
     error.mockRestore();
   });
 });

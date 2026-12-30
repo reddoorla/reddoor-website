@@ -12,7 +12,7 @@ import * as env from "$app/env/private";
 // value could forge a whole line of that message (e.g. a fake "SMS consent:
 // yes"), so collapse every newline to a space before the value is trusted —
 // the CRM option strings and the website field never contain one legitimately.
-export const oneLine = (s: string) => s.replace(/[\r\n\v\f\u0085\u2028\u2029]+/g, " ").trim();
+export { oneLine } from "$lib/utils/oneLine";
 
 // crypto.randomUUID() on the client; the same bound the pixel endpoint uses.
 const LEAD_EVENT_ID = /^[A-Za-z0-9-]{8,64}$/;
@@ -41,8 +41,8 @@ export type LeadInput = {
   url: URL;
   userAgent: string | undefined;
   clientIp: string | undefined;
-  /** The handler's Turnstile token, as forwarded to ingest (undefined when absent). */
-  turnstileToken: string | undefined;
+  /** Central ingest passed the submission (see passedIngest). */
+  passed: boolean;
   email: string;
   phone: string;
   cookies: Cookies;
@@ -50,21 +50,26 @@ export type LeadInput = {
 };
 
 /**
+ * Whether central ingest passed a submission: its Turnstile token verified, and
+ * nothing caught it as spam. Absent is not passed, since an ingest that gives no
+ * verdict cannot say.
+ */
+export function passedIngest(r: { spam?: boolean; turnstile?: boolean }): boolean {
+  return r.spam === false && r.turnstile === true;
+}
+
+/**
  * The server copy of the browser's Lead for a completed application (see
- * $lib/consent/metaPixel `trackLead`). The source must be a funnel page on this
- * origin, as the browser's page was, and a request with no user agent is not a
- * browser's. A Turnstile token must be present: central ingest stores a
- * tokenless submission as spam (`turnstile-required-absent`), so a Lead for one
- * was never a real applicant. This checks only that a token string is there,
- * not that it verified, so a forger can send any string. A valid `_fbp` cookie
- * is required too, and it is just as forgeable: a forger can set one. A
- * malformed `_fbp` is dropped by metaCookies, so it counts as absent. The
- * per-IP limit (takeLeadSlot, keyed by client via limitKey) bounds how many
- * Leads one client can cause; a request with no client address sends none,
- * since it cannot be limited. The limit runs after every other check so a
- * rejected post spends no slot. Sends nothing when any check fails; the
- * application itself is never affected. The operator accepted these in-site
- * guards; the real fix is reddoorla/reddoor-maintenance#2027.
+ * $lib/consent/metaPixel `trackLead`). It is sent only when ingest passed the
+ * submission, so a forged post that ingest filed as spam sends no Lead. The
+ * source must be a funnel page on this origin, as the browser's page was, and a
+ * request with no user agent is not a browser's. A valid `_fbp` cookie is
+ * required too, and it is forgeable: a forger can set one. A malformed `_fbp` is
+ * dropped by metaCookies, so it counts as absent. The per-IP limit (takeLeadSlot,
+ * keyed by client via limitKey) bounds how many Leads one client can cause; a
+ * request with no client address sends none, since it cannot be limited. The
+ * limit runs after every other check so a rejected post spends no slot. Sends
+ * nothing when any check fails; the application itself is never affected.
  *
  * Only the live site sends one: a test application on a preview is not a Lead,
  * whatever token the preview was given.
@@ -78,7 +83,7 @@ export type LeadInput = {
  */
 export async function sendLead(lead: LeadInput): Promise<boolean> {
   const eventId = readLeadEventId(lead.tag);
-  if (!eventId || !lead.userAgent || !lead.turnstileToken) return false;
+  if (!eventId || !lead.userAgent || !lead.passed) return false;
   let source: URL;
   try {
     source = new URL(lead.sourceUrl || `${lead.url.origin}${lead.url.pathname}`);

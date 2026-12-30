@@ -51,6 +51,9 @@
   let showCompelling = $state(false);
   let showButtons = $state(false);
   let reducedMotion = $state(false);
+  // The menu button and logo, which come and go with the hero.
+  const fadeOut = $derived({ duration: reducedMotion ? 0 : 400 });
+  const fadeIn = $derived({ ...fadeOut, delay: reducedMotion ? 0 : 400 });
   let scrollFrame = 0;
 
   const isScrolledPastHero = $derived(percentageScrolled >= HERO_EXIT_PCT);
@@ -234,15 +237,19 @@
     <div class="fixed top-0 left-0 w-screen h-dvh overflow-hidden z-20">
       <ContentWidth class="h-32 flex justify-between items-center">
         <img src={drawnLogo} class="brightness-0 invert h-20" alt="reddoor" />
-        <button
-          class="opacity-100 hover:opacity-60 transition"
-          onclick={() => (isOverlayVisible = true)}
-          in:fade={{ delay: 400 }}
-          out:fade
-          aria-label="Open menu"
-        >
-          <Menu class="size-[1.5em] text-white" strokeWidth={2} />
-        </button>
+        <!-- Above the mask layer below, which grows to cover the window (#417).
+             Past the hero the layout's own nav takes over. -->
+        {#if isInHero.value}
+          <nav aria-label="Main" class="relative z-30" in:fade={fadeIn} out:fade={fadeOut}>
+            <button
+              class="opacity-100 hover:opacity-60 transition"
+              onclick={() => (isOverlayVisible = true)}
+              aria-label="Open menu"
+            >
+              <Menu class="size-[1.5em] text-white" strokeWidth={2} />
+            </button>
+          </nav>
+        {/if}
       </ContentWidth>
       <div class="fixed top-0 left-0 w-lvw h-dvh z-20" style="clip-path: url(#mask-path);">
         {#each slides as slide, index (index)}
@@ -310,8 +317,8 @@
               src={printedReddoorLogo}
               alt="reddoor logo"
               class="w-12"
-              in:fade={{ delay: 400 }}
-              out:fade
+              in:fade={fadeIn}
+              out:fade={fadeOut}
             />
           </ContentWidth>
         {/if}

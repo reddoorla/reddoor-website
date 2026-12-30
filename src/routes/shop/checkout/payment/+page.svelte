@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack } from "svelte";
-  import { goto, pushState } from "$app/navigation";
+  import { goto } from "$app/navigation";
   import { page } from "$app/state";
   import AddressFields from "$lib/components/shop/checkout/AddressFields.svelte";
   import CheckoutField from "$lib/components/shop/checkout/CheckoutField.svelte";
@@ -70,7 +70,7 @@
   });
 
   async function toReview() {
-    pushState("/shop/checkout/review", { checkoutStep: "review" });
+    await goto("/shop/checkout/review", { state: { checkoutStep: "review" }, shallow: true });
     window.scrollTo({ top: 0 });
     await sendStripeDetails(details());
   }

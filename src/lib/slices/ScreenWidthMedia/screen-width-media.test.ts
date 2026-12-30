@@ -288,6 +288,11 @@ describe("ScreenWidthMedia crops a photo on phones when the author picks a crop"
     expect(phoneVw(htmlOf(tall, "square"))).toBe(100);
   });
 
+  it("still renders a cropped slice that has no image yet", () => {
+    const html = htmlOf(withPrimary(imageSlice, { image: null }), "square");
+    expect(html).toContain('sizes="100vw"');
+  });
+
   it("never crops a video", () => {
     expect(htmlOf(slice, "square")).toBe(htmlOf(slice, "original"));
   });
@@ -320,6 +325,17 @@ describe("ScreenWidthMedia keeps a pinned photo and its phone crop in step", () 
     expect(pinOf({ phone_crop: "4/3" }, { phone_crop: "square" })).toEqual({
       wide: 9 / 16,
       phone: 3 / 4,
+    });
+  });
+
+  it("holds for the author's aspect, not the file's shape, when one is set", () => {
+    expect(pinOf({ aspect: "4/3" }, { aspect: "square" })).toEqual({ wide: 3 / 4, phone: 3 / 4 });
+  });
+
+  it("counts a Vimeo next slice as a video, which is never cropped", () => {
+    expect(pinOf({ phone_crop: "4/3" }, { phone_crop: "square", vimeoid: "76979871" })).toEqual({
+      wide: 9 / 16,
+      phone: 0,
     });
   });
 

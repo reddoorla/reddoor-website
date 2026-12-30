@@ -61,6 +61,7 @@ const ROUTES = [
   "/dev/audit-report/print",
   "/dev/audit-report/technical",
   "/dev/video-fixture",
+  "/dev/screen-width-fixture",
 ];
 
 export default async function globalSetup() {

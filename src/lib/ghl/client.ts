@@ -10,6 +10,7 @@ import {
   TAG_NOT_A_FIT,
 } from "./constants";
 import { eventTags } from "./events";
+import { oneLine } from "$lib/utils/oneLine";
 import { normalizePhone } from "./phone";
 import { BUDGET_GATE, isBudgetOptOut, questionsFor, SMS_CONSENT } from "./questions";
 
@@ -133,10 +134,12 @@ export function attributionLines(sourceUrl: string, referrer: string): string[] 
   } catch {
     /* a malformed sourceUrl just means no params to report */
   }
-  lines.push(`Landing page: ${sourceUrl || "(unknown)"}`);
-  if (referrer) lines.push(`Referrer: ${referrer}`);
+  lines.push(`Landing page: ${oneLine(sourceUrl) || "(unknown)"}`);
+  if (referrer) lines.push(`Referrer: ${oneLine(referrer)}`);
+  // Each key and value is one line of the note: a %0A in either must not start
+  // a new one.
   const utm = [...(params ?? [])].filter(([k]) => /^(utm_|gclid|fbclid|gbraid|wbraid)/.test(k));
-  if (utm.length) lines.push(...utm.map(([k, v]) => `${k}: ${v}`));
+  if (utm.length) lines.push(...utm.map(([k, v]) => `${oneLine(k)}: ${oneLine(v)}`));
   return lines;
 }
 
@@ -232,6 +235,11 @@ export async function upsertCrmContact(opts: {
   email: string;
   /** Full name; the CRM splits it into first/last as the widget's does. */
   name?: string;
+  /**
+   * A first name alone. Sent as its own field, never as `name`: a one-word
+   * `name` makes the CRM derive a last name and can blank a stored one.
+   */
+  firstName?: string;
   phone?: string;
   /** Only on the FIRST touch — see syncApplicationToCrm for why. */
   source?: string;
@@ -253,6 +261,7 @@ export async function upsertCrmContact(opts: {
     locationId: GHL_LOCATION_ID,
     email: opts.email,
     ...(opts.name ? { name: opts.name } : {}),
+    ...(opts.firstName ? { firstName: opts.firstName } : {}),
     ...(opts.phone ? { phone: normalizePhone(opts.phone) } : {}),
     ...(opts.source ? { source: opts.source } : {}),
     ...(opts.timezone ? { timezone: opts.timezone } : {}),
@@ -583,7 +592,7 @@ export async function syncApplicationToCrm(opts: {
       // either way; this is so the CRM record does too.
       ...(opts.phone.trim()
         ? [
-            `Cell as entered: ${opts.phone.trim()}${
+            `Cell as entered: ${oneLine(opts.phone)}${
               dropped
                 ? " — NOT saved to this contact; that number is already on another record"
                 : ""

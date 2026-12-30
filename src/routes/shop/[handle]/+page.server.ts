@@ -3,16 +3,20 @@ import * as env from "$app/env/private";
 import { pickCommerce } from "$lib/server/shop";
 import type { PageServerLoad } from "./$types";
 
-export const load: PageServerLoad = async ({ params, fetch, parent }) => {
+export const load: PageServerLoad = async ({ params, fetch, parent, locals }) => {
   const shop = pickCommerce(env, { fetch });
   let product;
   try {
     product = await shop.getProduct(params.handle);
   } catch (err) {
     console.error("[shop] product load failed:", err);
+    locals.uncached = true;
     throw error(503, "The shop is temporarily unavailable. Please try again.");
   }
-  if (!product) throw error(404, "Not found");
+  if (!product) {
+    locals.uncached = true;
+    throw error(404, "Not found");
+  }
 
   // "You might also be interested in…": two others, the ones in stock first.
   const { products } = await parent();

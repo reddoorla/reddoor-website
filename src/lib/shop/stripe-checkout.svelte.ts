@@ -90,6 +90,24 @@ function readTotals(session: Any): StripeTotals | null {
 }
 
 const FAILED = "Payment couldn't be started. Please try again.";
+const NOT_COMPLETED = "Your payment couldn't be completed. Please try again.";
+// On the review step, which has no Try again: going back and pressing Review
+// Order hands the details over afresh.
+const NOT_SAVED = "Your details couldn't be saved. Please go back and press Review Order again.";
+
+/** Our own server's message for a failed start: written for the buyer, shown as it is. */
+class ServerMessage extends Error {}
+
+/**
+ * What the buyer reads for a thrown error. Stripe's and the network's texts can
+ * carry account detail (a key's id, a dashboard link), so they go to the
+ * console and the buyer gets the plain line.
+ */
+function visible(err: unknown, plain: string): string {
+  if (err instanceof ServerMessage && err.message) return err.message;
+  console.error(err);
+  return plain;
+}
 
 /**
  * The buyer's name, email and billing address come from Nicole's fields and
@@ -129,7 +147,8 @@ export async function startStripeCheckout(
     });
     const data = await res.json().catch(() => null);
     if (!res.ok || typeof data?.clientSecret !== "string") {
-      throw new Error(data?.error?.message || FAILED);
+      if (data?.error?.message) throw new ServerMessage(data.error.message);
+      throw new Error(`/api/shop/checkout answered ${res.status} with no message`);
     }
     const Stripe = await loadStripeJs();
     if (mine !== generation) return;
@@ -185,13 +204,11 @@ export async function startStripeCheckout(
       try {
         const result = await sessionActions.confirm({ expressCheckoutConfirmEvent: event });
         if (result?.type === "error" && mine === generation) {
-          stripeCheckout.error = result.error?.message || FAILED;
+          stripeCheckout.error = result.error?.message || NOT_COMPLETED;
         }
       } catch (err) {
         event.paymentFailed?.({ reason: "fail" });
-        if (mine === generation) {
-          stripeCheckout.error = err instanceof Error && err.message ? err.message : FAILED;
-        }
+        if (mine === generation) stripeCheckout.error = visible(err, NOT_COMPLETED);
       } finally {
         stripeCheckout.confirming = false;
       }
@@ -207,7 +224,7 @@ export async function startStripeCheckout(
     stopStripeCheckout(false);
     stripeCheckout.canConfirm = false;
     stripeCheckout.status = "failed";
-    stripeCheckout.error = err instanceof Error && err.message ? err.message : FAILED;
+    stripeCheckout.error = visible(err, FAILED);
   }
 }
 
@@ -260,6 +277,8 @@ export async function sendStripeDetails(details: CheckoutDetails): Promise<void>
   const a = actions;
   const mine = generation;
   if (!a) return;
+  // A message from the last try goes: this is the retry it asked for.
+  stripeCheckout.error = "";
   const shippingAddress = stripeAddress(details.shipping);
   const steps = [
     () => a.updateEmail(details.email.trim()),
@@ -272,11 +291,11 @@ export async function sendStripeDetails(details: CheckoutDetails): Promise<void>
       const result = await step();
       if (mine !== generation) return;
       // Stripe's reference doesn't show what these return; an error is shown if one says so.
-      if (result?.type === "error") stripeCheckout.error = result.error?.message || FAILED;
+      if (result?.type === "error") stripeCheckout.error = result.error?.message || NOT_SAVED;
     }
   } catch (err) {
     if (mine !== generation) return;
-    stripeCheckout.error = err instanceof Error && err.message ? err.message : FAILED;
+    stripeCheckout.error = visible(err, NOT_SAVED);
   }
 }
 
@@ -298,13 +317,12 @@ export async function placeStripeOrder(details: CheckoutDetails): Promise<boolea
     });
     // Reached only when confirming failed at once; success leaves the page.
     if (result?.type === "error") {
-      stripeCheckout.error = result.error?.message || "Your payment couldn't be completed.";
+      stripeCheckout.error = result.error?.message || NOT_COMPLETED;
       return false;
     }
     return true;
   } catch (err) {
-    stripeCheckout.error =
-      err instanceof Error && err.message ? err.message : "Your payment couldn't be completed.";
+    stripeCheckout.error = visible(err, NOT_COMPLETED);
     return false;
   } finally {
     stripeCheckout.confirming = false;
