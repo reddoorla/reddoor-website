@@ -5,6 +5,8 @@
 // parallel burst, which can land on fresh instances with empty maps.
 export const LEAD_LIMIT = 3;
 export const LEAD_WINDOW_MS = 10 * 60 * 1000;
+/** Cart changes per client per window: a visitor fills and tidies a cart in a few dozen; a loop makes hundreds (#406). */
+export const CART_LIMIT = 300;
 /** Page views a client may have copied to Meta in the same window: far more than
  *  one office reading the funnel, far fewer than a loop. */
 export const PAGE_VIEW_LIMIT = 60;
@@ -90,12 +92,15 @@ export function clientLimiter(limit: number, windowMs: number, maxTracked = MAX_
 
 const leads = clientLimiter(LEAD_LIMIT, LEAD_WINDOW_MS);
 const pageViews = clientLimiter(PAGE_VIEW_LIMIT, LEAD_WINDOW_MS);
+const carts = clientLimiter(CART_LIMIT, LEAD_WINDOW_MS);
 
 export const takeLeadSlot = leads.take;
 export const takePageViewSlot = pageViews.take;
+export const takeCartSlot = carts.take;
 
 /** Tests only. */
 export function resetLeadLimit(): void {
   leads.reset();
   pageViews.reset();
+  carts.reset();
 }

@@ -14,7 +14,9 @@
 
   const lines = $derived(shopCart.cart?.lines ?? []);
   const count = $derived(shopCart.cart?.totalQuantity ?? 0);
-  const countLabel = $derived(`(${count} ${count === 1 ? "item" : "items"})`);
+  // No count until the cart has loaded, the same condition as "Loading" (#410).
+  const loading = $derived(!shopCart.loaded || (shopCart.busy && !shopCart.cart));
+  const countLabel = $derived(loading ? "" : `(${count} ${count === 1 ? "item" : "items"})`);
   const upsells = $derived(
     data.products
       .filter((p) => p.availableForSale && !lines.some((l) => l.productHandle === p.handle))
@@ -55,6 +57,11 @@
 
     {#if shopCart.error}
       <p role="alert" class="text-[11px] leading-[1.5] font-light text-primary">{shopCart.error}</p>
+    {/if}
+    {#if shopCart.notice}
+      <p data-cart-notice class="text-[11px] leading-[1.5] font-light text-primary">
+        {shopCart.notice}
+      </p>
     {/if}
 
     {#if upsells.length}

@@ -133,7 +133,10 @@ export function trapFocus(node: HTMLElement, options: TrapFocusOptions = {}) {
     // it.
     const captured = previouslyFocused;
     requestAnimationFrame(() => {
-      const target = opts.restoreFocus?.() ?? captured;
+      // null sends no focus at all (a page is taking it); undefined restores
+      // the element focused before the overlay opened (#408).
+      const chosen = opts.restoreFocus?.();
+      const target = chosen === null ? null : (chosen ?? captured);
       if (!target?.isConnected || typeof target.focus !== "function") return;
       // With an outro transition, destroy() — and so this frame — can run long
       // after the overlay visually closed. Restore only while focus is still

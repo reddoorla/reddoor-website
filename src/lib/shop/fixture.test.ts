@@ -128,6 +128,21 @@ describe("the fixture shop", () => {
     expect(await shop.getCart(`fixture:${raw.toString("base64url")}`)).toBeNull();
   });
 
+  it("refuses an add that would pass 99 of one item, and keeps the cart as it was (#407)", async () => {
+    const cart = await shop.createCart([{ variantId: cards.variants[0].id, quantity: 97 }]);
+    const err = await shop
+      .addLines(cart.id, [{ variantId: cards.variants[0].id, quantity: 5 }])
+      .catch((e) => e);
+    expect(err).toBeInstanceOf(CartError);
+    expect(err.code).toBe("MAX_QUANTITY");
+    expect(err.message).toBe("You can have up to 99 of one item in your cart.");
+    expect(err.cart.totalQuantity).toBe(97);
+    expect(err.cart.id).toBe(cart.id);
+    // Up to the limit is still allowed.
+    const full = await shop.addLines(cart.id, [{ variantId: cards.variants[0].id, quantity: 2 }]);
+    expect(full.totalQuantity).toBe(99);
+  });
+
   it("keeps the order note", async () => {
     let cart = await shop.createCart([{ variantId: cards.variants[0].id, quantity: 1 }]);
     cart = await shop.updateNote(cart.id, "Gift wrap, please");

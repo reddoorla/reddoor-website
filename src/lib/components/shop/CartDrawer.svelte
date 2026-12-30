@@ -37,7 +37,9 @@
   let note = $state("");
   let editingNote = $state(false);
   $effect(() => {
-    const saved = shopCart.cart?.note ?? "";
+    // The unsaved one first: each page draws a new drawer, and the field has to
+    // show what checkout will send.
+    const saved = shopCart.unsavedNote ?? shopCart.cart?.note ?? "";
     if (!editingNote) note = saved;
   });
   // A cart that expired or was replaced takes its unsaved note with it: the
@@ -72,7 +74,7 @@
   <div
     class="fixed inset-0 z-40 bg-black/20"
     transition:fade={{ duration: 200 * motion }}
-    onclick={cartActions.closeDrawer}
+    onclick={() => cartActions.closeDrawer()}
     aria-hidden="true"
   ></div>
   <div
@@ -98,7 +100,7 @@
         <button
           type="button"
           class="-m-1 p-1 text-[#545454] hover:text-black"
-          onclick={cartActions.closeDrawer}
+          onclick={() => cartActions.closeDrawer()}
           aria-label="Close cart"
           data-autofocus
         >
@@ -117,6 +119,11 @@
       {#if shopCart.error}
         <p role="alert" class="text-[11px] leading-[1.5] font-light text-primary">
           {shopCart.error}
+        </p>
+      {/if}
+      {#if shopCart.notice}
+        <p data-cart-notice class="text-[11px] leading-[1.5] font-light text-primary">
+          {shopCart.notice}
         </p>
       {/if}
 
@@ -146,6 +153,8 @@
           id="cart-note"
           class="scrollbar-designed h-15 w-full resize-none border-[0.5px] border-[#545454] p-2 text-[11px] font-light"
           maxlength="1000"
+          aria-invalid={shopCart.unsavedNote !== null}
+          aria-describedby={shopCart.unsavedNote !== null ? "cart-note-error" : undefined}
           bind:value={note}
           onfocus={() => (editingNote = true)}
           onblur={async () => {
@@ -153,6 +162,12 @@
             // replaces the draft mid-save, and a refused save keeps the text.
             if (await cartActions.setNote(note)) editingNote = false;
           }}></textarea>
+        {#if shopCart.unsavedNote !== null}
+          <p id="cart-note-error" class="text-[11px] leading-[1.5] font-light text-primary">
+            {shopCart.noteRefusal ||
+              "This note isn't saved yet. We'll try again when you check out."}
+          </p>
+        {/if}
       {/if}
       <CheckoutButton />
       <a href="/shop/cart" class="text-[11px] leading-[1.5] font-light text-[#545454] underline">

@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { resetLeadLimit } from "$lib/server/leadLimit";
 
 vi.mock("$app/env/private", () => ({
   STRIPE_SECRET_KEY: undefined,
@@ -67,6 +68,49 @@ describe("POST /api/shop/cart, with no store connected", () => {
     }));
     expect(body.cart.totalQuantity).toBe(1);
     expect(body.replaced).toBe(true);
+  });
+
+  it("refuses a 100th of one item with a message, and answers with the cart as it was (#407)", async () => {
+    const { body } = await call({ action: "add", variantId: CARDS, quantity: 97 });
+    const before = body.cart;
+    const res = await call({ action: "add", cartId: before.id, variantId: CARDS, quantity: 5 });
+    expect(res.status).toBe(409);
+    expect(res.body.error.code).toBe("MAX_QUANTITY");
+    expect(res.body.error.message).toBe("You can have up to 99 of one item in your cart.");
+    expect(res.body.cart.id).toBe(before.id);
+    expect(res.body.cart.totalQuantity).toBe(97);
+  });
+
+  it("asks a client making too many changes to wait, and keeps the cart (#406)", async () => {
+    resetLeadLimit();
+    try {
+      const { body } = await call({ action: "add", variantId: CARDS, quantity: 1 });
+      for (let i = 1; i < 300; i++) await call({ action: "get", cartId: body.cart.id });
+      const request = new Request("http://localhost/api/shop/cart", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ action: "get", cartId: body.cart.id }),
+      });
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- a minimal RequestEvent
+      const res = await POST({ request, getClientAddress: () => "203.0.113.7" } as any);
+      expect(res.status).toBe(429);
+      expect(res.headers.get("cache-control")).toBe("no-store");
+      expect(await res.json()).toEqual({
+        error: {
+          code: "RATE_LIMITED",
+          message: "That's a lot of changes at once. Please wait a few minutes and try again.",
+        },
+      });
+      // A request with no client address is not counted at all.
+      const noAddress = () => {
+        throw new Error("no address");
+      };
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- a minimal RequestEvent
+      const anonymous = await POST({ request, getClientAddress: noAddress } as any);
+      expect(anonymous.status).toBe(200);
+    } finally {
+      resetLeadLimit();
+    }
   });
 
   it("answers an unknown cart with an empty cart, not an error", async () => {
