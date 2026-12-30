@@ -5,9 +5,9 @@ import { normalizeZone } from "$lib/schedule/timezone";
 import { DEFAULT_INQUIRY_SURVEY_ID } from "$lib/ghl/constants";
 import { surveyText } from "$lib/ghl/survey-text";
 import { createClient } from "$lib/prismicio";
-import { oneLine, sendLead } from "$lib/server/lead";
+import { oneLine, passedIngest, sendLead } from "$lib/server/lead";
 import { leadSource } from "$lib/server/lead-source";
-import { alertLead } from "$lib/server/lead-alert";
+import { alertLead, heldBack } from "$lib/server/lead-alert";
 import * as env from "$app/env/private";
 import type { Content } from "@prismicio/client";
 import type { RequestHandler } from "./$types";
@@ -295,10 +295,10 @@ export const POST: RequestHandler = async ({ request, fetch, url, getClientAddre
       ].join("\n")
     : opened;
 
-  const alert = (problem: string) =>
+  const alert = (problem: string, held = false) =>
     body.testMode === true
       ? Promise.resolve(false)
-      : alertLead({ form: "inquiry", problem, email, name, phone, message }, fetch);
+      : alertLead({ form: "inquiry", problem, email, name, phone, message, held }, fetch);
 
   if (!env.FORMS_INGEST_URL || !env.FORMS_INGEST_TOKEN) {
     console.error("[inquiry] FORMS_INGEST_URL / FORMS_INGEST_TOKEN not set");
@@ -358,7 +358,7 @@ export const POST: RequestHandler = async ({ request, fetch, url, getClientAddre
   if (!result.ok) {
     console.error(`[inquiry] ingest failed (${result.status}): ${result.error}`);
     await alert(
-      "The submissions store did not confirm this inquiry, so it may not be there. It is not in the CRM.",
+      "The submissions store did not confirm this inquiry, so it may not be there. It did not go to the CRM.",
     );
     return json(
       { error: "Something went wrong. Please try again or email info@reddoorla.com." },
@@ -380,7 +380,7 @@ export const POST: RequestHandler = async ({ request, fetch, url, getClientAddre
           url,
           userAgent,
           clientIp,
-          turnstileToken,
+          passed: passedIngest(result),
           email,
           phone,
           cookies,
@@ -402,6 +402,14 @@ export const POST: RequestHandler = async ({ request, fetch, url, getClientAddre
   if (body.testMode !== true) {
     if (!env.CRM_FUNNEL_ACTIVE_TOKEN) {
       console.warn("[inquiry] CRM_FUNNEL_ACTIVE_TOKEN not set — skipping CRM sync");
+    } else if (!passedIngest(result)) {
+      // Stored, so the visitor's inquiry is not lost, but a spam or unverified
+      // post must not overwrite a CRM contact or post a note.
+      console.warn(
+        `[inquiry] not passed by ingest (spam=${result.spam}, turnstile=${result.turnstile}): no CRM sync`,
+      );
+      const { problem, held } = heldBack(isApplication ? "application" : "inquiry", result);
+      await alert(problem, held);
     } else {
       const sync = isApplication
         ? await syncApplicationToCrm({

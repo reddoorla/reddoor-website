@@ -57,5 +57,7 @@ export const load: PageServerLoad = async ({ url, fetch, setHeaders }) => {
     order,
     lookedUp,
     lookupFailed,
+    // The buyer may have paid, so the header leads to no cart (#431).
+    shopHeaderCart: !lookupFailed,
   };
 };

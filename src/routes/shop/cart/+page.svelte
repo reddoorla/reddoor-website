@@ -1,7 +1,6 @@
 <script lang="ts">
   import CartLineItem from "$lib/components/shop/CartLineItem.svelte";
   import CheckoutButton from "$lib/components/shop/CheckoutButton.svelte";
-  import ShopHeader from "$lib/components/shop/ShopHeader.svelte";
   import UpsellCard from "$lib/components/shop/UpsellCard.svelte";
   import { shopCart } from "$lib/shop/cart.svelte";
   import { formatAmount } from "$lib/shop/money";
@@ -24,8 +23,6 @@
       .slice(0, 2),
   );
 </script>
-
-<ShopHeader variant="bar" />
 
 <section
   class="mx-auto flex max-w-[1440px] flex-col gap-10 px-6 pt-6 pb-24 md:px-20 md:pt-8.5 lg:flex-row lg:justify-center lg:gap-5"

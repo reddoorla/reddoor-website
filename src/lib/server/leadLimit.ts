@@ -2,8 +2,7 @@
 // address or an IPv6 /64 (see limitKey). In memory, per function instance.
 // A Netlify instance is reused while warm and runs one request at a time, so
 // this bounds a run of sequential posts that reuse a warm instance, not a
-// parallel burst, which can land on fresh instances with empty maps. For Leads
-// the real fix is reddoorla/reddoor-maintenance#2027 (ingest returns its verdict).
+// parallel burst, which can land on fresh instances with empty maps.
 export const LEAD_LIMIT = 3;
 export const LEAD_WINDOW_MS = 10 * 60 * 1000;
 /** Cart changes per client per window: a visitor fills and tidies a cart in a few dozen; a loop makes hundreds (#406). */

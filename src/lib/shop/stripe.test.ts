@@ -21,6 +21,7 @@ import {
   SESSION_COMPLETE,
   SESSION_CREATED,
   SESSION_ID,
+  SESSION_TAXED,
 } from "./stripe-recorded";
 import { CartError } from "./types";
 
@@ -439,6 +440,23 @@ describe("the paid order", () => {
     expect(mapPaidOrder(SESSION_COMPLETE)?.total).toBe("70.00");
     // Nor is a session settled in another currency shown as dollars (round 8).
     expect(mapPaidOrder({ ...SESSION_COMPLETE, currency: "eur" })).toBeNull();
+  });
+
+  it("with tax on, each line is shown before tax, so the lines add up to the subtotal", () => {
+    const order = mapPaidOrder(SESSION_TAXED);
+    expect(order).toMatchObject({
+      subtotal: "65.00",
+      shipping: "5.00",
+      tax: "5.85",
+      total: "75.85",
+      lines: [
+        { description: "Reddoor Playing Cards", quantity: 2, total: "40.00" },
+        { description: "Door Poster Print", quantity: 1, total: "25.00" },
+      ],
+    });
+    const cents = (amount: string) => Math.round(Number(amount) * 100);
+    const linesTotal = order!.lines.reduce((sum, l) => sum + cents(l.total), 0);
+    expect(linesTotal).toBe(cents(order!.subtotal));
   });
 
   it("is null for a session Stripe doesn't know", async () => {

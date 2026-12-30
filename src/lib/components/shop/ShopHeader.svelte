@@ -1,5 +1,6 @@
 <script lang="ts">
   import scriptReddoor from "$lib/assets/icons/logos/staticReddoor.png";
+  import { shopCart } from "$lib/shop/cart.svelte";
   import CartIndicator from "./CartIndicator.svelte";
 
   /**
@@ -20,6 +21,8 @@
     cart?: boolean;
   }
 
+  // Drawn by the root layout, outside the shop layout's own `inert`, so it goes
+  // inert behind the open drawer here.
   let { variant, cart = true }: Props = $props();
 
   const LINKS = $derived([
@@ -30,7 +33,11 @@
 </script>
 
 {#if variant === "overlay"}
-  <header class="absolute top-0 right-0 left-0 z-20 text-white" data-shop-header="overlay">
+  <header
+    class="absolute top-0 right-0 left-0 z-20 text-white"
+    data-shop-header="overlay"
+    inert={shopCart.drawerOpen}
+  >
     <div
       class="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-y-2 px-6 py-3.75 md:px-25 md:pt-8.5"
     >
@@ -56,7 +63,7 @@
     </div>
   </header>
 {:else}
-  <header class="relative z-20 bg-white" data-shop-header="bar">
+  <header class="relative z-20 bg-white" data-shop-header="bar" inert={shopCart.drawerOpen}>
     <div
       class="mx-auto flex max-w-[1440px] flex-wrap items-start justify-between gap-y-1 px-4 pt-2.5 md:h-21.5 md:pr-18.5 md:pl-13.5"
     >

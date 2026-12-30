@@ -60,19 +60,55 @@ test.describe("shop", { tag: "@smoke" }, () => {
     await expect(
       page.locator("footer").getByRole("link", { name: "Shop", exact: true }),
     ).toHaveAttribute("href", "/shop");
-    // The header's link and the menu overlay's, outside the footer.
-    const inNav = page.locator('a[href="/shop"]:not(footer *)');
-    await expect(inNav.first()).toBeAttached();
-    // The home page draws its own menu over the opening animation. Opened by
-    // keyboard: with reduced motion the animation's mask layer covers the
-    // button, so a click cannot reach it (#417; switch to .click() once fixed).
+    await expect(
+      page
+        .getByRole("navigation", { name: "Main", exact: true })
+        .getByRole("link", { name: "Shop", exact: true }),
+    ).toHaveAttribute("href", "/shop");
+    // The home page draws its own menu over the opening animation, whose mask
+    // layer covers the window with reduced motion. The button is above it (#417).
     await page.goto("/");
     await hydrated(page);
-    await page.getByRole("button", { name: "Open menu" }).focus();
-    await page.keyboard.press("Enter");
+    await page.getByRole("button", { name: "Open menu" }).click();
     await expect(
       page.getByRole("dialog", { name: "Menu" }).getByRole("link", { name: "Shop", exact: true }),
     ).toBeVisible();
+  });
+
+  // #404: the shop's header was drawn inside <main>, so the skip link landed on
+  // the nav it is there to pass.
+  for (const path of ["/shop", CARDS, "/shop/cart", "/shop/checkout"]) {
+    test(`${path}: the skip link lands past the shop's header, a banner`, async ({ page }) => {
+      await page.goto(path);
+      await hydrated(page);
+      const banner = page.getByRole("banner");
+      await expect(banner).toHaveCount(1);
+      await expect(banner.getByRole("navigation", { name: "Main", exact: true })).toBeVisible();
+      await expect(page.locator("#main-content [data-shop-header]")).toHaveCount(0);
+      await page.keyboard.press("Tab");
+      await page.keyboard.press("Enter");
+      await expect(page.locator("#main-content")).toBeFocused();
+      await page.keyboard.press("Tab");
+      expect(
+        await page.evaluate(() => !!document.activeElement?.closest("[data-shop-header]")),
+      ).toBe(false);
+    });
+  }
+
+  test("the header follows the visitor from the shop to a product and out again", async ({
+    page,
+  }) => {
+    await page.goto("/shop");
+    await hydrated(page);
+    const header = page.locator("[data-shop-header]");
+    await expect(header).toHaveAttribute("data-shop-header", "overlay");
+    await page.locator('[data-product-tile="reddoor-playing-cards"]').click();
+    await expect(page).toHaveURL(new RegExp(`${CARDS}$`));
+    await expect(header).toHaveCount(1);
+    await expect(header).toHaveAttribute("data-shop-header", "bar");
+    await header.getByRole("link", { name: "About" }).first().click();
+    await expect(page).toHaveURL(/\/about$/);
+    await expect(header).toHaveCount(0);
   });
 
   // The way back from a product to the shop (P1-135 follow-up): the header's
@@ -142,6 +178,8 @@ test.describe("shop", { tag: "@smoke" }, () => {
 
     const drawer = page.getByRole("dialog", { name: /your cart/i });
     await expect(drawer).toBeVisible();
+    // The header sits outside the page the drawer makes inert, so it says so itself.
+    await expect(page.locator("[data-shop-header]")).toHaveAttribute("inert");
     await expect(drawer.locator("[data-cart-line]")).toHaveCount(1);
     await expect(drawer.locator("[data-quantity]")).toHaveText("2");
     // Items, not lines: one line of two decks reads 2.
@@ -154,6 +192,7 @@ test.describe("shop", { tag: "@smoke" }, () => {
     await expect(indicator(page)).toHaveAttribute("aria-label", "Cart, 3 items");
     await drawer.getByRole("button", { name: "Close cart" }).click();
     await expect(drawer).toBeHidden();
+    await expect(page.locator("[data-shop-header]")).not.toHaveAttribute("inert");
 
     // The count survives a reload.
     await page.reload();
@@ -664,6 +703,91 @@ test.describe("shop", { tag: "@smoke" }, () => {
       0,
     );
     expect(stripeRequests).toEqual([]);
+  });
+
+  // The review step is the payment page with its URL changed (#434): a new page
+  // would lose the card the buyer typed. Stripe.js is a stand-in, which draws a
+  // plain field where the card goes. With motion on, because the layout's late
+  // scroll to the top of a new page runs only then.
+  test("the card typed at the payment step is still there at the review, which stays where it is scrolled", async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.setViewportSize({ width: 390, height: 500 });
+    await page.route("**/js.stripe.com/**", (r) =>
+      r.fulfill({
+        contentType: "text/javascript",
+        body: `window.Stripe = () => {
+          const session = { canConfirm: true, total: { total: { amount: "$20.00" } } };
+          const ok = async () => ({ type: "success" });
+          const actions = { getSession: () => session, updateEmail: ok, updateShippingAddress: ok, updateBillingAddress: ok };
+          const field = (html) => ({ mount: (at) => (at.innerHTML = html), on() {} });
+          return { initCheckoutElementsSdk: () => ({
+            loadActions: async () => ({ type: "success", actions }), on() {}, destroy() {},
+            createPaymentElement: () => field('<input aria-label="Card">'),
+            createExpressCheckoutElement: () => field(""),
+          }) };
+        };`,
+      }),
+    );
+    await page.route("**/api/shop/checkout", (r) =>
+      r.fulfill({ json: { clientSecret: "cs_test_x_secret_y", publishableKey: "pk_test_x" } }),
+    );
+    await page.route("**/api/shop/cart", async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({ response, json: { ...(await response.json()), checkoutOpen: true } });
+    });
+    await addCards(page);
+    await page.goto("/shop/checkout");
+    await hydrated(page);
+    for (const [label, value] of [
+      [/^Email Address/, "nicole@example.com"],
+      [/^First Name/, "Nicole"],
+      [/^Last Name/, "Bella"],
+      [/^Phone/, "(619) 555-0100"],
+      [/^Street Address/, "208 East Franklin Avenue"],
+      [/^Zip Code/, "90245"],
+      [/^City/, "El Segundo"],
+    ] as const) {
+      await page.getByLabel(label).fill(value);
+    }
+    await page.getByLabel(/^State/).selectOption("CA");
+    await page.clock.install();
+    await page.getByRole("button", { name: "Next: Payment" }).click();
+    const card = page.getByLabel("Card", { exact: true });
+    await card.fill("4242");
+    await settled(page, "[data-stripe-payment]");
+    // The late scroll of this page's own arrival, out of the way.
+    await page.clock.runFor(2000);
+    await page.getByRole("button", { name: "Review Order" }).click();
+    await expect(page).toHaveURL(/\/shop\/checkout\/review$/);
+    await expect(page.getByRole("region", { name: "Shipping" })).toBeVisible();
+    await expect(card).toHaveValue("4242");
+    await page.evaluate(() => scrollTo({ top: 200, behavior: "instant" }));
+    await page.clock.runFor(2000);
+    expect(await page.evaluate(() => scrollY)).toBe(200);
+
+    // Back to the review from another page is a new page, and starts at its top.
+    await page
+      .getByRole("region", { name: "Shipping" })
+      .getByRole("link", { name: "Edit" })
+      .click();
+    await expect(page).toHaveURL(/\/shop\/checkout$/);
+    // Scrolled once that page's own scroll to the top is over, or it would hide a failure.
+    await expect(async () => {
+      await page.evaluate(() => scrollTo({ top: 300, behavior: "instant" }));
+      await page.clock.runFor(2000);
+      expect(await page.evaluate(() => scrollY)).toBe(300);
+    }).toPass();
+    await page.goBack();
+    // The address changes before the page does, so wait for the page.
+    await expect(page.getByRole("region", { name: "Shipping" })).toBeAttached();
+    await expect
+      .poll(async () => {
+        await page.clock.runFor(700);
+        return page.evaluate(() => scrollY);
+      })
+      .toBe(0);
   });
 
   test("with no store connected, Checkout opens the checkout pages, not Shopify", async ({

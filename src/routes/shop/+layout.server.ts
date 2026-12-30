@@ -14,13 +14,14 @@ export const prerender = false;
 // (P1-139, review round 8).
 const NEEDS_NO_CATALOGUE = "/shop/checkout/thank-you";
 
-export const load: LayoutServerLoad = async ({ fetch, url }) => {
+export const load: LayoutServerLoad = async ({ fetch, url, locals }) => {
   const shop = pickCommerce(env, { fetch });
   let products;
   try {
     products = await shop.listProducts();
   } catch (err) {
     console.error("[shop] product list failed:", err);
+    locals.uncached = true;
     // Read only on a failed run, and tracked: a normal run tracks nothing,
     // and a failed one runs again on the next navigation, so leaving the
     // thank-you page never keeps its empty catalogue (review round 9).
