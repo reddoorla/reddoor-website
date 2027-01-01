@@ -29,12 +29,17 @@
   let checkError = $state("");
 
   const SEND_ERROR = "We couldn’t send that. Check your connection and try again.";
-  /** Set when a send got no answer from the action (a dropped connection, a
-   *  proxy's own error page). Applying that result would swap the page, and the
-   *  typed message with it, for the site's error page. */
+  /** Set when a send ends in an error instead of the action's own answer (a
+   *  dropped connection, a proxy's error page, a crash). Applying that result
+   *  would swap the page, and the typed message with it, for the error page. */
   let sendError = $state("");
+  // False from a submit until its own answer: a send the security check held
+  // back must not bring an older refusal back.
+  let answered = $state(true);
   // Gone while a send is in flight, so the same words are announced again.
-  const error = $derived(submitting ? "" : checkError || sendError || form?.error);
+  const error = $derived(
+    submitting ? "" : checkError || sendError || (answered && form?.error) || "",
+  );
 
   /** Focused on a failed send: the button was disabled meanwhile, which drops
    *  focus to <body>, and the message below it can be off screen. */
@@ -53,6 +58,7 @@
     submitting = true;
     checkError = "";
     sendError = "";
+    answered = false;
     // Let the cleared message leave the page, so the same one is announced again.
     await tick();
     if (turnstileSiteKey) {
@@ -67,8 +73,13 @@
     }
     formData.set("source", JSON.stringify(readSource() ?? {}));
     return async ({ result, update }) => {
-      if (result.type === "error") sendError = SEND_ERROR;
-      else await update({ reset: true });
+      if (result.type === "error") {
+        sendError = SEND_ERROR;
+        tokens.retry();
+      } else {
+        await update({ reset: true });
+        answered = true;
+      }
       submitting = false;
     };
   };

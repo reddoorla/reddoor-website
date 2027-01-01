@@ -47,6 +47,20 @@ describe("turnstileTokens", () => {
     expect(await tokens.take(WAIT)).toBeUndefined();
   });
 
+  // Offline, the widget mints nothing, so the wait gives it up as down.
+  it("waits for a token again after a send that got no answer", async () => {
+    const { api, opts } = stub();
+    const tokens = turnstileTokens(undefined, async () => api);
+    tokens.mount(el, "key");
+    await Promise.resolve();
+    expect(await tokens.take(WAIT)).toBeUndefined();
+    tokens.retry();
+    expect(api.reset).toHaveBeenCalledOnce();
+    const next = tokens.take(WAIT);
+    opts().callback!("tok-2");
+    expect(await next).toBe("tok-2");
+  });
+
   it("does not hold up a submit when Cloudflare's script cannot load", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const tokens = turnstileTokens(undefined, () => Promise.reject(new Error("blocked")));

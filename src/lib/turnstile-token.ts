@@ -17,6 +17,7 @@ export function turnstileTokens(
   const w: TokenWidget = { token: "", down: true, challenged: false, generation: 0, open: false };
   let reset = () => {};
   let show = () => {};
+  let retry = () => {};
   /** A submit is waiting on this widget. */
   let waiting = false;
   function challenged(asking: boolean) {
@@ -75,6 +76,11 @@ export function turnstileTokens(
               // Torn down meanwhile.
             }
           };
+          retry = () => {
+            if (!w.down) return;
+            w.down = false;
+            reset();
+          };
           remove = () => {
             try {
               turnstile.remove(id);
@@ -93,6 +99,7 @@ export function turnstileTokens(
         cancelled = true;
         reset = () => {};
         show = () => {};
+        retry = () => {};
         Object.assign(w, { token: "", open: false });
         w.generation++;
         if (w.challenged) challenged(false);
@@ -110,5 +117,9 @@ export function turnstileTokens(
       if (token) reset();
       return token;
     },
+
+    /** For a send that got no answer. Offline, the wait gives the widget up as
+     *  down; the next submit must wait for a token again, not go without one. */
+    retry: () => retry(),
   };
 }

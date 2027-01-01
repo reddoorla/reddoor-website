@@ -3216,3 +3216,10 @@ new send is running, so the same words are announced again.
 
 The fix came from reddoorla/reddoor-starter (#284). The browser test cuts the
 POST; putting the old line back turns it red.
+
+Review found two ways the security check could still spoil the retry. Offline,
+the wait for a token gives the widget up, so the first send after the connection
+came back went without one and was filed as spam; a send that gets no answer now
+makes the next one wait again. And when the check held a send back, answering it
+brought an older refusal back on screen, now with focus; an old refusal stays
+gone once a new send starts.
