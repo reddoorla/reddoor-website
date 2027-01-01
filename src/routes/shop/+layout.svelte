@@ -19,9 +19,15 @@
   // the drawer does not follow it there. Closed before navigating, because the
   // root layout cross-fades the two pages and both read the same cart state.
   // A cart message belongs to the page it was shown on.
-  beforeNavigate(() => {
-    cartActions.closeDrawer();
-    cartActions.leavePage();
+  beforeNavigate(({ type, from, to, willUnload }) => {
+    // Focus goes to the page taking over, not back to the opener (#408). With no
+    // page taking over here, a visitor who comes back finds it where it was.
+    const pageChanges = !willUnload && from?.url.pathname !== to?.url.pathname;
+    cartActions.closeDrawer({ leaving: pageChanges });
+    // Leaving the site keeps the message for a visitor who comes back; "leave"
+    // is also what a mailto: link reports, which leaves nothing (#416).
+    if (!willUnload) cartActions.leavePage();
+    else if (type !== "leave") cartActions.abandonPresses();
   });
 </script>
 
@@ -32,6 +38,12 @@
        added and the cart page cannot load: say so, rather than fail quietly.
        Pinned to the bottom, because the shop page's header overlays the top. -->
   <noscript>
+    <!-- Only with scripts off: the notice would cover the page's last line. -->
+    <style>
+      footer {
+        padding-bottom: 6rem;
+      }
+    </style>
     <p
       class="fixed inset-x-0 bottom-0 z-30 bg-[#F3F5F1] px-6 py-3 text-center text-[14px] leading-[1.5] font-light text-[#545454]"
     >

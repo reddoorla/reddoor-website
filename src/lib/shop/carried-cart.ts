@@ -46,6 +46,24 @@ function findVariant(products: Product[], keyOrId: string) {
   return null;
 }
 
+/**
+ * The state with every line under its variant's key (keyOf), and the lines
+ * that resolve to one variant merged (sum, capped at 99). A key naming no
+ * product is kept as it is; build drops that line (#436).
+ */
+function normalise(products: Product[], state: State): State {
+  const lines = new Map<unknown, [key: string, quantity: number]>();
+  for (const [key, quantity] of state.lines) {
+    const found = findVariant(products, key);
+    // A variant object is the map key when the key resolves; a raw key otherwise.
+    const slot: unknown = found ? found.variant : key;
+    const prior = lines.get(slot);
+    const merged = Math.min((prior?.[1] ?? 0) + quantity, MAX_QUANTITY);
+    lines.set(slot, [prior?.[0] ?? (found ? keyOf(found.variant) : key), merged]);
+  }
+  return { ...state, lines: [...lines.values()] };
+}
+
 function checkQuantity(quantity: number, allowZero: boolean) {
   if (!Number.isInteger(quantity) || quantity < (allowZero ? 0 : 1) || quantity > MAX_QUANTITY) {
     throw new CartError("That quantity can't be added.", "INVALID_QUANTITY");
@@ -80,7 +98,8 @@ export function createCarriedCartAdapter(config: CarriedCartConfig): CommerceAda
       );
       if (!raw || !Array.isArray(raw.lines) || typeof raw.note !== "string") return null;
       // A hand-made id may repeat a key; it becomes one line, as in a real cart.
-      // (Two different keys for one variant stay two lines: reddoorla/reddoor-website#436.)
+      // Two keys naming one variant (a saved Price id beside its Product key) are
+      // merged once the products are loaded: see normalise (#436).
       const merged = new Map<string, number>();
       for (const l of raw.lines) {
         if (!Array.isArray(l) || typeof l[0] !== "string" || !Number.isInteger(l[1])) continue;
@@ -96,6 +115,18 @@ export function createCarriedCartAdapter(config: CarriedCartConfig): CommerceAda
     } catch {
       return null;
     }
+  }
+
+  /** The key a line id names, resolved to the variant's stored key (a Price id still finds its line). */
+  function resolveKey(products: Product[], lineId: string): string {
+    const key = lineKey(lineId);
+    const found = findVariant(products, key);
+    return found ? keyOf(found.variant) : key;
+  }
+
+  /** The stored state, normalised against the products (#436). */
+  function current(products: Product[], cartId: string): State {
+    return normalise(products, stateOf(cartId));
   }
 
   function build(products: Product[], state: State): Cart {
@@ -144,6 +175,10 @@ export function createCarriedCartAdapter(config: CarriedCartConfig): CommerceAda
     return build(products, after);
   }
 
+  function lineKey(lineId: string): string {
+    return lineId.startsWith(LINE) ? lineId.slice(LINE.length) : lineId;
+  }
+
   function stateOf(cartId: string): State {
     const state = decode(cartId);
     if (!state) throw new CartError("Your cart could not be found.", "CART_NOT_FOUND");
@@ -161,15 +196,22 @@ export function createCarriedCartAdapter(config: CarriedCartConfig): CommerceAda
       }
       const key = keyOf(found.variant);
       const existing = lines.find(([k]) => findVariant(products, k)?.variant === found.variant);
-      if (existing) existing[1] = Math.min(existing[1] + quantity, MAX_QUANTITY);
-      else lines.push([key, quantity]);
+      if (existing) {
+        // Past the limit is refused, not capped: the visitor sees why (#407).
+        if (existing[1] + quantity > MAX_QUANTITY) {
+          throw new CartError(
+            `You can have up to ${MAX_QUANTITY} of one item in your cart.`,
+            "MAX_QUANTITY",
+            build(products, state),
+          );
+        }
+        existing[1] += quantity;
+      } else lines.push([key, quantity]);
     }
     return { ...state, lines };
   }
 
   const load = config.loadProducts;
-  const lineKey = (lineId: string) =>
-    lineId.startsWith(LINE) ? lineId.slice(LINE.length) : lineId;
 
   return {
     kind: config.kind,
@@ -187,19 +229,22 @@ export function createCarriedCartAdapter(config: CarriedCartConfig): CommerceAda
     },
     async getCart(cartId) {
       const state = decode(cartId);
-      return state ? build(await load(), state) : null;
+      if (!state) return null;
+      const products = await load();
+      return build(products, normalise(products, state));
     },
     async addLines(cartId, lines) {
-      const before = stateOf(cartId);
       const products = await load();
+      const before = current(products, cartId);
       return commit(products, before, add(products, before, lines));
     },
     async updateLines(cartId, updates: LineUpdate[]) {
-      const state = stateOf(cartId);
+      const products = await load();
+      const state = current(products, cartId);
       let lines = [...state.lines];
       for (const { lineId, quantity } of updates) {
         checkQuantity(quantity, true);
-        const key = lineKey(lineId);
+        const key = resolveKey(products, lineId);
         if (!lines.some(([k]) => k === key)) {
           throw new CartError("That item is no longer in your cart.", "LINE_NOT_FOUND");
         }
@@ -208,16 +253,18 @@ export function createCarriedCartAdapter(config: CarriedCartConfig): CommerceAda
             ? lines.filter(([k]) => k !== key)
             : lines.map(([k, q]) => [k, k === key ? quantity : q]);
       }
-      return commit(await load(), state, { ...state, lines });
+      return commit(products, state, { ...state, lines });
     },
     async removeLines(cartId, lineIds) {
-      const state = stateOf(cartId);
-      const drop = new Set(lineIds.map(lineKey));
-      return build(await load(), { ...state, lines: state.lines.filter(([v]) => !drop.has(v)) });
+      const products = await load();
+      const state = current(products, cartId);
+      const drop = new Set(lineIds.map((id) => resolveKey(products, id)));
+      return build(products, { ...state, lines: state.lines.filter(([v]) => !drop.has(v)) });
     },
     async updateNote(cartId, note) {
-      const before = stateOf(cartId);
-      return commit(await load(), before, { ...before, note: note.slice(0, 1000) });
+      const products = await load();
+      const before = current(products, cartId);
+      return commit(products, before, { ...before, note: note.slice(0, 1000) });
     },
   };
 }

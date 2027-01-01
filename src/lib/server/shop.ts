@@ -42,6 +42,8 @@ export function stripeSettings(env: ShopEnv): StripeSettings | null {
  * changes. The Shopify adapter (shopify.ts) stays in the code, unused, "for
  * now" (the operator, 12-07): going back is choosing it here again when
  * SHOPIFY_STORE_DOMAIN and SHOPIFY_STOREFRONT_TOKEN are set, as before P1-139.
+ * A store whose checkout is on a domain of its own needs `checkoutHost` passed
+ * too, or its checkout URL is dropped and Checkout does nothing (#407).
  */
 export function pickCommerce(
   env: ShopEnv,

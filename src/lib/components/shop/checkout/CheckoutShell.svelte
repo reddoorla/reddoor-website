@@ -40,18 +40,17 @@
   const FALLBACK = "Your cart couldn't be read. Please try again.";
   let retrying = $state(false);
   let attempt = $state(0);
-  let failMessage = $state(FALLBACK);
-  $effect(() => {
-    if (shopCart.loadFailed && !shopCart.busy && !retrying) {
-      failMessage = shopCart.error || FALLBACK;
-    }
-  });
+  // The message a retry started from: the read clears the cart's message while
+  // it runs, and the failure's own text must stay on screen until it ends (#416).
+  let lastMessage = $state(FALLBACK);
+  const failMessage = $derived(retrying ? lastMessage : shopCart.error || FALLBACK);
 
   let section: HTMLElement | undefined = $state();
   let tryButton: HTMLButtonElement | undefined = $state();
 
   async function retry() {
     if (retrying) return;
+    lastMessage = failMessage;
     retrying = true;
     await cartActions.load();
     // Focus moves only from Try again, and only on this page: a visitor who
@@ -61,7 +60,6 @@
     const hadFocus = !active || active === document.body || active === tryButton;
     retrying = false;
     if (shopCart.loadFailed) {
-      failMessage = shopCart.error || FALLBACK;
       attempt += 1;
       return;
     }

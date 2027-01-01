@@ -23,6 +23,9 @@ export const shopCart: CartState & {
   checkoutOpen: false,
   busy: false,
   error: "",
+  notice: "",
+  unsavedNote: null,
+  noteRefusal: "",
   cartsReplaced: 0,
   drawerOpen: false,
   loaded: false,
@@ -39,13 +42,21 @@ let openerScope: HTMLElement | null = null;
 // Counts closes (Escape, the close button, a navigation): an add whose reply
 // lands after one opens no drawer, since the visitor has moved on.
 let closes = 0;
+// Set by a close for a navigation: the page taking over is where focus goes,
+// so the next returnFocus() gives none (#408). Spent by that call.
+let leaving = false;
+// The shop's notice, once spoken: a change queued behind the one that brought it
+// leaves it on screen, and must not say it again.
+let spokenNotice = "";
 
 // Speaks each successful change once. An error is not repeated here: the
 // inline message beside the cart already has role="alert".
 function announce(ok: boolean, prefix = "") {
-  if (!ok || shopCart.error) return;
+  if (!ok) return;
   const n = shopCart.cart?.totalQuantity ?? 0;
-  shopCart.announcement = `${prefix}Cart, ${n} ${n === 1 ? "item" : "items"}.`;
+  const notice = shopCart.notice && shopCart.notice !== spokenNotice ? `${shopCart.notice} ` : "";
+  spokenNotice = shopCart.notice;
+  shopCart.announcement = `${prefix}${notice}Cart, ${n} ${n === 1 ? "item" : "items"}.`;
 }
 
 let client: CartClient | null = null;
@@ -62,9 +73,17 @@ function get(): CartClient {
   client ??= new CartClient({
     fetch: (...args) => fetch(...args),
     storage: storage(),
-    onChange: (state) => Object.assign(shopCart, state),
+    onChange: (state) => {
+      if (!state.notice) spokenNotice = "";
+      Object.assign(shopCart, state);
+    },
   });
   return client;
+}
+
+/** A saved note says nothing itself; the shop's notice with it has to be heard. */
+function speakNotice() {
+  if (shopCart.notice && shopCart.notice !== spokenNotice) announce(true);
 }
 
 export const cartActions = {
@@ -92,7 +111,11 @@ export const cartActions = {
     shopCart.adding = variantId;
     const ok = await get().add(variantId, quantity);
     if (shopCart.adding === variantId) shopCart.adding = null;
-    if (ok && closes === closesBefore) shopCart.drawerOpen = true;
+    if (ok && closes === closesBefore) {
+      shopCart.drawerOpen = true;
+      // Reopened while it was still sliding out: that close is over.
+      leaving = false;
+    }
     announce(ok, title ? `Added ${title}. ` : "");
     // An upsell added from inside the drawer: its card is replaced by the next
     // product's, or goes. Focus moves to the drawer's heading, not <body>.
@@ -123,6 +146,7 @@ export const cartActions = {
    */
   async setNote(note: string) {
     const ok = await get().setNote(note);
+    speakNotice();
     if (!ok && !shopCart.drawerOpen) get().dismissError();
     return ok;
   },
@@ -135,12 +159,19 @@ export const cartActions = {
    * to the document, so a document first loaded at /shop or /shop/cart would
    * keep its own policy and refuse Stripe.js on the payment step.
    */
-  checkout: () => get().checkout((url) => window.location.assign(url)),
+  async checkout() {
+    const left = await get().checkout((url) => window.location.assign(url));
+    // The press saves an unsaved note again, and the shop can answer with a notice.
+    // A change it waited for speaks for itself, just after this: the last word wins.
+    setTimeout(speakNotice);
+    return left;
+  },
   /** Closes the drawer; its message stays behind with it. */
-  closeDrawer() {
+  closeDrawer(options?: { leaving?: boolean }) {
     closes += 1;
     if (!shopCart.drawerOpen) return;
     shopCart.drawerOpen = false;
+    if (options?.leaving) leaving = true;
     get().dismissError();
   },
   /** On leaving a page: its cart message, and any its changes have yet to give, do not follow the visitor. */
@@ -150,13 +181,23 @@ export const cartActions = {
     shopCart.loadFailed = false;
     get().leavePage();
   },
+  /** On following a link off the site: a Checkout press still waiting does not open checkout. */
+  abandonPresses: () => get().abandonPresses(),
   /** Where focus goes when the drawer closes: its opener, else its list's heading, else main. */
-  returnFocus(): HTMLElement | null {
+  returnFocus(): HTMLElement | null | undefined {
+    if (leaving) {
+      leaving = false;
+      opener = null;
+      openerScope = null;
+      return null;
+    }
     const target = opener?.isConnected
       ? opener
       : ((openerScope?.isConnected
           ? openerScope.querySelector<HTMLElement>("[data-cart-heading]")
-          : null) ?? document.getElementById("main-content"));
+          : null) ??
+        document.getElementById("main-content") ??
+        undefined);
     opener = null;
     openerScope = null;
     return target;

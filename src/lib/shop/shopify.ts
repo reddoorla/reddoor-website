@@ -21,6 +21,8 @@ export interface ShopifyConfig {
   /** A private Storefront access token (Headless channel). */
   token: string;
   fetch?: typeof globalThis.fetch;
+  /** A host other than the store's that checkout URLs may name (the checkout domain, if it differs). */
+  checkoutHost?: string;
   /** The visitor's IP, which Shopify asks for on server-side buyer requests. */
   buyerIp?: string;
   /** One deadline for every call this adapter makes; else 8s per call. */
@@ -36,7 +38,7 @@ const CART = `
   totalQuantity
   note
   cost { subtotalAmount { ${MONEY} } }
-  lines(first: 100) {
+  lines(first: 250) {
     edges {
       node {
         id
@@ -116,7 +118,7 @@ function mapProduct(node: Json): Product {
   };
 }
 
-function mapCart(node: Json): Cart {
+function mapCart(node: Json, checkoutHosts: string[]): Cart {
   const lines: CartLine[] = (node.lines?.edges ?? [])
     .map((e: Json) => e.node)
     // A line Shopify zeroed because its product sold out stays in the cart at
@@ -137,10 +139,11 @@ function mapCart(node: Json): Cart {
   return {
     id: node.id,
     lines,
-    totalQuantity: node.totalQuantity,
+    // The items on the lines read, so the count and the lines agree (#407).
+    totalQuantity: lines.reduce((n, l) => n + l.quantity, 0),
     subtotal: money(node.cost.subtotalAmount),
     note: node.note ?? "",
-    checkoutUrl: node.checkoutUrl ?? null,
+    checkoutUrl: checkoutUrlOf(node.checkoutUrl, checkoutHosts),
   };
 }
 
@@ -156,8 +159,36 @@ const STOCK_NOTICES: Record<string, (title: string) => string> = {
     `Fewer of ${title} are left, so your cart now holds fewer.`,
 };
 
+const hostOf = (domain: string) =>
+  domain
+    .toLowerCase()
+    .replace(/^https?:\/\//, "")
+    .replace(/\/+$/, "");
+
+/**
+ * The checkout URL when it is on the store's host or the configured checkout
+ * host, else null: a URL on any other host is never handed to the visitor
+ * (#407). Only the host is logged, never the URL, whose path carries the cart.
+ */
+function checkoutUrlOf(raw: unknown, hosts: string[]): string | null {
+  if (typeof raw !== "string" || !raw) return null;
+  let host: string;
+  try {
+    host = new URL(raw).host;
+  } catch {
+    console.error("[shop] checkout URL unreadable");
+    return null;
+  }
+  if (hosts.includes(host)) return raw;
+  console.error(`[shop] checkout URL on an unexpected host: ${host}`);
+  return null;
+}
+
 export function createShopifyAdapter(config: ShopifyConfig): CommerceAdapter {
-  const host = config.storeDomain.replace(/^https?:\/\//, "").replace(/\/+$/, "");
+  const host = hostOf(config.storeDomain);
+  const checkoutHosts = [host, config.checkoutHost && hostOf(config.checkoutHost)].filter(
+    (h): h is string => !!h,
+  );
   const endpoint = `https://${host}/api/${STOREFRONT_API_VERSION}/graphql.json`;
   const doFetch = config.fetch ?? globalThis.fetch;
 
@@ -201,7 +232,7 @@ export function createShopifyAdapter(config: ShopifyConfig): CommerceAdapter {
       throw new CartError(userError.message, userError.code ?? "INVALID");
     }
     if (!payload.cart) throw new CartError("Your cart could not be found.", "CART_NOT_FOUND");
-    const cart = mapCart(payload.cart);
+    let cart = mapCart(payload.cart, checkoutHosts);
     const rawLines: Json[] = (payload.cart.lines?.edges ?? []).map((e: Json) => e.node);
     const changed = new Set(touched(rawLines));
     const notices: string[] = [];
@@ -215,6 +246,21 @@ export function createShopifyAdapter(config: ShopifyConfig): CommerceAdapter {
       // change stands, and the visitor is told what Shopify did (round 7).
       const title = rawLines.find((l) => l.id === warning.target)?.merchandise?.product?.title;
       notices.push(STOCK_NOTICES[warning.code](title ?? "An item"));
+    }
+    // Shopify keeps a line it zeroed, at quantity 0, until it is removed: take
+    // it out now, so the cart Shopify holds is the one the visitor sees (#410).
+    // The change's own notice stays; a failed clean-up is not the visitor's.
+    const zeroed = rawLines.filter((l) => l.quantity === 0).map((l) => l.id);
+    if (zeroed.length) {
+      try {
+        const removed = (
+          await request(Q.cartLinesRemove, { cartId: payload.cart.id, lineIds: zeroed })
+        ).cartLinesRemove;
+        if (removed?.cart && !removed.userErrors?.length)
+          cart = mapCart(removed.cart, checkoutHosts);
+      } catch {
+        // The cart without the line is what the visitor sees either way.
+      }
     }
     return notices.length ? { ...cart, notice: notices.join(" ") } : cart;
   }
@@ -250,7 +296,7 @@ export function createShopifyAdapter(config: ShopifyConfig): CommerceAdapter {
     async getCart(cartId) {
       if (!isShopifyCart(cartId)) return null;
       const data = await request(Q.cart, { id: cartId });
-      return data.cart ? mapCart(data.cart) : null;
+      return data.cart ? mapCart(data.cart, checkoutHosts) : null;
     },
     addLines(cartId, lines) {
       return mutate(
