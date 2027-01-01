@@ -26,6 +26,7 @@ coverage/
 *.log
 .vercel/
 .reddoor-a11y/
+.reddoor-a11y-spec-*/
 
 # Staging assets for the one-shot industry content migrations — regenerate with
 # each city's own fetch/export script (scripts/industry/<uid>/) rather than
