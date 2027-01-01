@@ -2,7 +2,7 @@ import { test, expect, type Page } from "@playwright/test";
 import { measure } from "@reddoorla/maintenance/smoke";
 
 // No page may be wider than a phone or a tablet, and no text a visitor can see
-// may run past the right edge. Ported from medical-solutions-of-texas
+// may be cut at either edge. Ported from medical-solutions-of-texas
 // tests/smoke/mobile-overflow.spec.ts (reddoorla/medical-solutions-of-texas#100)
 // for P1-90 (reddoorla/reddoor-maintenance#1876). On 2026-11-01 the footer's
 // nowrap copyright line, about 335px, made every page scroll sideways at every

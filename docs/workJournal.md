@@ -3194,6 +3194,6 @@ Usage: see ledger, session_013FT5PGD8WFHcPp7t5PiXmN
 
 **Renovate still sends everything to `staging`.** The other sites with `staging` let patches and minors go straight to `main`. Following them would change how this site's updates reach production, so it was left for the operator. Until then `renovate.json` is the one file the weekly drift sweep still names.
 
-**Two exceptions had outlived their reasons.** `renovate.json` refused satori 0.35.1 and 0.35.2; the site is on 0.63.2. `eslint.config.js` switched off a rule for `+error.svelte` until a maintenance release did it: 0.127.0 does, and the lint is clean without it.
+**Two exceptions had outlived their reasons.** `renovate.json` refused satori 0.35.1 and 0.35.2; the site is on 0.63.2. `eslint.config.js` switched off a rule for `+error.svelte` until a maintenance release did it; v0.78.0 did, in August, and the lint is clean without it.
 
 **The width check is the shared one.** `mobile-overflow.spec.ts` carried an older copy of `measure()`; it now imports `@reddoorla/maintenance/smoke`, which also sees text cut at the left edge and lines a box cuts mid-word. All 66 route and width pairs pass, and a page made too wide on purpose fails.
