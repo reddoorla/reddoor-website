@@ -3187,3 +3187,13 @@ Usage: see ledger, session_013FT5PCuARhnh4y2JA4dLyz
 **Left open:** a failed root layout load is still kept at the CDN (#536), a refused order note blocks Checkout on the cart page (#537), and the site's own nav rows sit inside `<main>` (#538).
 
 Usage: see ledger, session_013FT5PGD8WFHcPp7t5PiXmN
+
+## 2027-01-01 — The production gate's file, and the fleet's own width check (`fix/config-drift-and-main-gate`)
+
+**`main-gate`.** The fleet's check that `main` takes only a promotion from `staging`, or a small Renovate update, is now here (reddoorla/reddoor-maintenance#545), byte for byte the shared template, with its stricter retry rule (#1897 there). It does nothing until it reaches `main`, and blocks nothing until the operator makes it a required check.
+
+**Renovate still sends everything to `staging`.** The other sites with `staging` let patches and minors go straight to `main`. Following them would change how this site's updates reach production, so it was left for the operator. Until then `renovate.json` is the one file the weekly drift sweep still names.
+
+**Two exceptions had outlived their reasons.** `renovate.json` refused satori 0.35.1 and 0.35.2; the site is on 0.63.2. `eslint.config.js` switched off a rule for `+error.svelte` until a maintenance release did it: 0.127.0 does, and the lint is clean without it.
+
+**The width check is the shared one.** `mobile-overflow.spec.ts` carried an older copy of `measure()`; it now imports `@reddoorla/maintenance/smoke`, which also sees text cut at the left edge and lines a box cuts mid-word. All 66 route and width pairs pass, and a page made too wide on purpose fails.

@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { measure } from "@reddoorla/maintenance/smoke";
 
 // No page may be wider than a phone or a tablet, and no text a visitor can see
 // may run past the right edge. Ported from medical-solutions-of-texas
@@ -7,12 +8,10 @@ import { test, expect, type Page } from "@playwright/test";
 // nowrap copyright line, about 335px, made every page scroll sideways at every
 // width from 320 to 1024px (348px at 320, 1130px at 1024).
 //
-// A plain desktop context at the device width, because Chromium's mobile
-// emulation zooms the page out to fit and hides the overflow. Three changes
-// from MSOT's check. Only text that straddles the edge counts: text wholly past
-// it is a closed menu or a carousel slide parked off-screen, not a cut. Text the
-// browser does not paint (hidden, or opacity 0) is skipped. And so is text an
-// ancestor clips away entirely, as the sr-only pattern does (a 1px box).
+// The check is the fleet's own, `measure()` in @reddoorla/maintenance
+// (src/smoke/measure.ts there says what it counts as cut, and why). It needs a
+// plain desktop context at the device width, because Chromium's mobile
+// emulation zooms the page out to fit and hides the overflow.
 //
 // It asserts what a visitor sees, not a design value: no px, class or size of
 // the design's appears here, so it sits in the gate. It reads geometry only to
@@ -39,41 +38,6 @@ async function gotoLoaded(page: Page, path: string) {
   // An unpublished page would otherwise measure the error page and pass.
   expect(res?.ok(), `${path} answered ${res?.status()}`).toBe(true);
   await page.evaluate(() => document.fonts.ready);
-}
-
-function measure(page: Page) {
-  return page.evaluate(() => {
-    const vw = document.documentElement.clientWidth;
-    const cut: string[] = [];
-    // True when the text's element or an ancestor clips it away entirely on an axis it clips:
-    // the sr-only pattern (1px, overflow hidden) or a collapsed panel. An
-    // ancestor that clips only x while 0px tall still paints the text, so the
-    // axes are checked separately; display: contents boxes have no rect.
-    const clippedAway = (el: Element) => {
-      for (let a: Element | null = el; a && a !== document.body; a = a.parentElement) {
-        const cs = getComputedStyle(a);
-        if (cs.display === "contents") continue;
-        const b = a.getBoundingClientRect();
-        if (cs.overflowX !== "visible" && b.width <= 1) return true;
-        if (cs.overflowY !== "visible" && b.height <= 1) return true;
-      }
-      return false;
-    };
-    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-      if (!n.textContent?.trim()) continue;
-      const el = n.parentElement;
-      if (el && !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
-      if (el && clippedAway(el)) continue;
-      const range = document.createRange();
-      range.selectNodeContents(n);
-      const past = [...range.getClientRects()].filter((r) => r.width > 0 && r.right > vw + 1);
-      if (past.some((r) => r.left < vw - 1)) {
-        cut.push(`<${el?.tagName.toLowerCase()}> "${n.textContent.trim().slice(0, 60)}"`);
-      }
-    }
-    return { scrollWidth: document.documentElement.scrollWidth, clientWidth: vw, cut };
-  });
 }
 
 for (const width of WIDTHS) {
