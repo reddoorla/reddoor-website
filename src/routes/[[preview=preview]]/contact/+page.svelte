@@ -28,6 +28,21 @@
   });
   let checkError = $state("");
 
+  const SEND_ERROR = "We couldn’t send that. Check your connection and try again.";
+  /** Set when a send got no answer from the action (a dropped connection, a
+   *  proxy's own error page). Applying that result would swap the page, and the
+   *  typed message with it, for the site's error page. */
+  let sendError = $state("");
+  // Gone while a send is in flight, so the same words are announced again.
+  const error = $derived(submitting ? "" : checkError || sendError || form?.error);
+
+  /** Focused on a failed send: the button was disabled meanwhile, which drops
+   *  focus to <body>, and the message below it can be off screen. */
+  let errorEl = $state<HTMLElement | null>(null);
+  $effect(() => {
+    if (error) errorEl?.focus();
+  });
+
   $effect(() => {
     if (turnstileSiteKey && turnstileEl) {
       return tokens.mount(turnstileEl, turnstileSiteKey, "always");
@@ -37,6 +52,7 @@
   const submit: SubmitFunction = async ({ formData, formElement, cancel }) => {
     submitting = true;
     checkError = "";
+    sendError = "";
     // Let the cleared message leave the page, so the same one is announced again.
     await tick();
     if (turnstileSiteKey) {
@@ -50,8 +66,9 @@
       }
     }
     formData.set("source", JSON.stringify(readSource() ?? {}));
-    return async ({ update }) => {
-      await update({ reset: true });
+    return async ({ result, update }) => {
+      if (result.type === "error") sendError = SEND_ERROR;
+      else await update({ reset: true });
       submitting = false;
     };
   };
@@ -208,8 +225,8 @@
               class="text-primary border-b-2 hover:bg-primary hover:text-white p-3 font-bold border-primary bump cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
             />
           </div>
-          {#if checkError || form?.error}
-            <p role="alert" class="text-primary mt-2">{checkError || form?.error}</p>
+          {#if error}
+            <p bind:this={errorEl} role="alert" tabindex="-1" class="text-primary mt-2">{error}</p>
           {/if}
         </form>
       {/if}

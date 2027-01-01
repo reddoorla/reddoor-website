@@ -46,6 +46,30 @@ test("the contact form sends the first page's source", { tag: "@smoke" }, async 
   expect(JSON.parse(new URLSearchParams(posted).get("source")!)).toEqual(SOURCE);
 });
 
+// Kit turns a dropped connection into an `error` result, and applying one
+// replaces the page, and the typed message, with the site's error page.
+test(
+  "a contact send that gets no answer keeps the message and says so",
+  { tag: "@smoke" },
+  async ({ page }) => {
+    await page.route("**/challenges.cloudflare.com/**", (route) => route.abort());
+    await page.route("**/contact*", (route) =>
+      route.request().method() === "POST" ? route.abort("internetdisconnected") : route.fallback(),
+    );
+    await page.goto("/contact");
+    await hydrated(page);
+    await page.locator("#contact-name").fill("Pat Buyer");
+    await page.locator("#contact-email").fill("buyer@example.com");
+    await page.locator("#contact-phone").fill("310-555-0101");
+    await page.locator("#contact-message").fill("Hello");
+    await page.locator("form#inquire input[type=submit]").click();
+    const alert = page.locator("form#inquire").getByRole("alert");
+    await expect(alert).toContainText("couldn’t send");
+    await expect(alert).toBeFocused();
+    await expect(page.locator("#contact-message")).toHaveValue("Hello");
+  },
+);
+
 test("the inquiry and the booking send it too", { tag: "@smoke" }, async ({ page }) => {
   const posted: Record<string, unknown>[] = [];
   for (const path of ["**/api/inquiry", "**/api/book"]) {

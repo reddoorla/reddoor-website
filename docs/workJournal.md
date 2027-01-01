@@ -3197,3 +3197,22 @@ Usage: see ledger, session_013FT5PGD8WFHcPp7t5PiXmN
 **Two exceptions had outlived their reasons.** `renovate.json` refused satori 0.35.1 and 0.35.2; the site is on 0.63.2. `eslint.config.js` switched off a rule for `+error.svelte` until a maintenance release did it; v0.78.0 did, in August, and the lint is clean without it.
 
 **The width check is the shared one.** `mobile-overflow.spec.ts` carried an older copy of `measure()`; it now imports `@reddoorla/maintenance/smoke`, which also sees text cut at the left edge and lines a box cuts mid-word. All 66 route and width pairs pass, and a page made too wide on purpose fails.
+
+## 2027-01-01: a send that gets no answer keeps what was typed (`fix/keep-message-on-dropped-send`, into `staging`)
+
+When the connection drops while the form is sending, SvelteKit hands the form an
+`error` result, and applying one swaps the whole page for "500 Internal Error".
+The visitor lost the message and was told nothing useful. Reproduced in a
+browser on this site's production build by cutting the POST: the form was gone
+and nothing had been sent. The page now stays as it is, with everything typed
+still in it, and says "We couldn't send that. Check your connection and try
+again." Pressing send again with the connection back delivered the message once,
+whole.
+
+Focus now moves to the error, for every failed send: the button is disabled
+while sending, which dropped focus to the page body, and the error is drawn
+below the button, where it can be off screen. An old error is taken away while a
+new send is running, so the same words are announced again.
+
+The fix came from reddoorla/reddoor-starter (#284). The browser test cuts the
+POST; putting the old line back turns it red.
